@@ -17,6 +17,7 @@ import java.util.concurrent.BlockingQueue;
 public final class TtsService {
     private static final TtsService INSTANCE = new TtsService();
     private final BlockingQueue<SpeechJob> queue = new ArrayBlockingQueue<>(16);
+    private final Object synthLock = new Object();
     private volatile boolean started = false;
     private volatile Process psProcess;
     private volatile BufferedWriter psStdin;
@@ -39,7 +40,7 @@ public final class TtsService {
 
     public void speakForEvent(LiveEvent event, String customTemplate, boolean bypassCoinsCheck) {
         HypeConfig.SystemConfig sys = ConfigManager.get().config().system;
-        if (!sys.ttsEnabled && !bypassCoinsCheck) return;
+        if (!sys.ttsEnabled) return;
         if (!bypassCoinsCheck && event != null && event.totalCoins() < sys.ttsMinCoins) return;
 
         String tpl = (customTemplate != null && !customTemplate.isBlank()) ? customTemplate : sys.ttsTemplate;
@@ -94,43 +95,51 @@ public final class TtsService {
     }
 
     private void sendToSynth(SpeechJob job) throws Exception {
-        if (psProcess == null || !psProcess.isAlive() || psStdin == null) {
-            closeSynth();
-            String script =
-                "Add-Type -AssemblyName System.Speech; " +
-                "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; " +
-                "while (($line = [Console]::In.ReadLine()) -ne $null) { " +
-                "  $parts = $line.Split('|', 3); " +
-                "  if ($parts.Length -eq 3) { " +
-                "    $s.Rate = [int]$parts[0]; " +
-                "    $s.Volume = [int]$parts[1]; " +
-                "    $s.Speak($parts[2]); " +
-                "  } " +
-                "}";
-            psProcess = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script)
-                .redirectErrorStream(true)
-                .start();
-            psStdin = new BufferedWriter(new OutputStreamWriter(psProcess.getOutputStream(), StandardCharsets.UTF_8));
+        synchronized (synthLock) {
+            if (psProcess == null || !psProcess.isAlive() || psStdin == null) {
+                closeSynth();
+                String script =
+                    "Add-Type -AssemblyName System.Speech; " +
+                    "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; " +
+                    "$r = [System.IO.StreamReader]::new([Console]::OpenStandardInput(), [System.Text.Encoding]::UTF8); " +
+                    "while (($line = $r.ReadLine()) -ne $null) { " +
+                    "  $parts = $line.Split('|', 3); " +
+                    "  if ($parts.Length -eq 3) { " +
+                    "    $s.Rate = [int]$parts[0]; " +
+                    "    $s.Volume = [int]$parts[1]; " +
+                    "    $s.Speak($parts[2]); " +
+                    "  } " +
+                    "}";
+                psProcess = new ProcessBuilder("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", script)
+                    .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                    .redirectError(ProcessBuilder.Redirect.DISCARD)
+                    .start();
+                psStdin = new BufferedWriter(new OutputStreamWriter(psProcess.getOutputStream(), StandardCharsets.UTF_8));
+            }
+            psStdin.write(job.rate() + "|" + job.volume() + "|" + job.text());
+            psStdin.newLine();
+            psStdin.flush();
         }
-        psStdin.write(job.rate() + "|" + job.volume() + "|" + job.text());
-        psStdin.newLine();
-        psStdin.flush();
     }
 
-    public synchronized void shutdown() {
+    public void shutdown() {
         queue.clear();
-        closeSynth();
+        synchronized (synthLock) {
+            closeSynth();
+        }
     }
 
     private void closeSynth() {
-        try {
-            if (psStdin != null) psStdin.close();
-        } catch (Exception ignored) {
-        }
-        psStdin = null;
-        if (psProcess != null) {
-            psProcess.destroyForcibly();
-            psProcess = null;
+        synchronized (synthLock) {
+            try {
+                if (psStdin != null) psStdin.close();
+            } catch (Exception ignored) {
+            }
+            psStdin = null;
+            if (psProcess != null) {
+                psProcess.destroyForcibly();
+                psProcess = null;
+            }
         }
     }
 }

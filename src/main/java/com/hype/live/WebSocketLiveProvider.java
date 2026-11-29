@@ -8,12 +8,15 @@ import org.java_websocket.client.WebSocketClient;
 import org.java_websocket.handshake.ServerHandshake;
 
 import java.net.URI;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Backup WebSocket / TikFinity JSON provider.
+ * Backup WebSocket / TikFinity JSON provider with generation-guarded reconnects and combo mode support.
  */
 public class WebSocketLiveProvider implements LiveProvider {
     private static final Gson GSON = new Gson();
@@ -23,6 +26,8 @@ public class WebSocketLiveProvider implements LiveProvider {
         return t;
     });
 
+    private final AtomicLong generation = new AtomicLong(0);
+    private final Map<String, Integer> comboProgress = new ConcurrentHashMap<>();
     private volatile WebSocketClient wsClient;
     private volatile boolean connected;
     private volatile boolean manualStop;
@@ -30,7 +35,9 @@ public class WebSocketLiveProvider implements LiveProvider {
     @Override
     public void connect(HypeConfig.ConnectionConfig config, Listener listener) {
         disconnect();
+        long gen = generation.incrementAndGet();
         manualStop = false;
+        comboProgress.clear();
         String url = config.websocketUrl == null ? "ws://localhost:21213/" : config.websocketUrl.trim();
         URI uri;
         try {
@@ -40,21 +47,24 @@ public class WebSocketLiveProvider implements LiveProvider {
             return;
         }
         listener.onConnecting();
-        openSocket(uri, config, listener);
+        openSocket(uri, config, listener, gen);
     }
 
-    private void openSocket(URI uri, HypeConfig.ConnectionConfig config, Listener listener) {
+    private void openSocket(URI uri, HypeConfig.ConnectionConfig config, Listener listener, long gen) {
+        if (generation.get() != gen) return;
         WebSocketClient client = new WebSocketClient(uri) {
             @Override
             public void onOpen(ServerHandshake handshake) {
+                if (generation.get() != gen) return;
                 connected = true;
                 listener.onConnected(uri.toString());
             }
 
             @Override
             public void onMessage(String message) {
+                if (generation.get() != gen) return;
                 try {
-                    parseMessage(message, listener);
+                    parseMessage(message, config.giftComboMode, comboProgress, listener);
                 } catch (Exception e) {
                     HypeMod.LOGGER.debug("Ignoring malformed WS message: {}", e.getMessage());
                 }
@@ -62,12 +72,13 @@ public class WebSocketLiveProvider implements LiveProvider {
 
             @Override
             public void onClose(int code, String reason, boolean remote) {
+                if (generation.get() != gen) return;
                 connected = false;
                 listener.onDisconnected(reason == null || reason.isBlank() ? "Closed" : reason);
                 if (!manualStop && config.autoReconnect) {
                     scheduler.schedule(() -> {
-                        if (!manualStop) {
-                            openSocket(uri, config, listener);
+                        if (!manualStop && generation.get() == gen) {
+                            openSocket(uri, config, listener, gen);
                         }
                     }, Math.max(1, config.reconnectDelaySec), TimeUnit.SECONDS);
                 }
@@ -75,6 +86,7 @@ public class WebSocketLiveProvider implements LiveProvider {
 
             @Override
             public void onError(Exception ex) {
+                if (generation.get() != gen) return;
                 listener.onError(ex == null ? "WebSocket error" : ex.getMessage());
             }
         };
@@ -82,7 +94,12 @@ public class WebSocketLiveProvider implements LiveProvider {
         client.connect();
     }
 
-    private static void parseMessage(String raw, Listener listener) {
+    public static void parseMessage(
+        String raw,
+        HypeConfig.GiftComboMode comboMode,
+        Map<String, Integer> comboProgress,
+        Listener listener
+    ) {
         JsonObject root = GSON.fromJson(raw, JsonObject.class);
         if (root == null) return;
         String event = str(root, "event");
@@ -100,7 +117,22 @@ public class WebSocketLiveProvider implements LiveProvider {
                 int repeat = Math.max(1, num(data, "repeatCount", num(data, "count", 1)));
                 int coins = Math.max(0, num(data, "diamondCount", num(data, "coins", GiftCatalog.lookupCoins(giftName))));
                 boolean repeatEnd = !data.has("repeatEnd") || data.get("repeatEnd").getAsBoolean();
-                if (repeatEnd) {
+
+                if (comboMode == HypeConfig.GiftComboMode.ON_STEP) {
+                    String key = user + ":" + giftName;
+                    int prev = comboProgress != null ? comboProgress.getOrDefault(key, 0) : 0;
+                    int delta;
+                    if (repeatEnd) {
+                        if (comboProgress != null) comboProgress.remove(key);
+                        delta = Math.max(0, repeat - prev);
+                    } else {
+                        delta = Math.max(1, repeat - prev);
+                        if (comboProgress != null) comboProgress.put(key, repeat);
+                    }
+                    if (delta > 0) {
+                        listener.onEvent(LiveEvent.gift(user, avatar, giftName, delta, coins));
+                    }
+                } else if (repeatEnd) {
                     listener.onEvent(LiveEvent.gift(user, avatar, giftName, repeat, coins));
                 }
             }
@@ -127,6 +159,7 @@ public class WebSocketLiveProvider implements LiveProvider {
 
     @Override
     public void disconnect() {
+        generation.incrementAndGet();
         manualStop = true;
         connected = false;
         WebSocketClient c = this.wsClient;

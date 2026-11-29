@@ -269,7 +269,8 @@ public final class LicenseManager {
                 );
             }
             String err = (json != null && json.has("error")) ? json.get("error").getAsString() : ("HTTP_" + resp.statusCode());
-            return ApiResult.fail(err, false);
+            boolean transientErr = resp.statusCode() >= 500;
+            return ApiResult.fail(err, transientErr);
         } catch (Exception e) {
             return ApiResult.fail("NETWORK", true);
         }

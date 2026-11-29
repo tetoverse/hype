@@ -86,21 +86,26 @@ public class ActivationScreen extends Screen {
         if (LicenseManager.getState() == LicenseManager.LicenseState.CHECKING) {
             return;
         }
-        String code = codeField.getText().trim();
+        String code = codeField.getText().replaceAll("\\s+", "");
         LicenseManager.activateAsync(code).thenAccept(ok ->
             MinecraftClient.getInstance().execute(() -> {
                 if (ok) {
-                    MinecraftClient.getInstance().setScreen(new TitleScreen());
+                    dismissAfterActivation();
                 }
             })
         );
+    }
+
+    private static void dismissAfterActivation() {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        mc.setScreen(mc.world != null ? null : new TitleScreen());
     }
 
     @Override
     public void tick() {
         super.tick();
         if (LicenseManager.isActivated()) {
-            MinecraftClient.getInstance().setScreen(new TitleScreen());
+            dismissAfterActivation();
             return;
         }
         if (activateButton != null) {
@@ -146,7 +151,8 @@ public class ActivationScreen extends Screen {
         }
 
         if (!statusMsg.isEmpty()) {
-            ctx.drawText(this.textRenderer, statusMsg, cx + 20, cy + 100, statusColor, false);
+            String trimmed = this.textRenderer.trimToWidth(statusMsg, cardW - 40);
+            ctx.drawText(this.textRenderer, trimmed, cx + 20, cy + 100, statusColor, false);
         }
 
         ctx.drawText(this.textRenderer, "HWID: " + HwidProvider.getShortHwid(), cx + 20, cy + 161, HypeUiTheme.textSecondary(), false);

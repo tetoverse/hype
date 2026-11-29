@@ -1,6 +1,7 @@
 package com.hype.live;
 
 import com.hype.config.ActionSpec;
+import com.hype.config.ActionType;
 import com.hype.config.ConfigManager;
 import com.hype.config.HypeConfig;
 import com.hype.config.HypeRule;
@@ -77,7 +78,9 @@ public final class LiveService {
 
             @Override
             public void onError(String message) {
-                state.setStatus(LiveSessionState.ConnectionStatus.DISCONNECTED, message);
+                if (!provider.isConnected()) {
+                    state.setStatus(LiveSessionState.ConnectionStatus.DISCONNECTED, message);
+                }
                 state.pushFeed("Err: " + message, 2);
             }
 
@@ -161,7 +164,13 @@ public final class LiveService {
 
         updateStatsAndFeed(event, cfg);
         updateLatestAvatarIfConfigured(event, cfg.pit);
-        enqueueMatches(event, cfg);
+        List<QueuedAction> matched = enqueueMatches(event, cfg);
+        if (event.type() == LiveEventType.GIFT
+            && cfg.system.ttsEnabled
+            && event.totalCoins() >= cfg.system.ttsMinCoins
+            && matched.stream().noneMatch(q -> q.spec().type == ActionType.TTS_SPEAK)) {
+            com.hype.media.TtsService.get().speakForEvent(event, null, false);
+        }
         evaluateGoalAndViewers(state.getViewers());
     }
 
@@ -179,9 +188,6 @@ public final class LiveService {
                         event.avatarUrl(),
                         cfg.hud.bigAlertDurationSec
                     );
-                }
-                if (cfg.system.ttsEnabled && total >= cfg.system.ttsMinCoins) {
-                    com.hype.media.TtsService.get().speakForEvent(event, null, false);
                 }
             }
             case LIKE -> {
@@ -213,12 +219,13 @@ public final class LiveService {
         }
     }
 
-    private void enqueueMatches(LiveEvent event, HypeConfig cfg) {
+    private List<QueuedAction> enqueueMatches(LiveEvent event, HypeConfig cfg) {
         var profile = ConfigManager.get().getActiveProfile();
         List<QueuedAction> matched = ruleEngine.evaluate(event, profile, cfg.system.activeGameMode);
         for (QueuedAction qa : matched) {
             actionQueue.enqueue(qa, cfg.system.maxQueueSize);
         }
+        return matched;
     }
 
     private synchronized void evaluateGoalAndViewers(int viewers) {

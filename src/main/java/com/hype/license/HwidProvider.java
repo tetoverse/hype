@@ -3,7 +3,10 @@ package com.hype.license;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Computes a deterministic SHA-256 hardware fingerprint for this machine.
@@ -36,6 +39,11 @@ public final class HwidProvider {
         String machineGuid = readWindowsMachineGuid();
         if (!machineGuid.isEmpty()) {
             sb.append("MG:").append(machineGuid).append('|');
+        } else {
+            String linuxId = readLinuxMachineId();
+            if (!linuxId.isEmpty()) {
+                sb.append("LID:").append(linuxId).append('|');
+            }
         }
         String comp = System.getenv("COMPUTERNAME");
         if (comp == null || comp.isBlank()) {
@@ -73,7 +81,21 @@ public final class HwidProvider {
                     }
                 }
             }
-            p.waitFor();
+            if (!p.waitFor(2, TimeUnit.SECONDS)) {
+                p.destroyForcibly();
+            }
+        } catch (Exception ignored) {
+        }
+        return "";
+    }
+
+    private static String readLinuxMachineId() {
+        try {
+            Path p = Path.of("/etc/machine-id");
+            if (Files.isReadable(p)) {
+                String id = Files.readString(p, StandardCharsets.UTF_8).trim();
+                if (!id.isEmpty()) return id;
+            }
         } catch (Exception ignored) {
         }
         return "";
