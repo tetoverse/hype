@@ -84,7 +84,8 @@ public final class HypeHudRenderer implements HudRenderCallback {
             ctx.getMatrices().translate(px, py, 0f);
             ctx.getMatrices().scale(scale, scale, 1f);
 
-            int bg = HypeUiTheme.withAlpha(HypeUiTheme.bg(), wl.opacity);
+            float effOpacity = previewMode && !wl.enabled ? wl.opacity * 0.45f : wl.opacity;
+            int bg = HypeUiTheme.withAlpha(HypeUiTheme.bg(), effOpacity);
             int border = wl.enabled ? HypeUiTheme.border() : HypeUiTheme.accentLive();
             drawWidgetBody(ctx, tr, id, base.w(), base.h(), bg, border, cfg, previewMode);
 
@@ -123,8 +124,10 @@ public final class HypeHudRenderer implements HudRenderCallback {
 
         switch (id) {
             case "live_bar" -> {
-                boolean connected = live.getStatus() == LiveSessionState.ConnectionStatus.CONNECTED || previewMode;
-                int dotColor = connected ? HypeUiTheme.accentLive() : 0xFF555562;
+                var connStatus = live.getStatus();
+                int dotColor = previewMode || connStatus == LiveSessionState.ConnectionStatus.CONNECTED
+                    ? HypeUiTheme.accentLive()
+                    : (connStatus == LiveSessionState.ConnectionStatus.CONNECTING ? HypeUiTheme.accentWarn() : 0xFF555562);
                 ctx.fill(6, 7, 13, 14, dotColor);
 
                 String user = live.getActiveUsername().isBlank() ? "@yayinci" : "@" + live.getActiveUsername().replace("@", "");
@@ -154,6 +157,7 @@ public final class HypeHudRenderer implements HudRenderCallback {
                     } else {
                         ParkourManager pk = ParkourManager.get();
                         double pct = previewMode ? 48.0 : pk.getProgressPercent();
+                        if (Double.isNaN(smoothedBar) || Double.isInfinite(smoothedBar)) smoothedBar = 0.0;
                         smoothedBar += (pct / 100.0 - smoothedBar) * 0.25;
                         String extra = pk.getActiveEffectsSummary();
                         String tail = !extra.isBlank()
@@ -169,6 +173,7 @@ public final class HypeHudRenderer implements HudRenderCallback {
                 } else {
                     PitArenaManager pit = PitArenaManager.get();
                     double pct = previewMode && !pit.isArenaBuilt() ? 64.0 : pit.getFillPercent();
+                    if (Double.isNaN(smoothedBar) || Double.isInfinite(smoothedBar)) smoothedBar = 0.0;
                     smoothedBar += (pct / 100.0 - smoothedBar) * 0.25;
                     int secs = previewMode && !pit.isArenaBuilt() ? 134 : pit.getRemainingSeconds();
                     String header = String.format("%s %d%%  |  %ds  |  W:%d L:%d",
@@ -187,8 +192,13 @@ public final class HypeHudRenderer implements HudRenderCallback {
                 ctx.drawText(tr, HypeText.tr("HEDİYE REHBERİ", "GIFT GUIDE"), 7, 5, HypeUiTheme.textSecondary(), false);
                 ctx.fill(6, 15, w - 6, 16, HypeUiTheme.border());
                 List<String> lines = buildGuideLines(cfg.hud.giftGuideMaxRows, isTr);
-                if (lines.isEmpty() && previewMode) {
-                    lines = List.of("300 Like -> 2x TNT", "Rose -> 1x TNT");
+                if (lines.isEmpty()) {
+                    if (previewMode) {
+                        lines = List.of("300 Like -> 2x TNT", "Rose -> 1x TNT");
+                    } else {
+                        ctx.drawText(tr, HypeText.tr("Bekleniyor...", "Waiting..."), 7, 19, HypeUiTheme.textSecondary(), false);
+                        break;
+                    }
                 }
                 int y = 19;
                 for (String line : lines) {
@@ -201,9 +211,13 @@ public final class HypeHudRenderer implements HudRenderCallback {
                 ctx.fill(6, 15, w - 6, 16, HypeUiTheme.border());
                 var entries = live.getFeedSnapshot(cfg.hud.eventFeedMaxRows);
                 int y = 19;
-                if (entries.isEmpty() && previewMode) {
-                    ctx.drawText(tr, "Ali -> Rose x5", 7, y, HypeUiTheme.textPrimary(), false);
-                    ctx.drawText(tr, "Selin +300 like", 7, y + 12, HypeUiTheme.accentPositive(), false);
+                if (entries.isEmpty()) {
+                    if (previewMode) {
+                        ctx.drawText(tr, "Ali -> Rose x5", 7, y, HypeUiTheme.textPrimary(), false);
+                        ctx.drawText(tr, "Selin +300 like", 7, y + 12, HypeUiTheme.accentPositive(), false);
+                    } else {
+                        ctx.drawText(tr, HypeText.tr("Bekleniyor...", "Waiting..."), 7, y, HypeUiTheme.textSecondary(), false);
+                    }
                 } else {
                     for (var fe : entries) {
                         int col = fe.accentType() == 2 ? HypeUiTheme.accentWarn()
@@ -227,9 +241,13 @@ public final class HypeHudRenderer implements HudRenderCallback {
                 ctx.fill(6, 15, w - 6, 16, HypeUiTheme.border());
                 var top = live.getTopGifters(cfg.hud.leaderboardMaxRows);
                 int y = 19;
-                if (top.isEmpty() && previewMode) {
-                    ctx.drawText(tr, "1. Ahmet  450 D", 7, y, HypeUiTheme.textPrimary(), false);
-                    ctx.drawText(tr, "2. Kerem  180 D", 7, y + 12, HypeUiTheme.textSecondary(), false);
+                if (top.isEmpty()) {
+                    if (previewMode) {
+                        ctx.drawText(tr, "1. Ahmet  450 D", 7, y, HypeUiTheme.textPrimary(), false);
+                        ctx.drawText(tr, "2. Kerem  180 D", 7, y + 12, HypeUiTheme.textSecondary(), false);
+                    } else {
+                        ctx.drawText(tr, HypeText.tr("Bekleniyor...", "Waiting..."), 7, y, HypeUiTheme.textSecondary(), false);
+                    }
                 } else {
                     int rank = 1;
                     for (var g : top) {
@@ -249,20 +267,22 @@ public final class HypeHudRenderer implements HudRenderCallback {
         int w = 220;
         int h = 42;
         int x = (sw - w) / 2;
-        int y = sh - 92;
+        int y = Math.max(8, sh - 92);
 
         HypeUiTheme.drawPanel(ctx, x, y, w, h, HypeUiTheme.bg(), HypeUiTheme.accentWarn());
         ctx.fill(x, y, x + 3, y + h, HypeUiTheme.accentWarn());
 
         int textX = x + 10;
-        if (alert.avatarUrl() != null && !alert.avatarUrl().isBlank()) {
+        boolean hasAvatar = alert.avatarUrl() != null && !alert.avatarUrl().isBlank();
+        if (hasAvatar) {
             Identifier tex = AvatarTextureCache.getOrRequest(alert.avatarUrl());
             ctx.drawTexture(tex, x + 8, y + 7, 28, 28, 0, 0, 28, 28, 28, 28);
             HypeUiTheme.drawBorder(ctx, x + 8, y + 7, 28, 28, HypeUiTheme.border());
             textX = x + 42;
         }
-        ctx.drawText(tr, trim(tr, alert.title(), w - 50), textX, y + 9, HypeUiTheme.accentWarn(), false);
-        ctx.drawText(tr, trim(tr, alert.subtitle(), w - 50), textX, y + 23, HypeUiTheme.textPrimary(), false);
+        int maxTextW = hasAvatar ? (w - 50) : (w - 20);
+        ctx.drawText(tr, trim(tr, alert.title(), maxTextW), textX, y + 9, HypeUiTheme.accentWarn(), false);
+        ctx.drawText(tr, trim(tr, alert.subtitle(), maxTextW), textX, y + 23, HypeUiTheme.textPrimary(), false);
     }
 
     private static List<String> buildGuideLines(int maxRows, boolean isTr) {

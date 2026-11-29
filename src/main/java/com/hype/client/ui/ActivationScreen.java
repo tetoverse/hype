@@ -33,7 +33,7 @@ public class ActivationScreen extends Screen {
 
     @Override
     protected void init() {
-        int cardW = 320;
+        int cardW = Math.min(320, this.width - 16);
         int cardH = 186;
         int cx = (this.width - cardW) / 2;
         int cy = (this.height - cardH) / 2;
@@ -46,15 +46,16 @@ public class ActivationScreen extends Screen {
         addDrawableChild(codeField);
         setInitialFocus(codeField);
 
+        int halfW = (cardW - 48) / 2;
         activateButton = new FlatButton(
-            cx + 20, cy + 126, 136, 22,
+            cx + 20, cy + 126, halfW, 22,
             Text.literal(HypeText.get("license.activate")),
             this::submitActivation
         ).accent(HypeUiTheme.accentPositive());
         addDrawableChild(activateButton);
 
         addDrawableChild(new FlatButton(
-            cx + cardW - 156, cy + 126, 136, 22,
+            cx + cardW - 20 - halfW, cy + 126, halfW, 22,
             Text.literal(HypeText.get("license.quit")),
             () -> MinecraftClient.getInstance().scheduleStop()
         ));
@@ -123,10 +124,15 @@ public class ActivationScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        // Rendered explicitly inside render() without MC 1.21.1 panorama/blur wiping widgets.
+    }
+
+    @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         ctx.fill(0, 0, this.width, this.height, 0xFF0E0E11);
 
-        int cardW = 320;
+        int cardW = Math.min(320, this.width - 16);
         int cardH = 186;
         int cx = (this.width - cardW) / 2;
         int cy = (this.height - cardH) / 2;

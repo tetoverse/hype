@@ -65,8 +65,23 @@ public class SettingsForm {
         for (ScrollWidget sw : widgets) {
             int ny = sw.baseY() - scrollY;
             sw.widget().setY(ny);
-            boolean visible = (ny >= viewTop - 2) && (ny + sw.widget().getHeight() <= viewBottom + 2);
+            boolean visible = (ny + sw.widget().getHeight() > viewTop) && (ny < viewBottom);
             sw.widget().visible = visible;
+            if (!visible && sw.widget().isFocused()) {
+                sw.widget().setFocused(false);
+            }
+        }
+    }
+
+    public boolean isInsideViewport(double mx, double my) {
+        return mx >= x - 2 && mx <= x + width + 2 && my >= viewTop && my <= viewBottom;
+    }
+
+    public void renderWidgets(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        for (ScrollWidget sw : widgets) {
+            if (sw.widget().visible) {
+                sw.widget().render(ctx, mouseX, mouseY, delta);
+            }
         }
     }
 
@@ -167,7 +182,9 @@ public class SettingsForm {
         tf.setChangedListener(s -> {
             try {
                 int v = Math.max(min, Math.min(max, Integer.parseInt(s.trim())));
-                setter.accept(v);
+                if (v != getter.get()) {
+                    setter.accept(v);
+                }
             } catch (NumberFormatException ignored) {
             }
         });
@@ -195,7 +212,9 @@ public class SettingsForm {
         tf.setChangedListener(s -> {
             try {
                 double v = Math.max(min, Math.min(max, Double.parseDouble(s.trim().replace(',', '.'))));
-                setter.accept(v);
+                if (Math.abs(v - getter.get()) > 1e-6) {
+                    setter.accept(v);
+                }
             } catch (NumberFormatException ignored) {
             }
         });

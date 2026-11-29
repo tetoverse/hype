@@ -14,6 +14,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -40,6 +41,7 @@ public class RuleEditorScreen extends Screen {
     private final boolean isNew;
 
     private SettingsForm form;
+    private final List<FlatButton> footerButtons = new ArrayList<>();
 
     public RuleEditorScreen(Screen parent, RuleProfile profile, HypeRule rule, boolean isNew) {
         super(Text.literal(HypeText.tr("Kural Düzenle", "Edit Rule")));
@@ -63,6 +65,7 @@ public class RuleEditorScreen extends Screen {
 
     @Override
     protected void init() {
+        footerButtons.clear();
         boolean tr = HypeText.isTurkish();
         int panelW = Math.min(540, this.width - 28);
         int panelH = Math.min(340, this.height - 28);
@@ -187,7 +190,7 @@ public class RuleEditorScreen extends Screen {
         form.setScrollY(prevScroll);
 
         // Footer Save / Cancel
-        addDrawableChild(new FlatButton(px + panelW - 196, py + panelH - 28, 90, 20, Text.literal(HypeText.get("common.save")), () -> {
+        FlatButton saveBtn = new FlatButton(px + panelW - 196, py + panelH - 28, 90, 20, Text.literal(HypeText.get("common.save")), () -> {
             if (isNew) {
                 profile.rules.add(draft);
             } else {
@@ -200,11 +203,15 @@ public class RuleEditorScreen extends Screen {
             }
             ConfigManager.get().saveProfile(profile);
             MinecraftClient.getInstance().setScreen(parent);
-        }).accent(HypeUiTheme.accentPositive()));
+        }).accent(HypeUiTheme.accentPositive());
+        addDrawableChild(saveBtn);
+        footerButtons.add(saveBtn);
 
-        addDrawableChild(new FlatButton(px + panelW - 100, py + panelH - 28, 86, 20, Text.literal(HypeText.get("common.close")), () ->
+        FlatButton closeBtn = new FlatButton(px + panelW - 100, py + panelH - 28, 86, 20, Text.literal(HypeText.get("common.close")), () ->
             MinecraftClient.getInstance().setScreen(parent)
-        ));
+        );
+        addDrawableChild(closeBtn);
+        footerButtons.add(closeBtn);
     }
 
     private static String nextPreset(String[] presets, String current) {
@@ -247,6 +254,24 @@ public class RuleEditorScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        // Explicit backdrop drawn inside render() without MC 1.21.1 panorama/blur corrupting scissor layers.
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        for (FlatButton fb : footerButtons) {
+            if (fb.mouseClicked(mouseX, mouseY, button)) {
+                return true;
+            }
+        }
+        if (form != null && !form.isInsideViewport(mouseX, mouseY)) {
+            return false;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         if (form != null) {
             form.scrollBy(verticalAmount);
@@ -264,19 +289,23 @@ public class RuleEditorScreen extends Screen {
         int py = (this.height - panelH) / 2;
 
         HypeUiTheme.drawPanel(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border());
-        ctx.drawText(this.textRenderer, HypeText.tr("Kural Düzenleyici", "Rule Editor") + " — " + draft.name, px + 14, py + 12, HypeUiTheme.textPrimary(), false);
+        String title = HypeText.tr("Kural Düzenleyici", "Rule Editor") + " - " + draft.name;
+        if (this.textRenderer.getWidth(title) > panelW - 28) {
+            title = this.textRenderer.trimToWidth(title, Math.max(40, panelW - 34)) + "..";
+        }
+        ctx.drawText(this.textRenderer, title, px + 14, py + 12, HypeUiTheme.textPrimary(), false);
         ctx.fill(px + 1, py + 28, px + panelW - 1, py + 29, HypeUiTheme.border());
         ctx.fill(px + 1, py + panelH - 34, px + panelW - 1, py + panelH - 33, HypeUiTheme.border());
 
         ctx.enableScissor(px + 2, py + 30, px + panelW - 2, py + panelH - 35);
-        if (form != null) form.renderLabels(ctx);
-        super.render(ctx, mouseX, mouseY, delta);
+        if (form != null) {
+            form.renderLabels(ctx);
+            form.renderWidgets(ctx, mouseX, mouseY, delta);
+        }
         ctx.disableScissor();
 
-        for (var child : this.children()) {
-            if (child instanceof FlatButton fb && fb.getY() >= py + panelH - 32) {
-                fb.render(ctx, mouseX, mouseY, delta);
-            }
+        for (FlatButton fb : footerButtons) {
+            fb.render(ctx, mouseX, mouseY, delta);
         }
     }
 }

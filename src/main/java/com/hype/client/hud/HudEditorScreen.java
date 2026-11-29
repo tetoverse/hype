@@ -45,23 +45,25 @@ public class HudEditorScreen extends Screen {
 
     @Override
     protected void init() {
-        int barW = 376;
+        int barW = Math.min(376, this.width - 16);
+        int gap = 4;
+        int bw = (barW - gap * 3) / 4;
         int bx = (this.width - barW) / 2;
         int by = this.height - 30;
 
-        addDrawableChild(new FlatButton(bx, by, 88, 20, Text.literal(HypeText.tr("16:9 Yatay", "16:9 Wide")), () -> {
+        addDrawableChild(new FlatButton(bx, by, bw, 20, Text.literal(HypeText.tr("16:9 Yatay", "16:9 Wide")), () -> {
             ConfigManager.get().config().hud.applyPreset(HypeConfig.HudPreset.HORIZONTAL_16_9);
             ConfigManager.get().saveConfig();
         }));
-        addDrawableChild(new FlatButton(bx + 92, by, 88, 20, Text.literal(HypeText.tr("9:16 Dikey", "9:16 Tall")), () -> {
+        addDrawableChild(new FlatButton(bx + (bw + gap), by, bw, 20, Text.literal(HypeText.tr("9:16 Dikey", "9:16 Tall")), () -> {
             ConfigManager.get().config().hud.applyPreset(HypeConfig.HudPreset.VERTICAL_9_16);
             ConfigManager.get().saveConfig();
         }));
-        addDrawableChild(new FlatButton(bx + 184, by, 88, 20, Text.literal(HypeText.get("common.reset")), () -> {
+        addDrawableChild(new FlatButton(bx + (bw + gap) * 2, by, bw, 20, Text.literal(HypeText.get("common.reset")), () -> {
             ConfigManager.get().config().hud.applyPreset(ConfigManager.get().config().hud.preset);
             ConfigManager.get().saveConfig();
         }));
-        addDrawableChild(new FlatButton(bx + 276, by, 100, 20, Text.literal(HypeText.get("common.save")), () -> {
+        addDrawableChild(new FlatButton(bx + (bw + gap) * 3, by, bw, 20, Text.literal(HypeText.get("common.save")), () -> {
             ConfigManager.get().saveConfig();
             MinecraftClient.getInstance().setScreen(parent);
         }).accent(HypeUiTheme.accentPositive()));
@@ -154,6 +156,11 @@ public class HudEditorScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        // Explicit dim drawn in render() so HUD previews remain crisp without vanilla blur.
+    }
+
+    @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         ctx.fill(0, 0, this.width, this.height, 0x770E0E11);
         lastBounds = HypeHudRenderer.get().renderAllWidgets(ctx, this.textRenderer, this.width, this.height, true);
@@ -177,9 +184,12 @@ public class HudEditorScreen extends Screen {
             "Sol sürükle: Taşı (Shift: Hizala)  |  Tekerlek: Boyut  |  Sağ: Aç/Kapa",
             "Drag: Move (Shift: Snap)  |  Wheel: Scale  |  Right: Toggle"
         );
-        int hw = this.textRenderer.getWidth(help) + 16;
+        int hw = Math.min(this.width - 12, this.textRenderer.getWidth(help) + 16);
+        String shownHelp = this.textRenderer.getWidth(help) <= hw - 16
+            ? help
+            : this.textRenderer.trimToWidth(help, Math.max(40, hw - 22)) + "..";
         HypeUiTheme.drawPanel(ctx, (this.width - hw) / 2, 6, hw, 18, HypeUiTheme.bg(), HypeUiTheme.border());
-        ctx.drawText(this.textRenderer, help, (this.width - hw) / 2 + 8, 11, HypeUiTheme.textSecondary(), false);
+        ctx.drawText(this.textRenderer, shownHelp, (this.width - hw) / 2 + 8, 11, HypeUiTheme.textSecondary(), false);
 
         super.render(ctx, mouseX, mouseY, delta);
     }

@@ -80,8 +80,8 @@ public final class HypeUiTheme {
     public static void drawBorder(DrawContext ctx, int x, int y, int w, int h, int borderArgb) {
         ctx.fill(x, y, x + w, y + 1, borderArgb);
         ctx.fill(x, y + h - 1, x + w, y + h, borderArgb);
-        ctx.fill(x, y, x + 1, y + h, borderArgb);
-        ctx.fill(x + w - 1, y, x + w, y + h, borderArgb);
+        ctx.fill(x, y + 1, x + 1, y + h - 1, borderArgb);
+        ctx.fill(x + w - 1, y + 1, x + w, y + h - 1, borderArgb);
     }
 
     public static void drawFlatBar(DrawContext ctx, int x, int y, int w, int h, double progress, int trackColor, int fillColor, int borderColor) {

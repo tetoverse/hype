@@ -106,13 +106,17 @@ public class HypeSettingsScreen extends Screen {
         int panelH = Math.min(370, this.height - 20);
         int px = (this.width - panelW) / 2;
         int py = (this.height - panelH) / 2;
-        int sideW = 126;
+        int sideW = panelW < 460 ? 104 : 126;
 
-        // Sidebar tab buttons
-        int ty = py + 44;
+        // Sidebar tab buttons (adaptive step/height for compact MC windows like 427x240)
+        int tabTop = py + 38;
+        int avail = Math.max(108, panelH - 72);
+        int tabStep = Math.min(26, Math.max(18, avail / Tab.values().length));
+        int tabH = Math.max(15, tabStep - 4);
+        int ty = tabTop;
         for (Tab tab : Tab.values()) {
             FlatButton tb = new FlatButton(
-                px + 8, ty, sideW - 16, 22,
+                px + 8, ty, sideW - 16, tabH,
                 Text.literal(HypeText.get(tab.key)),
                 () -> {
                     activeTab = tab;
@@ -123,12 +127,12 @@ public class HypeSettingsScreen extends Screen {
             );
             addDrawableChild(tb);
             chromeButtons.add(tb);
-            ty += 26;
+            ty += tabStep;
         }
 
         // Bottom Save & Close button in sidebar
         FlatButton closeBtn = new FlatButton(
-            px + 8, py + panelH - 30, sideW - 16, 22,
+            px + 8, py + panelH - 28, sideW - 16, 20,
             Text.literal(HypeText.get("common.close")),
             () -> {
                 ConfigManager.get().saveConfig();
@@ -811,6 +815,24 @@ public class HypeSettingsScreen extends Screen {
     }
 
     @Override
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        // Explicit matte backdrop drawn inside render() so MC 1.21.1 blur/darkening doesn't corrupt scissor regions.
+    }
+
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        for (FlatButton b : chromeButtons) {
+            if (b.mouseClicked(mouseX, mouseY, button)) {
+                return true;
+            }
+        }
+        if (form != null && !form.isInsideViewport(mouseX, mouseY)) {
+            return false;
+        }
+        return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         if (form != null) {
             form.scrollBy(verticalAmount);
@@ -827,7 +849,7 @@ public class HypeSettingsScreen extends Screen {
         int panelH = Math.min(370, this.height - 20);
         int px = (this.width - panelW) / 2;
         int py = (this.height - panelH) / 2;
-        int sideW = 126;
+        int sideW = panelW < 460 ? 104 : 126;
 
         // Outer shell + sidebar
         HypeUiTheme.drawPanel(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border());
@@ -838,23 +860,29 @@ public class HypeSettingsScreen extends Screen {
         ctx.drawText(this.textRenderer, "hype", px + 12, py + 14, HypeUiTheme.textPrimary(), false);
         boolean live = LiveService.get().getState().getStatus() == LiveSessionState.ConnectionStatus.CONNECTED;
         ctx.fill(px + sideW - 18, py + 15, px + sideW - 11, py + 22, live ? HypeUiTheme.accentLive() : 0xFF4E4E5A);
-        ctx.fill(px + 8, py + 32, px + sideW - 8, py + 33, HypeUiTheme.border());
+        ctx.fill(px + 8, py + 30, px + sideW - 8, py + 31, HypeUiTheme.border());
 
         // Right header + toast strip
         ctx.drawText(this.textRenderer, HypeText.get(activeTab.key), px + sideW + 12, py + 12, HypeUiTheme.textPrimary(), false);
         if (System.currentTimeMillis() < toastUntilMs && !toastMsg.isBlank()) {
-            int tw = this.textRenderer.getWidth(toastMsg);
-            ctx.drawText(this.textRenderer, toastMsg, px + panelW - tw - 12, py + 12, toastColor, false);
+            int maxToastW = Math.max(40, panelW - sideW - 110);
+            String shownToast = this.textRenderer.getWidth(toastMsg) <= maxToastW
+                ? toastMsg
+                : this.textRenderer.trimToWidth(toastMsg, Math.max(24, maxToastW - 6)) + "..";
+            int tw = this.textRenderer.getWidth(shownToast);
+            ctx.drawText(this.textRenderer, shownToast, px + panelW - tw - 12, py + 12, toastColor, false);
         }
         ctx.fill(px + sideW + 1, py + 26, px + panelW - 1, py + 27, HypeUiTheme.border());
 
-        // Scissored right content area
-        ctx.enableScissor(px + sideW + 2, py + 28, px + panelW - 2, py + panelH - 2);
-        if (form != null) form.renderLabels(ctx);
-        super.render(ctx, mouseX, mouseY, delta);
+        // Scissored right content area (rendered directly without super.render panorama/blur)
+        ctx.enableScissor(px + sideW + 2, py + 28, px + panelW - 2, py + panelH - 4);
+        if (form != null) {
+            form.renderLabels(ctx);
+            form.renderWidgets(ctx, mouseX, mouseY, delta);
+        }
         ctx.disableScissor();
 
-        // Re-render sidebar chrome outside scissor
+        // Sidebar chrome rendered once cleanly outside scissor
         for (FlatButton b : chromeButtons) {
             b.render(ctx, mouseX, mouseY, delta);
         }
