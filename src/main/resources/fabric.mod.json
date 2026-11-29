@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "hype",
+  "version": "${version}",
+  "name": "hype",
+  "description": "Interactive TikTok Live mod for Minecraft 1.21.1 with configurable rules, Pit & TNT, and Spiral Parkour.",
+  "authors": [
+    "hype"
+  ],
+  "license": "All-Rights-Reserved",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "com.hype.HypeMod"
+    ],
+    "client": [
+      "com.hype.client.HypeClientMod"
+    ]
+  },
+  "mixins": [
+    "hype.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=0.16.0",
+    "minecraft": "~1.21.1",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
