@@ -29,6 +29,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.world.World;
 
+import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -524,9 +525,13 @@ public final class PitArenaManager {
 
     private static Block resolveBlock(String idStr, Block fallback) {
         try {
-            Identifier id = Identifier.tryParse(idStr);
-            if (id != null && Registries.BLOCK.containsId(id)) {
-                return Registries.BLOCK.get(id);
+            if (idStr != null && !idStr.isBlank()) {
+                String norm = idStr.trim().toLowerCase(Locale.ROOT);
+                if (!norm.contains(":")) norm = "minecraft:" + norm;
+                Identifier id = Identifier.tryParse(norm);
+                if (id != null && Registries.BLOCK.containsId(id)) {
+                    return Registries.BLOCK.get(id);
+                }
             }
         } catch (Exception ignored) {
         }

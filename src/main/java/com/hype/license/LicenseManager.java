@@ -21,6 +21,7 @@ import java.security.spec.X509EncodedKeySpec;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -139,7 +140,7 @@ public final class LicenseManager {
     }
 
     public static CompletableFuture<Boolean> activateAsync(String rawCode) {
-        String code = rawCode == null ? "" : rawCode.trim().toUpperCase();
+        String code = rawCode == null ? "" : rawCode.trim().toUpperCase(Locale.ROOT);
         if (code.isBlank()) {
             statusErrorKey = "INVALID_CODE";
             return CompletableFuture.completedFuture(false);

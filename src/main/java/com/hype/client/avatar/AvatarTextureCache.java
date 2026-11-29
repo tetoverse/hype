@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -215,7 +216,7 @@ public final class AvatarTextureCache {
 
     private static BufferedImage renderSimulatedAvatar(String name, int size) {
         String clean = (name == null || name.isBlank()) ? "?" : name.trim();
-        int hash = clean.toLowerCase().hashCode();
+        int hash = clean.toLowerCase(Locale.ROOT).hashCode();
         int[][] palette = {
             {0x3A, 0x5A, 0x7A},
             {0x7A, 0x3D, 0x47},
@@ -236,7 +237,7 @@ public final class AvatarTextureCache {
         g.drawRect(1, 1, size - 3, size - 3);
 
         try {
-            String letter = clean.substring(0, 1).toUpperCase();
+            String letter = clean.substring(0, 1).toUpperCase(Locale.ROOT);
             g.setColor(new Color(0xF0, 0xF0, 0xF2));
             g.setFont(new Font("SansSerif", Font.BOLD, Math.max(12, size / 2)));
             FontMetrics fm = g.getFontMetrics();

@@ -8,6 +8,7 @@ import org.java_websocket.client.WebSocketClient;
 import org.java_websocket.handshake.ServerHandshake;
 
 import java.net.URI;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
@@ -111,7 +112,7 @@ public class WebSocketLiveProvider implements LiveProvider {
         String user = firstNonEmpty(str(data, "nickname"), str(data, "uniqueId"), str(data, "username"), "Viewer");
         String avatar = firstNonEmpty(str(data, "profilePictureUrl"), str(data, "avatarUrl"), "");
 
-        switch (event.toLowerCase()) {
+        switch (event.toLowerCase(Locale.ROOT)) {
             case "gift" -> {
                 String giftName = firstNonEmpty(str(data, "giftName"), str(data, "name"), "Rose");
                 int repeat = Math.max(1, num(data, "repeatCount", num(data, "count", 1)));

@@ -7,6 +7,7 @@ import com.hype.config.HypeConfig;
 import com.hype.config.HypeRule;
 
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Central coordinator for TikTok Live connections, simulator triggers,
@@ -183,7 +184,7 @@ public final class LiveService {
                 state.pushFeed(event.effectiveName() + " -> " + event.giftName() + " x" + event.count(), 2);
                 if (total >= cfg.hud.bigAlertMinCoins) {
                     state.triggerBigAlert(
-                        event.effectiveName().toUpperCase(),
+                        event.effectiveName().toUpperCase(Locale.ROOT),
                         event.giftName() + " x" + event.count() + " (" + total + ")",
                         event.avatarUrl(),
                         cfg.hud.bigAlertDurationSec

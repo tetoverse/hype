@@ -24,6 +24,7 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Vec3d;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -322,7 +323,7 @@ public final class ParkourManager {
     public void applyNamedEffect(ServerPlayerEntity player, String effectName, int durationSecOverride) {
         if (player == null) return;
         HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
-        String key = effectName == null ? "speed" : effectName.trim().toLowerCase();
+        String key = effectName == null ? "speed" : effectName.trim().toLowerCase(Locale.ROOT);
         RegistryEntry<StatusEffect> effect;
         int sec;
         int amp;

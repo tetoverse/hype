@@ -8,6 +8,7 @@ import com.hype.live.LiveEvent;
 import java.io.BufferedWriter;
 import java.io.OutputStreamWriter;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 
@@ -50,7 +51,7 @@ public final class TtsService {
 
     public void speakRaw(String text) {
         if (text == null || text.isBlank()) return;
-        String os = System.getProperty("os.name", "").toLowerCase();
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         if (!os.contains("win")) return;
 
         HypeConfig.SystemConfig sys = ConfigManager.get().config().system;

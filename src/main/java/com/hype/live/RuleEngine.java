@@ -9,6 +9,7 @@ import com.hype.config.TriggerType;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -122,11 +123,11 @@ public class RuleEngine {
                 if (rawKw.isEmpty()) {
                     yield 1;
                 }
-                String txt = event.commentText() == null ? "" : event.commentText().toLowerCase();
+                String txt = event.commentText() == null ? "" : event.commentText().toLowerCase(Locale.ROOT);
                 boolean matched = false;
                 boolean hasToken = false;
                 for (String token : rawKw.split(",")) {
-                    String kw = token.trim().toLowerCase();
+                    String kw = token.trim().toLowerCase(Locale.ROOT);
                     if (kw.isEmpty()) continue;
                     hasToken = true;
                     if (txt.contains(kw)) {

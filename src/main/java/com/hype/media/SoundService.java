@@ -9,6 +9,8 @@ import net.minecraft.sound.SoundEvent;
 import net.minecraft.sound.SoundEvents;
 import net.minecraft.util.Identifier;
 
+import java.util.Locale;
+
 public final class SoundService {
     private SoundService() {}
 
@@ -26,7 +28,8 @@ public final class SoundService {
 
     private static SoundEvent resolveSound(String raw) {
         if (raw != null && !raw.isBlank()) {
-            String normalized = raw.trim().contains(":") ? raw.trim() : "minecraft:" + raw.trim();
+            String clean = raw.trim().toLowerCase(Locale.ROOT);
+            String normalized = clean.contains(":") ? clean : "minecraft:" + clean;
             Identifier id = Identifier.tryParse(normalized);
             if (id != null && Registries.SOUND_EVENT.containsId(id)) {
                 return Registries.SOUND_EVENT.get(id);

@@ -6,6 +6,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -21,7 +22,7 @@ public final class HwidProvider {
             return cachedHwid;
         }
         String raw = collectRawIdentifiers();
-        cachedHwid = sha256Hex(raw).toUpperCase();
+        cachedHwid = sha256Hex(raw).toUpperCase(Locale.ROOT);
         return cachedHwid;
     }
 
@@ -60,7 +61,7 @@ public final class HwidProvider {
     }
 
     private static String readWindowsMachineGuid() {
-        String os = System.getProperty("os.name", "").toLowerCase();
+        String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         if (!os.contains("win")) {
             return "";
         }

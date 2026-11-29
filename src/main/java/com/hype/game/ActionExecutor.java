@@ -34,6 +34,7 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 /**
@@ -119,7 +120,7 @@ public final class ActionExecutor {
 
     private static void spawnNamedMob(ServerWorld world, ServerPlayerEntity player, String mobIdStr, int count, String ownerName) {
         if (player == null) return;
-        String norm = (mobIdStr == null || mobIdStr.isBlank()) ? "minecraft:zombie" : mobIdStr.trim();
+        String norm = (mobIdStr == null || mobIdStr.isBlank()) ? "minecraft:zombie" : mobIdStr.trim().toLowerCase(Locale.ROOT);
         if (!norm.contains(":")) norm = "minecraft:" + norm;
         Optional<EntityType<?>> typeOpt = EntityType.get(norm);
         EntityType<?> type = typeOpt.orElse(EntityType.ZOMBIE);
@@ -151,7 +152,7 @@ public final class ActionExecutor {
 
     private static void giveItem(ServerPlayerEntity player, String itemIdStr, int count) {
         if (player == null) return;
-        String norm = (itemIdStr == null || itemIdStr.isBlank()) ? "minecraft:cooked_beef" : itemIdStr.trim();
+        String norm = (itemIdStr == null || itemIdStr.isBlank()) ? "minecraft:cooked_beef" : itemIdStr.trim().toLowerCase(Locale.ROOT);
         if (!norm.contains(":")) norm = "minecraft:" + norm;
         Identifier id = Identifier.tryParse(norm);
         Item item = (id != null && Registries.ITEM.containsId(id)) ? Registries.ITEM.get(id) : Items.COOKED_BEEF;

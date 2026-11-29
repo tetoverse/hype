@@ -73,6 +73,7 @@ public class HypeSettingsScreen extends Screen {
     private int toastColor = 0;
     private long toastUntilMs = 0;
     private long resetConfirmUntilMs = 0;
+    private long deleteProfileConfirmUntilMs = 0;
 
     private final List<FlatButton> chromeButtons = new ArrayList<>();
 
@@ -331,6 +332,17 @@ public class HypeSettingsScreen extends Screen {
                 clearAndInit();
             }),
             new SettingsForm.ButtonDef(HypeText.tr("Sil", "Delete"), HypeUiTheme.accentLive(), () -> {
+                if (profiles.size() <= 1) {
+                    showToast(HypeText.tr("En az 1 profil gerekli", "At least 1 profile required"), HypeUiTheme.accentWarn());
+                    return;
+                }
+                long now = System.currentTimeMillis();
+                if (now > deleteProfileConfirmUntilMs) {
+                    deleteProfileConfirmUntilMs = now + 4000L;
+                    showToast(HypeText.tr("Tekrar tıkla: Profili Sil", "Click again to Delete Profile"), HypeUiTheme.accentLive());
+                    return;
+                }
+                deleteProfileConfirmUntilMs = 0;
                 ConfigManager.get().deleteProfile(active.id);
                 clearAndInit();
             }),
