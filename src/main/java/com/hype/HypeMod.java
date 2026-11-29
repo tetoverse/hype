@@ -1,5 +1,6 @@
 package com.hype;
 
+import com.hype.block.ModBlocks;
 import com.hype.config.ConfigManager;
 import net.fabricmc.api.ModInitializer;
 import org.slf4j.Logger;
@@ -13,6 +14,7 @@ public class HypeMod implements ModInitializer {
     @Override
     public void onInitialize() {
         ConfigManager.get().initDefaultDir();
+        ModBlocks.register();
         LOGGER.info("hype {} initialized", MOD_VERSION);
     }
 }

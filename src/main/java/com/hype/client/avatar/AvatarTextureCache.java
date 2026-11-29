@@ -1,0 +1,207 @@
+package com.hype.client.avatar;
+
+import com.hype.HypeMod;
+import com.hype.config.ConfigManager;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.texture.NativeImage;
+import net.minecraft.client.texture.NativeImageBackedTexture;
+import net.minecraft.util.Identifier;
+
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Font;
+import java.awt.FontMetrics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Duration;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Downloads, decodes (PNG/JPEG/WebP via TwelveMonkeys), scales, and caches
+ * TikTok viewer profile photos as Minecraft NativeImageBackedTextures.
+ * Also supports procedural flat-color + initial textures for `sim://<name>`.
+ */
+public final class AvatarTextureCache {
+    public static final Identifier DEFAULT_TEXTURE = Identifier.of(HypeMod.MOD_ID, "textures/block/avatar_default.png");
+    private static final int MAX_CACHED_TEXTURES = 256;
+
+    private static final HttpClient HTTP = HttpClient.newBuilder()
+        .connectTimeout(Duration.ofSeconds(5))
+        .followRedirects(HttpClient.Redirect.NORMAL)
+        .build();
+
+    private static final ExecutorService DOWNLOADER = Executors.newFixedThreadPool(2, r -> {
+        Thread t = new Thread(r, "hype-avatar-loader");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private static final Map<String, Identifier> CACHE = new LinkedHashMap<>(64, 0.75f, true);
+    private static final Set<String> IN_FLIGHT = ConcurrentHashMap.newKeySet();
+
+    private AvatarTextureCache() {}
+
+    public static synchronized Identifier getOrRequest(String url) {
+        if (url == null || url.isBlank()) {
+            return DEFAULT_TEXTURE;
+        }
+        Identifier existing = CACHE.get(url);
+        if (existing != null) {
+            return existing;
+        }
+        if (IN_FLIGHT.add(url)) {
+            int res = Math.max(16, Math.min(256, ConfigManager.get().config().pit.avatarResolution));
+            DOWNLOADER.submit(() -> fetchAndUpload(url, res));
+        }
+        return DEFAULT_TEXTURE;
+    }
+
+    private static void fetchAndUpload(String url, int size) {
+        try {
+            BufferedImage img;
+            if (url.startsWith("sim://")) {
+                img = renderSimulatedAvatar(url.substring("sim://".length()), size);
+            } else {
+                img = downloadAndDecode(url);
+            }
+            if (img == null) {
+                IN_FLIGHT.remove(url);
+                return;
+            }
+            NativeImage nativeImg = toNativeImage(img, size);
+            String keyHash = shortHash(url);
+            Identifier texId = Identifier.of(HypeMod.MOD_ID, "avatars/" + keyHash);
+
+            MinecraftClient client = MinecraftClient.getInstance();
+            client.execute(() -> {
+                try {
+                    NativeImageBackedTexture tex = new NativeImageBackedTexture(nativeImg);
+                    client.getTextureManager().registerTexture(texId, tex);
+                    putCache(url, texId);
+                } catch (Exception e) {
+                    nativeImg.close();
+                } finally {
+                    IN_FLIGHT.remove(url);
+                }
+            });
+        } catch (Exception e) {
+            IN_FLIGHT.remove(url);
+        }
+    }
+
+    private static synchronized void putCache(String url, Identifier texId) {
+        CACHE.put(url, texId);
+        if (CACHE.size() > MAX_CACHED_TEXTURES) {
+            Iterator<Map.Entry<String, Identifier>> it = CACHE.entrySet().iterator();
+            if (it.hasNext()) {
+                Map.Entry<String, Identifier> oldest = it.next();
+                it.remove();
+                MinecraftClient.getInstance().getTextureManager().destroyTexture(oldest.getValue());
+            }
+        }
+    }
+
+    private static BufferedImage downloadAndDecode(String url) {
+        try {
+            HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .timeout(Duration.ofSeconds(6))
+                .header("User-Agent", "Mozilla/5.0 hype-mod/" + HypeMod.MOD_VERSION)
+                .GET()
+                .build();
+            HttpResponse<byte[]> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofByteArray());
+            if (resp.statusCode() < 200 || resp.statusCode() >= 300 || resp.body() == null) {
+                return null;
+            }
+            try (ByteArrayInputStream bais = new ByteArrayInputStream(resp.body())) {
+                return ImageIO.read(bais);
+            }
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static BufferedImage renderSimulatedAvatar(String name, int size) {
+        String clean = (name == null || name.isBlank()) ? "?" : name.trim();
+        int hash = clean.toLowerCase().hashCode();
+        // Flat, subdued matte color palette (anti-slop)
+        int[][] palette = {
+            {0x3A, 0x5A, 0x7A},
+            {0x7A, 0x3D, 0x47},
+            {0x3A, 0x6B, 0x52},
+            {0x6E, 0x57, 0x38},
+            {0x54, 0x48, 0x73},
+            {0x44, 0x63, 0x69}
+        };
+        int[] rgb = palette[Math.floorMod(hash, palette.length)];
+
+        BufferedImage bi = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = bi.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+        g.setColor(new Color(rgb[0], rgb[1], rgb[2]));
+        g.fillRect(0, 0, size, size);
+        g.setColor(new Color(0x2E, 0x2E, 0x36));
+        g.drawRect(0, 0, size - 1, size - 1);
+        g.drawRect(1, 1, size - 3, size - 3);
+
+        String letter = clean.substring(0, 1).toUpperCase();
+        g.setColor(new Color(0xF0, 0xF0, 0xF2));
+        g.setFont(new Font("SansSerif", Font.BOLD, Math.max(12, size / 2)));
+        FontMetrics fm = g.getFontMetrics();
+        int tx = (size - fm.stringWidth(letter)) / 2;
+        int ty = (size - fm.getHeight()) / 2 + fm.getAscent();
+        g.drawString(letter, tx, ty);
+        g.dispose();
+        return bi;
+    }
+
+    private static NativeImage toNativeImage(BufferedImage src, int size) {
+        BufferedImage scaled = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = scaled.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.drawImage(src, 0, 0, size, size, null);
+        g.dispose();
+
+        NativeImage nativeImg = new NativeImage(NativeImage.Format.RGBA, size, size, false);
+        for (int y = 0; y < size; y++) {
+            for (int x = 0; x < size; x++) {
+                int argb = scaled.getRGB(x, y);
+                int a = (argb >>> 24) & 0xFF;
+                int r = (argb >>> 16) & 0xFF;
+                int gg = (argb >>> 8) & 0xFF;
+                int b = argb & 0xFF;
+                // NativeImage expects ABGR in little-endian int
+                int abgr = (a << 24) | (b << 16) | (gg << 8) | r;
+                nativeImg.setColor(x, y, abgr);
+            }
+        }
+        return nativeImg;
+    }
+
+    private static String shortHash(String input) {
+        try {
+            byte[] d = MessageDigest.getInstance("SHA-256").digest(input.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 8; i++) {
+                sb.append(String.format("%02x", d[i]));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return Integer.toHexString(input.hashCode());
+        }
+    }
+}
