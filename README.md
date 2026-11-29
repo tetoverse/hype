@@ -22,6 +22,9 @@ Output jar: `build/libs/hype-0.1.0.jar`
 hype-admin create --note "owner"
 hype-admin create --days 30 --note "customer"
 hype-admin list
+hype-admin stats
+hype-admin audit 25
+hype-admin extend HYPE-XXXX-XXXX-XXXX --days 30
 hype-admin reset-hwid HYPE-XXXX-XXXX-XXXX
 hype-admin revoke HYPE-XXXX-XXXX-XXXX
 ```
