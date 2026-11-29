@@ -88,10 +88,22 @@ public final class HypeCommands {
                 .then(CommandManager.literal("clear").executes(ctx -> {
                     PitArenaManager.get().clearPit(ctx.getSource().getWorld());
                     return 1;
+                }))
+                .then(CommandManager.literal("mark").executes(ctx -> {
+                    ServerPlayerEntity player = ctx.getSource().getPlayer();
+                    if (player != null) {
+                        PitArenaManager.get().markArenaOriginHere(ctx.getSource().getWorld(), player.getBlockPos());
+                    }
+                    return 1;
                 })))
             .then(CommandManager.literal("parkour")
                 .then(CommandManager.literal("build").executes(ctx -> {
                     SpiralMapBuilder.get().startBuild(ctx.getSource().getWorld(), ConfigManager.get().config().parkour.mapOrigin);
+                    return 1;
+                }))
+                .then(CommandManager.literal("attach").executes(ctx -> {
+                    SpiralMapBuilder.get().attachEmbeddedCoordinatesOnly(ConfigManager.get().config().parkour.mapOrigin);
+                    ParkourManager.get().startRun(ctx.getSource().getWorld());
                     return 1;
                 }))
                 .then(CommandManager.literal("start").executes(ctx -> {

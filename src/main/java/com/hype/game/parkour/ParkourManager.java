@@ -26,8 +26,8 @@ import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Manages Parkour runs (Spiral Parkour Challenge & custom maps), checkpoints,
- * progress tracking, fall recovery, and self-healing troll/help actions.
+ * Manages Parkour runs (Spiral Parkour Challenge & custom maps), smart checkpoints,
+ * progress & best-time tracking, fall recovery, and self-healing troll/help actions.
  */
 public final class ParkourManager {
     private static final ParkourManager INSTANCE = new ParkourManager();
@@ -38,6 +38,7 @@ public final class ParkourManager {
     private volatile int falls = 0;
     private volatile double progressPercent = 0.0;
     private volatile int completions = 0;
+    private volatile String activeEffectsSummary = "";
 
     private ParkourManager() {}
 
@@ -73,6 +74,14 @@ public final class ParkourManager {
         return completions;
     }
 
+    public int getBestTimeSec() {
+        return ConfigManager.get().config().parkour.bestTimeSec;
+    }
+
+    public String getActiveEffectsSummary() {
+        return activeEffectsSummary;
+    }
+
     public void startRun(ServerWorld world) {
         TemporaryBlockManager.get().restoreAll(world);
         running = true;
@@ -80,6 +89,7 @@ public final class ParkourManager {
         currentCheckpoint = 0;
         falls = 0;
         progressPercent = 0.0;
+        activeEffectsSummary = "";
         teleportToCurrentRespawn(world);
     }
 
@@ -114,6 +124,7 @@ public final class ParkourManager {
         TemporaryBlockManager.get().tick(world);
 
         if (cfg.system.activeGameMode != GameModeType.PARKOUR || !running) {
+            activeEffectsSummary = "";
             return;
         }
         elapsedTicks++;
@@ -121,6 +132,10 @@ public final class ParkourManager {
         if (world.getPlayers().isEmpty()) return;
         ServerPlayerEntity player = world.getPlayers().get(0);
         HypeConfig.ParkourConfig pk = cfg.parkour;
+
+        if (elapsedTicks % 5 == 0) {
+            activeEffectsSummary = buildEffectsSummary(player);
+        }
 
         // Fall check
         if (pk.autoRespawnOnFall && player.getY() < pk.fallY) {
@@ -130,14 +145,14 @@ public final class ParkourManager {
             return;
         }
 
-        // Next checkpoint check
+        // Smart checkpoint detection: advances even if a player skipped an earlier checkpoint
         List<HypeConfig.Pos3> cps = pk.checkpoints;
-        if (currentCheckpoint < cps.size()) {
-            HypeConfig.Pos3 next = cps.get(currentCheckpoint);
-            if (distSq(player, next) <= 5.5) {
-                currentCheckpoint++;
+        for (int i = cps.size() - 1; i >= currentCheckpoint; i--) {
+            if (distSq(player, cps.get(i)) <= 5.5) {
+                currentCheckpoint = i + 1;
                 player.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("Checkpoint " + currentCheckpoint + "/" + cps.size())));
                 world.playSound(null, player.getBlockPos(), SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.MASTER, 1.0f, 1.2f);
+                break;
             }
         }
 
@@ -145,8 +160,16 @@ public final class ParkourManager {
         if (pk.finishPos != null && distSq(player, pk.finishPos) <= 6.25) {
             completions++;
             progressPercent = 100.0;
-            String title = HypeText.tr("PARKUR TAMAMLANDI!", "PARKOUR COMPLETE!");
-            String sub = String.format("%ds | %s: %d", getElapsedSeconds(), HypeText.tr("Düşme", "Falls"), falls);
+            int timeSec = Math.max(1, getElapsedSeconds());
+            boolean newBest = pk.bestTimeSec <= 0 || timeSec < pk.bestTimeSec;
+            if (newBest) {
+                pk.bestTimeSec = timeSec;
+                ConfigManager.get().saveConfig();
+            }
+            String title = newBest
+                ? HypeText.tr("YENİ REKOR!", "NEW RECORD!")
+                : HypeText.tr("PARKUR TAMAMLANDI!", "PARKOUR COMPLETE!");
+            String sub = String.format("%ds | %s: %d", timeSec, HypeText.tr("Düşme", "Falls"), falls);
             player.networkHandler.sendPacket(new TitleS2CPacket(Text.literal(title)));
             player.networkHandler.sendPacket(new SubtitleS2CPacket(Text.literal(sub)));
             world.playSound(null, player.getBlockPos(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.MASTER, 1.0f, 1.0f);
@@ -161,6 +184,25 @@ public final class ParkourManager {
         double yRatio = Math.max(0.0, Math.min(1.0, (player.getY() - startY) / spanY));
         double cpRatio = cps.isEmpty() ? yRatio : (double) currentCheckpoint / cps.size();
         progressPercent = Math.max(0.0, Math.min(99.9, (yRatio * 0.65 + cpRatio * 0.35) * 100.0));
+    }
+
+    private static String buildEffectsSummary(ServerPlayerEntity player) {
+        StringBuilder sb = new StringBuilder();
+        appendEffect(sb, player, StatusEffects.SPEED, HypeText.tr("Hız", "Spd"));
+        appendEffect(sb, player, StatusEffects.JUMP_BOOST, HypeText.tr("Zıpl", "Jump"));
+        appendEffect(sb, player, StatusEffects.SLOW_FALLING, HypeText.tr("Tüy", "Fall"));
+        appendEffect(sb, player, StatusEffects.BLINDNESS, HypeText.tr("Kör", "Blind"));
+        appendEffect(sb, player, StatusEffects.SLOWNESS, HypeText.tr("Yavaş", "Slow"));
+        appendEffect(sb, player, StatusEffects.NAUSEA, HypeText.tr("Bulantı", "Naus"));
+        return sb.toString();
+    }
+
+    private static void appendEffect(StringBuilder sb, ServerPlayerEntity player, RegistryEntry<StatusEffect> effect, String label) {
+        StatusEffectInstance inst = player.getStatusEffect(effect);
+        if (inst != null && inst.getDuration() > 0) {
+            if (!sb.isEmpty()) sb.append(" ");
+            sb.append(label).append(" ").append((inst.getDuration() + 19) / 20).append("s");
+        }
     }
 
     // --- Manual Map Marking ---

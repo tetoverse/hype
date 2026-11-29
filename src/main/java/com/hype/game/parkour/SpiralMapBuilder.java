@@ -4,6 +4,7 @@ import com.hype.HypeMod;
 import com.hype.config.ConfigManager;
 import com.hype.config.GameModeType;
 import com.hype.config.HypeConfig;
+import com.hype.i18n.HypeText;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
@@ -23,15 +24,25 @@ import java.util.Optional;
 
 /**
  * Incrementally builds the embedded Spiral Parkour Challenge map without freezing the server.
+ * Supports optional Phase-1 bounding-box terrain clearing before Phase-2 block placement,
+ * plus attach-only coordinate binding for existing Spiral Parkour saves.
  */
 public final class SpiralMapBuilder {
     private static final SpiralMapBuilder INSTANCE = new SpiralMapBuilder();
 
+    private enum BuildPhase {
+        IDLE,
+        CLEARING,
+        PLACING
+    }
+
     private SpiralMapLoader.SpiralMapData activeMap;
     private BlockState[] resolvedPalette;
-    private int cursor = 0;
+    private int clearCursor = 0;
+    private int clearTotal = 0;
+    private int placeCursor = 0;
     private HypeConfig.Pos3 origin = new HypeConfig.Pos3(0, 0, 0);
-    private volatile boolean building = false;
+    private volatile BuildPhase phase = BuildPhase.IDLE;
     private volatile float progress = 0f;
 
     private SpiralMapBuilder() {}
@@ -41,11 +52,31 @@ public final class SpiralMapBuilder {
     }
 
     public boolean isBuilding() {
-        return building;
+        return phase != BuildPhase.IDLE;
     }
 
     public float getProgress() {
         return progress;
+    }
+
+    public String getBuildPhaseLabel() {
+        return switch (phase) {
+            case CLEARING -> HypeText.tr("Alan Temizleniyor", "Clearing Area");
+            case PLACING -> HypeText.tr("Spiral Kuruluyor", "Building Spiral");
+            case IDLE -> "";
+        };
+    }
+
+    public synchronized void attachEmbeddedCoordinatesOnly(HypeConfig.Pos3 customOrigin) {
+        try {
+            SpiralMapLoader.SpiralMapData map = SpiralMapLoader.loadEmbedded();
+            HypeConfig.Pos3 o = customOrigin != null ? customOrigin : ConfigManager.get().config().parkour.mapOrigin;
+            if (o == null) o = new HypeConfig.Pos3(0, 0, 0);
+            applyMapMetadata(map, o);
+            HypeMod.LOGGER.info("Attached Spiral Parkour coordinates at ({},{},{})", o.x, o.y, o.z);
+        } catch (Exception e) {
+            HypeMod.LOGGER.error("Failed attaching Spiral Parkour coordinates", e);
+        }
     }
 
     public synchronized void startBuild(ServerWorld world, HypeConfig.Pos3 customOrigin) {
@@ -59,61 +90,97 @@ public final class SpiralMapBuilder {
             for (int i = 0; i < map.palette().size(); i++) {
                 this.resolvedPalette[i] = parseBlockState(map.palette().get(i));
             }
-            this.cursor = 0;
+
+            this.placeCursor = 0;
+            this.clearCursor = 0;
+            this.clearTotal = Math.max(1, map.sizeX() * map.sizeY() * map.sizeZ());
             this.progress = 0f;
-            this.building = true;
+            boolean shouldClear = ConfigManager.get().config().parkour.clearAreaBeforeBuild;
+            this.phase = shouldClear ? BuildPhase.CLEARING : BuildPhase.PLACING;
 
-            HypeConfig cfg = ConfigManager.get().config();
-            HypeConfig.Pos3 o = this.origin;
-            cfg.parkour.mapOrigin = o;
-            cfg.parkour.startPos = map.spawn().offset(o);
-            cfg.parkour.finishPos = map.finish().offset(o);
-            cfg.parkour.fallY = map.fallY() + o.y;
-            cfg.parkour.checkpoints = new ArrayList<>();
-            for (HypeConfig.Pos3 cp : map.checkpoints()) {
-                cfg.parkour.checkpoints.add(cp.offset(o));
-            }
-            cfg.system.activeGameMode = GameModeType.PARKOUR;
-            ConfigManager.get().saveConfig();
-
-            HypeMod.LOGGER.info("Started building Spiral Parkour ({} blocks) at ({},{},{})", map.blockCount(), o.x, o.y, o.z);
+            applyMapMetadata(map, this.origin);
+            HypeMod.LOGGER.info("Started building Spiral Parkour ({} blocks, clear={}) at ({},{},{})",
+                map.blockCount(), shouldClear, origin.x, origin.y, origin.z);
         } catch (Exception e) {
-            building = false;
+            phase = BuildPhase.IDLE;
             HypeMod.LOGGER.error("Failed loading Spiral Parkour map", e);
         }
     }
 
+    private void applyMapMetadata(SpiralMapLoader.SpiralMapData map, HypeConfig.Pos3 o) {
+        HypeConfig cfg = ConfigManager.get().config();
+        cfg.parkour.mapOrigin = o;
+        cfg.parkour.useEmbeddedSpiralDefaults = true;
+        cfg.parkour.startPos = map.spawn().offset(o);
+        cfg.parkour.finishPos = map.finish().offset(o);
+        cfg.parkour.fallY = map.fallY() + o.y;
+        cfg.parkour.checkpoints = new ArrayList<>();
+        for (HypeConfig.Pos3 cp : map.checkpoints()) {
+            cfg.parkour.checkpoints.add(cp.offset(o));
+        }
+        cfg.system.activeGameMode = GameModeType.PARKOUR;
+        ConfigManager.get().saveConfig();
+    }
+
     public synchronized void tick(MinecraftServer server) {
-        if (!building || activeMap == null) return;
+        if (phase == BuildPhase.IDLE || activeMap == null) return;
         ServerWorld world = server.getOverworld();
         if (world == null) return;
 
-        int budget = Math.max(256, ConfigManager.get().config().parkour.blocksPerTickBuild);
-        int total = activeMap.blockCount();
-        int end = Math.min(total, cursor + budget);
-
+        boolean hasClear = ConfigManager.get().config().parkour.clearAreaBeforeBuild;
         int baseX = activeMap.minX() + origin.x;
         int baseY = activeMap.minY() + origin.y;
         int baseZ = activeMap.minZ() + origin.z;
+
+        if (phase == BuildPhase.CLEARING) {
+            int clearBudget = Math.max(512, ConfigManager.get().config().parkour.blocksPerTickBuild * 2);
+            int end = Math.min(clearTotal, clearCursor + clearBudget);
+            int sx = activeMap.sizeX();
+            int sz = activeMap.sizeZ();
+            int layer = sx * sz;
+            BlockState air = Blocks.AIR.getDefaultState();
+
+            for (int i = clearCursor; i < end; i++) {
+                int dy = i / layer;
+                int rem = i % layer;
+                int dz = rem / sx;
+                int dx = rem % sx;
+                BlockPos pos = new BlockPos(baseX + dx, baseY + dy, baseZ + dz);
+                if (!world.getBlockState(pos).isAir()) {
+                    world.setBlockState(pos, air, 2);
+                }
+            }
+            clearCursor = end;
+            progress = 0.35f * ((float) clearCursor / clearTotal);
+            if (clearCursor >= clearTotal) {
+                phase = BuildPhase.PLACING;
+            }
+            return;
+        }
+
+        int budget = Math.max(256, ConfigManager.get().config().parkour.blocksPerTickBuild);
+        int total = activeMap.blockCount();
+        int end = Math.min(total, placeCursor + budget);
 
         int[] dxs = activeMap.blockDx();
         int[] dys = activeMap.blockDy();
         int[] dzs = activeMap.blockDz();
         int[] pals = activeMap.blockPaletteIdx();
 
-        for (int i = cursor; i < end; i++) {
+        for (int i = placeCursor; i < end; i++) {
             BlockState st = resolvedPalette[pals[i]];
             if (st == null || st.isAir()) continue;
             BlockPos pos = new BlockPos(baseX + dxs[i], baseY + dys[i], baseZ + dzs[i]);
             world.setBlockState(pos, st, 2);
         }
 
-        cursor = end;
-        progress = total > 0 ? (float) cursor / total : 1f;
+        placeCursor = end;
+        float placeRatio = total > 0 ? (float) placeCursor / total : 1f;
+        progress = hasClear ? (0.35f + 0.65f * placeRatio) : placeRatio;
 
-        if (cursor >= total) {
+        if (placeCursor >= total) {
             restoreSigns(world);
-            building = false;
+            phase = BuildPhase.IDLE;
             progress = 1f;
             ParkourManager.get().startRun(world);
             HypeConfig.Pos3 sp = ConfigManager.get().config().parkour.startPos;
