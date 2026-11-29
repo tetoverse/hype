@@ -57,6 +57,11 @@ public class RuleEditorScreen extends Screen {
     }
 
     @Override
+    public void close() {
+        MinecraftClient.getInstance().setScreen(parent);
+    }
+
+    @Override
     protected void init() {
         boolean tr = HypeText.isTurkish();
         int panelW = Math.min(540, this.width - 28);
@@ -124,7 +129,9 @@ public class RuleEditorScreen extends Screen {
                 act.type = vals[(act.type.ordinal() + 1) % vals.length];
                 clearAndInit();
             });
-            form.intRow("  " + HypeText.tr("Adet / Değer", "Count / Int"), () -> act.intValue, 1, -100, 1000, v -> act.intValue = v);
+            if (needsIntParam(act.type)) {
+                form.intRow("  " + HypeText.tr("Adet / Değer", "Count / Int"), () -> act.intValue, 1, -100, 1000, v -> act.intValue = v);
+            }
             if (act.type == ActionType.PARKOUR_EFFECT) {
                 form.cycleRow("  " + HypeText.tr("Hazır Efekt", "Effect Preset"), () -> act.stringValue.isBlank() ? "speed" : act.stringValue, () -> {
                     act.stringValue = nextPreset(EFFECT_PRESETS, act.stringValue);
@@ -138,6 +145,9 @@ public class RuleEditorScreen extends Screen {
             }
             if (needsStringParam(act.type)) {
                 form.stringRow("  " + stringParamLabel(act.type), act.stringValue, 120, v -> act.stringValue = v);
+            }
+            if (act.type == ActionType.TITLE_ANNOUNCE) {
+                form.stringRow("  " + HypeText.tr("Alt Başlık (opsiyonel)", "Subtitle (optional)"), act.stringValue2, 120, v -> act.stringValue2 = v);
             }
             if (act.type == ActionType.PARKOUR_EFFECT || act.type == ActionType.PARKOUR_KNOCKBACK) {
                 form.intRow("  " + HypeText.tr("Süre (sn)", "Duration (sec)"), () -> act.durationSec, 1, 1, 120, v -> act.durationSec = v);
@@ -204,6 +214,16 @@ public class RuleEditorScreen extends Screen {
             }
         }
         return presets[0];
+    }
+
+    private static boolean needsIntParam(ActionType type) {
+        return switch (type) {
+            case SPAWN_TNT_NORMAL, SPAWN_TNT_FAST, SPAWN_TNT_MEGA, SPAWN_TNT_RAIN,
+                 PIT_FILL_BLOCKS, PIT_REMOVE_BLOCKS, PIT_WIN_DELTA, PIT_LOSE_DELTA,
+                 PARKOUR_CHECKPOINT_BACK, PARKOUR_CHECKPOINT_FORWARD, PARKOUR_SAFE_TNT,
+                 SPAWN_MOB, GIVE_ITEM, FIREWORK -> true;
+            default -> false;
+        };
     }
 
     private static boolean needsStringParam(ActionType type) {

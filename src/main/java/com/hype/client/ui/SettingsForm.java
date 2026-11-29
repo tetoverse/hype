@@ -20,7 +20,7 @@ public class SettingsForm {
 
     private record ScrollWidget(ClickableWidget widget, int baseY) {}
 
-    private record LabelItem(int baseY, Supplier<String> textSupplier, Supplier<Integer> colorSupplier, boolean isHeader) {}
+    private record LabelItem(int baseY, int maxWidth, Supplier<String> textSupplier, Supplier<Integer> colorSupplier, boolean isHeader) {}
 
     private record SwatchItem(int baseY, int x, Supplier<String> hexSupplier) {}
 
@@ -81,7 +81,7 @@ public class SettingsForm {
 
     public void sectionHeader(String title) {
         cursorY += 4;
-        labels.add(new LabelItem(cursorY, () -> title, HypeUiTheme::textPrimary, true));
+        labels.add(new LabelItem(cursorY, Math.max(20, width - 8), () -> title, HypeUiTheme::textPrimary, true));
         cursorY += 18;
     }
 
@@ -90,12 +90,12 @@ public class SettingsForm {
     }
 
     public void infoRow(Supplier<String> textSupplier, Supplier<Integer> colorSupplier) {
-        labels.add(new LabelItem(cursorY + 3, textSupplier, colorSupplier, false));
+        labels.add(new LabelItem(cursorY + 3, Math.max(20, width - 8), textSupplier, colorSupplier, false));
         cursorY += 16;
     }
 
     public void toggleRow(String label, Supplier<Boolean> getter, Consumer<Boolean> setter) {
-        labels.add(new LabelItem(cursorY + 6, () -> label, HypeUiTheme::textSecondary, false));
+        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 84), () -> label, HypeUiTheme::textSecondary, false));
         int bw = 72;
         int bx = x + width - bw - 6;
         FlatButton btn = new FlatButton(bx, cursorY, bw, 18, Text.literal(Boolean.TRUE.equals(getter.get()) ? "ON" : "OFF"), () -> {
@@ -115,7 +115,7 @@ public class SettingsForm {
     }
 
     public void cycleRow(String label, Supplier<String> valueLabel, Runnable onNext) {
-        labels.add(new LabelItem(cursorY + 6, () -> label, HypeUiTheme::textSecondary, false));
+        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 164), () -> label, HypeUiTheme::textSecondary, false));
         int bw = 152;
         int bx = x + width - bw - 6;
         FlatButton btn = new FlatButton(bx, cursorY, bw, 18, Text.literal(valueLabel.get()), onNext) {
@@ -130,7 +130,7 @@ public class SettingsForm {
     }
 
     public TextFieldWidget stringRow(String label, String initial, int maxLen, Consumer<String> onChange) {
-        labels.add(new LabelItem(cursorY + 6, () -> label, HypeUiTheme::textSecondary, false));
+        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 164), () -> label, HypeUiTheme::textSecondary, false));
         int fw = 152;
         int fx = x + width - fw - 6;
         TextFieldWidget tf = new TextFieldWidget(tr, fx, cursorY, fw, 18, Text.empty());
@@ -143,7 +143,7 @@ public class SettingsForm {
     }
 
     public void colorRow(String label, Supplier<String> getter, Consumer<String> setter) {
-        labels.add(new LabelItem(cursorY + 6, () -> label, HypeUiTheme::textSecondary, false));
+        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 164), () -> label, HypeUiTheme::textSecondary, false));
         int totalW = 152;
         int rx = x + width - totalW - 6;
         swatches.add(new SwatchItem(cursorY + 1, rx, getter));
@@ -158,7 +158,7 @@ public class SettingsForm {
     }
 
     public void intRow(String label, Supplier<Integer> getter, int step, int min, int max, Consumer<Integer> setter) {
-        labels.add(new LabelItem(cursorY + 6, () -> label, HypeUiTheme::textSecondary, false));
+        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 164), () -> label, HypeUiTheme::textSecondary, false));
         int totalW = 152;
         int rx = x + width - totalW - 6;
         TextFieldWidget tf = new TextFieldWidget(tr, rx + 24, cursorY, totalW - 48, 18, Text.empty());
@@ -186,7 +186,7 @@ public class SettingsForm {
     }
 
     public void doubleRow(String label, Supplier<Double> getter, double step, double min, double max, Consumer<Double> setter) {
-        labels.add(new LabelItem(cursorY + 6, () -> label, HypeUiTheme::textSecondary, false));
+        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 164), () -> label, HypeUiTheme::textSecondary, false));
         int totalW = 152;
         int rx = x + width - totalW - 6;
         TextFieldWidget tf = new TextFieldWidget(tr, rx + 24, cursorY, totalW - 48, 18, Text.empty());
@@ -231,7 +231,12 @@ public class SettingsForm {
         for (LabelItem item : labels) {
             int y = item.baseY() - scrollY;
             if (y < viewTop - 12 || y > viewBottom) continue;
-            ctx.drawText(tr, item.textSupplier().get(), x, y, item.colorSupplier().get(), false);
+            String txt = item.textSupplier().get();
+            if (txt == null) txt = "";
+            if (tr.getWidth(txt) > item.maxWidth()) {
+                txt = tr.trimToWidth(txt, Math.max(12, item.maxWidth() - 6)) + "..";
+            }
+            ctx.drawText(tr, txt, x, y, item.colorSupplier().get(), false);
             if (item.isHeader()) {
                 ctx.fill(x, y + 11, x + width - 6, y + 12, HypeUiTheme.border());
             }

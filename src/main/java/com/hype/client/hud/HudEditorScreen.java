@@ -10,12 +10,15 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
  * Interactive drag-and-drop HUD layout editor.
- * Left drag: move widget | Mouse wheel: scale | Right click: toggle visibility.
+ * Left drag: move widget (Shift to snap) | Mouse wheel: scale | Right click: toggle visibility.
  */
 public class HudEditorScreen extends Screen {
     private final Screen parent;
@@ -32,6 +35,12 @@ public class HudEditorScreen extends Screen {
     @Override
     public boolean shouldPause() {
         return parent != null && parent.shouldPause();
+    }
+
+    @Override
+    public void close() {
+        ConfigManager.get().saveConfig();
+        MinecraftClient.getInstance().setScreen(parent);
     }
 
     @Override
@@ -89,10 +98,19 @@ public class HudEditorScreen extends Screen {
         if (draggingId != null && button == 0) {
             HypeConfig.WidgetLayout wl = ConfigManager.get().config().hud.widgets.get(draggingId);
             if (wl != null && this.width > 0 && this.height > 0) {
-                double nx = (mouseX - dragOffsetX) / this.width;
-                double ny = (mouseY - dragOffsetY) / this.height;
-                wl.x = Math.max(0.0, Math.min(0.95, nx));
-                wl.y = Math.max(0.0, Math.min(0.95, ny));
+                int[] b = lastBounds.get(draggingId);
+                int bw = b != null ? b[2] : 100;
+                int bh = b != null ? b[3] : 24;
+                double targetX = mouseX - dragOffsetX;
+                double targetY = mouseY - dragOffsetY;
+                if (Screen.hasShiftDown()) {
+                    targetX = Math.round(targetX / 8.0) * 8.0;
+                    targetY = Math.round(targetY / 8.0) * 8.0;
+                }
+                double maxNormX = Math.max(0.0, (this.width - bw - 2.0) / this.width);
+                double maxNormY = Math.max(0.0, (this.height - bh - 2.0) / this.height);
+                wl.x = Math.max(0.0, Math.min(maxNormX, targetX / this.width));
+                wl.y = Math.max(0.0, Math.min(maxNormY, targetY / this.height));
                 return true;
             }
         }
@@ -124,7 +142,9 @@ public class HudEditorScreen extends Screen {
     }
 
     private String hitTest(double mx, double my) {
-        for (var entry : lastBounds.entrySet()) {
+        List<Map.Entry<String, int[]>> entries = new ArrayList<>(lastBounds.entrySet());
+        for (int i = entries.size() - 1; i >= 0; i--) {
+            var entry = entries.get(i);
             int[] b = entry.getValue();
             if (mx >= b[0] && mx <= b[0] + b[2] && my >= b[1] && my <= b[1] + b[3]) {
                 return entry.getKey();
@@ -138,15 +158,24 @@ public class HudEditorScreen extends Screen {
         ctx.fill(0, 0, this.width, this.height, 0x770E0E11);
         lastBounds = HypeHudRenderer.get().renderAllWidgets(ctx, this.textRenderer, this.width, this.height, true);
 
-        String hovered = hitTest(mouseX, mouseY);
-        if (hovered != null && lastBounds.containsKey(hovered)) {
-            int[] b = lastBounds.get(hovered);
+        String active = draggingId != null ? draggingId : hitTest(mouseX, mouseY);
+        if (active != null && lastBounds.containsKey(active)) {
+            int[] b = lastBounds.get(active);
             HypeUiTheme.drawBorder(ctx, b[0] - 1, b[1] - 1, b[2] + 2, b[3] + 2, HypeUiTheme.accentWarn());
+            HypeConfig.WidgetLayout wl = ConfigManager.get().config().hud.widgets.get(active);
+            if (wl != null) {
+                String badge = active + " " + String.format(Locale.ROOT, "%.2fx", wl.scale) + (wl.enabled ? " [ON]" : " [OFF]");
+                int bw = this.textRenderer.getWidth(badge) + 8;
+                int bx = Math.max(2, Math.min(this.width - bw - 2, b[0]));
+                int by = b[1] > 16 ? (b[1] - 15) : (b[1] + b[3] + 3);
+                HypeUiTheme.drawPanel(ctx, bx, by, bw, 13, HypeUiTheme.bg(), HypeUiTheme.accentWarn());
+                ctx.drawText(this.textRenderer, badge, bx + 4, by + 3, HypeUiTheme.textPrimary(), false);
+            }
         }
 
         String help = HypeText.tr(
-            "Sol tık sürükle: Taşı  |  Tekerlek: Boyut  |  Sağ tık: Aç/Kapa",
-            "Drag: Move  |  Wheel: Scale  |  Right-click: Toggle"
+            "Sol sürükle: Taşı (Shift: Hizala)  |  Tekerlek: Boyut  |  Sağ: Aç/Kapa",
+            "Drag: Move (Shift: Snap)  |  Wheel: Scale  |  Right: Toggle"
         );
         int hw = this.textRenderer.getWidth(help) + 16;
         HypeUiTheme.drawPanel(ctx, (this.width - hw) / 2, 6, hw, 18, HypeUiTheme.bg(), HypeUiTheme.border());

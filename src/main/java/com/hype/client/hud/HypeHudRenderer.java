@@ -23,6 +23,7 @@ import net.minecraft.util.Identifier;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -131,12 +132,14 @@ public final class HypeHudRenderer implements HudRenderCallback {
                 long likes = previewMode && live.getTotalLikes() == 0 ? 18400 : live.getTotalLikes();
                 long dia = previewMode && live.getTotalDiamonds() == 0 ? 320 : live.getTotalDiamonds();
 
-                String line = trim(tr, user, 72) + " | " + viewers + "v | " + compactNum(likes) + "L | " + compactNum(dia) + "D";
-                ctx.drawText(tr, line, 18, 8, HypeUiTheme.textPrimary(), false);
-
                 String avUrl = live.getLatestAvatarUrl();
                 if ((avUrl == null || avUrl.isBlank()) && previewMode) avUrl = "sim://Ahmet";
-                if (avUrl != null && !avUrl.isBlank()) {
+                boolean hasAvatar = avUrl != null && !avUrl.isBlank();
+
+                String line = trim(tr, user, 72) + " | " + viewers + "v | " + compactNum(likes) + "L | " + compactNum(dia) + "D";
+                ctx.drawText(tr, trim(tr, line, hasAvatar ? (w - 42) : (w - 24)), 18, 8, HypeUiTheme.textPrimary(), false);
+
+                if (hasAvatar) {
                     Identifier tex = AvatarTextureCache.getOrRequest(avUrl);
                     ctx.drawTexture(tex, w - 20, 4, 16, 16, 0, 0, 16, 16, 16, 16);
                     HypeUiTheme.drawBorder(ctx, w - 20, 4, 16, 16, HypeUiTheme.border());
@@ -170,7 +173,7 @@ public final class HypeHudRenderer implements HudRenderCallback {
                     int secs = previewMode && !pit.isArenaBuilt() ? 134 : pit.getRemainingSeconds();
                     String header = String.format("%s %d%%  |  %ds  |  W:%d L:%d",
                         HypeText.tr("Çukur", "Pit"), Math.round(pct), secs, pit.getWins(), pit.getLosses());
-                    ctx.drawText(tr, header, 7, 6, HypeUiTheme.textPrimary(), false);
+                    ctx.drawText(tr, trim(tr, header, w - 14), 7, 6, HypeUiTheme.textPrimary(), false);
                     HypeUiTheme.drawFlatBar(ctx, 7, 20, w - 14, 10, smoothedBar, 0xFF101014, HypeUiTheme.accentPositive(), HypeUiTheme.border());
                 }
             }
@@ -216,8 +219,8 @@ public final class HypeHudRenderer implements HudRenderCallback {
                 if (previewMode && cur == 0) cur = Math.round(target * 0.72);
                 String label = (cfg.hud.goalLabel == null || cfg.hud.goalLabel.isBlank()) ? "Goal" : cfg.hud.goalLabel;
                 String txt = trim(tr, label, 74) + ": " + compactNum(cur) + " / " + compactNum(target);
-                ctx.drawText(tr, txt, 7, 5, HypeUiTheme.textPrimary(), false);
-                HypeUiTheme.drawFlatBar(ctx, 7, 17, w - 14, 9, (double) cur / target, 0xFF101014, HypeUiTheme.accentLive(), HypeUiTheme.border());
+                ctx.drawText(tr, trim(tr, txt, w - 14), 7, 5, HypeUiTheme.textPrimary(), false);
+                HypeUiTheme.drawFlatBar(ctx, 7, 17, w - 14, 9, (double) cur / Math.max(1L, target), 0xFF101014, HypeUiTheme.accentLive(), HypeUiTheme.border());
             }
             case "leaderboard" -> {
                 ctx.drawText(tr, HypeText.tr("TOP GÖNDERENLER", "TOP GIFTERS"), 7, 5, HypeUiTheme.textSecondary(), false);
@@ -286,8 +289,8 @@ public final class HypeHudRenderer implements HudRenderCallback {
     }
 
     private static String compactNum(long v) {
-        if (v >= 1_000_000) return String.format("%.1fM", v / 1_000_000.0);
-        if (v >= 10_000) return String.format("%.1fK", v / 1_000.0);
+        if (v >= 1_000_000) return String.format(Locale.ROOT, "%.1fM", v / 1_000_000.0);
+        if (v >= 10_000) return String.format(Locale.ROOT, "%.1fK", v / 1_000.0);
         return Long.toString(v);
     }
 

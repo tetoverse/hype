@@ -63,10 +63,15 @@ public class FlatButton extends PressableWidget {
             : (selected ? HypeUiTheme.textPrimary() : (this.isHovered() ? HypeUiTheme.textPrimary() : 0xFFD6D6DC));
 
         var tr = MinecraftClient.getInstance().textRenderer;
-        int tw = tr.getWidth(getMessage());
+        int maxTextW = Math.max(8, getWidth() - 8);
+        String raw = getMessage().getString();
+        String shown = tr.getWidth(raw) <= maxTextW
+            ? raw
+            : tr.trimToWidth(raw, Math.max(4, getWidth() - 14)) + "..";
+        int tw = tr.getWidth(shown);
         int tx = getX() + Math.max(4, (getWidth() - tw) / 2);
         int ty = getY() + (getHeight() - 8) / 2;
-        ctx.drawText(tr, getMessage(), tx, ty, textColor, false);
+        ctx.drawText(tr, shown, tx, ty, textColor, false);
     }
 
     @Override

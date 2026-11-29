@@ -36,10 +36,27 @@ public abstract class GameMenuScreenMixin extends Screen {
         int bw = 204;
         int bh = 20;
         int bx = (this.width - bw) / 2;
-        int by = Math.min(this.height - 26, maxY + 8);
-        if (maxY == 0) {
-            by = this.height / 4 + 128;
+        int by = maxY == 0 ? (this.height / 4 + 128) : (maxY + 8);
+
+        boolean collides = (by + bh) > (this.height - 6);
+        if (!collides) {
+            for (var child : this.children()) {
+                if (child instanceof ClickableWidget cw) {
+                    boolean overlapX = bx < cw.getX() + cw.getWidth() + 2 && bx + bw + 2 > cw.getX();
+                    boolean overlapY = by < cw.getY() + cw.getHeight() + 2 && by + bh + 2 > cw.getY();
+                    if (overlapX && overlapY) {
+                        collides = true;
+                        break;
+                    }
+                }
+            }
         }
+        if (collides) {
+            bw = 104;
+            bx = Math.max(8, this.width - bw - 8);
+            by = 8;
+        }
+
         this.addDrawableChild(
             ButtonWidget.builder(Text.literal(HypeText.get("settings.button")), btn ->
                 MinecraftClient.getInstance().setScreen(new HypeSettingsScreen(this, true))
