@@ -11,13 +11,14 @@ import net.minecraft.block.Blocks;
 import net.minecraft.block.entity.SignBlockEntity;
 import net.minecraft.block.entity.SignText;
 import net.minecraft.registry.Registries;
+import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.state.property.Property;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.World;
 
 import java.util.ArrayList;
 import java.util.Optional;
@@ -42,6 +43,7 @@ public final class SpiralMapBuilder {
     private int clearTotal = 0;
     private int placeCursor = 0;
     private HypeConfig.Pos3 origin = new HypeConfig.Pos3(0, 0, 0);
+    private RegistryKey<World> targetWorldKey = World.OVERWORLD;
     private volatile BuildPhase phase = BuildPhase.IDLE;
     private volatile float progress = 0f;
 
@@ -90,8 +92,18 @@ public final class SpiralMapBuilder {
         try {
             SpiralMapLoader.SpiralMapData map = SpiralMapLoader.loadEmbedded();
             this.activeMap = map;
-            this.origin = customOrigin != null ? customOrigin : ConfigManager.get().config().parkour.mapOrigin;
-            if (this.origin == null) this.origin = new HypeConfig.Pos3(0, 0, 0);
+            HypeConfig.Pos3 req = customOrigin != null ? customOrigin : ConfigManager.get().config().parkour.mapOrigin;
+            if (req == null) req = new HypeConfig.Pos3(0, 0, 0);
+            int clampedY = req.y;
+            if (world != null) {
+                this.targetWorldKey = world.getRegistryKey();
+                int minOy = world.getBottomY() - map.minY();
+                int maxOy = world.getTopY() - (map.minY() + map.sizeY());
+                if (minOy <= maxOy) {
+                    clampedY = Math.max(minOy, Math.min(maxOy, clampedY));
+                }
+            }
+            this.origin = new HypeConfig.Pos3(req.x, clampedY, req.z);
 
             this.resolvedPalette = new BlockState[map.palette().size()];
             for (int i = 0; i < map.palette().size(); i++) {
@@ -131,7 +143,8 @@ public final class SpiralMapBuilder {
 
     public synchronized void tick(MinecraftServer server) {
         if (phase == BuildPhase.IDLE || activeMap == null) return;
-        ServerWorld world = server.getOverworld();
+        ServerWorld world = server.getWorld(targetWorldKey);
+        if (world == null) world = server.getOverworld();
         if (world == null) return;
 
         boolean hasClear = ConfigManager.get().config().parkour.clearAreaBeforeBuild;

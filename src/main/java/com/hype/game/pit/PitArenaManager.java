@@ -16,6 +16,7 @@ import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
 import net.minecraft.registry.Registries;
+import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
@@ -24,6 +25,8 @@ import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Box;
+import net.minecraft.world.World;
 
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -53,6 +56,7 @@ public final class PitArenaManager {
     private volatile boolean hadFillThisRound = false;
     private double autoFillAccumulator = 0.0;
     private int scanTickCounter = 0;
+    private volatile RegistryKey<World> arenaWorldKey = World.OVERWORLD;
 
     private PitArenaManager() {}
 
@@ -163,6 +167,9 @@ public final class PitArenaManager {
 
     public void markArenaOriginHere(ServerWorld world, BlockPos pos) {
         if (pos == null) return;
+        if (world != null) {
+            this.arenaWorldKey = world.getRegistryKey();
+        }
         HypeConfig cfg = ConfigManager.get().config();
         cfg.pit.arenaOrigin = new HypeConfig.Pos3(pos.getX(), pos.getY(), pos.getZ());
         cfg.pit.arenaBuilt = true;
@@ -177,6 +184,9 @@ public final class PitArenaManager {
     }
 
     public void buildArena(ServerWorld world, BlockPos centerAroundPlayer) {
+        if (world != null) {
+            this.arenaWorldKey = world.getRegistryKey();
+        }
         HypeConfig cfg = ConfigManager.get().config();
         HypeConfig.PitConfig pit = cfg.pit;
         int w = Math.max(3, Math.min(31, pit.width));
@@ -275,6 +285,8 @@ public final class PitArenaManager {
                 }
             }
         }
+        Box pitBox = new Box(ox, oy, oz, ox + w + 2.0, oy + h + 36.0, oz + d + 2.0);
+        world.getEntitiesByClass(TntEntity.class, pitBox, e -> true).forEach(TntEntity::discard);
         scanPitInterior(world, pit, false);
     }
 
@@ -384,7 +396,8 @@ public final class PitArenaManager {
         if (cfg.system.activeGameMode != GameModeType.PIT_TNT || !arenaBuilt) {
             return;
         }
-        ServerWorld world = server.getOverworld();
+        ServerWorld world = server.getWorld(arenaWorldKey);
+        if (world == null) world = server.getOverworld();
         if (world == null) return;
 
         HypeConfig.PitConfig pit = cfg.pit;
@@ -457,7 +470,7 @@ public final class PitArenaManager {
                 for (int x = 1; x <= w; x++) {
                     BlockPos p = new BlockPos(ox + x, oy + y, oz + z);
                     BlockState st = world.getBlockState(p);
-                    if (!st.isAir()) {
+                    if (!st.isAir() && st.getFluidState().isEmpty()) {
                         count++;
                         hadFillThisRound = true;
                         if (convertNonAvatar && !st.isOf(ModBlocks.AVATAR_BLOCK)) {

@@ -24,6 +24,11 @@ public class AvatarBlockEntityRenderer implements BlockEntityRenderer<AvatarBloc
     public AvatarBlockEntityRenderer(BlockEntityRendererFactory.Context ctx) {}
 
     @Override
+    public int getRenderDistance() {
+        return 128;
+    }
+
+    @Override
     public void render(AvatarBlockEntity entity, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, int overlay) {
         World world = entity.getWorld();
         BlockPos pos = entity.getPos();

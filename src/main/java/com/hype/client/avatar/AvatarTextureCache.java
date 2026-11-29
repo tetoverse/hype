@@ -134,7 +134,7 @@ public final class AvatarTextureCache {
                     IN_FLIGHT.remove(url);
                 }
             });
-        } catch (Exception e) {
+        } catch (Throwable e) {
             FAILED_UNTIL.put(url, System.currentTimeMillis() + FAILURE_COOLDOWN_MS);
             IN_FLIGHT.remove(url);
         }
@@ -247,6 +247,8 @@ public final class AvatarTextureCache {
     private static NativeImage toNativeImage(BufferedImage src, int size) {
         BufferedImage scaled = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
         Graphics2D g = scaled.createGraphics();
+        g.setColor(new Color(0x1B, 0x1B, 0x1F));
+        g.fillRect(0, 0, size, size);
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
         g.drawImage(src, 0, 0, size, size, null);
         g.dispose();
@@ -255,11 +257,10 @@ public final class AvatarTextureCache {
         for (int y = 0; y < size; y++) {
             for (int x = 0; x < size; x++) {
                 int argb = scaled.getRGB(x, y);
-                int a = (argb >>> 24) & 0xFF;
                 int r = (argb >>> 16) & 0xFF;
                 int gg = (argb >>> 8) & 0xFF;
                 int b = argb & 0xFF;
-                int abgr = (a << 24) | (b << 16) | (gg << 8) | r;
+                int abgr = (0xFF << 24) | (b << 16) | (gg << 8) | r;
                 nativeImg.setColor(x, y, abgr);
             }
         }

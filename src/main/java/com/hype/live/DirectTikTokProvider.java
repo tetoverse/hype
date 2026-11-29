@@ -14,21 +14,25 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Connects directly to TikTok LIVE from inside the mod via TikTokLiveJava.
- * Uses a monotonically increasing generation counter to ignore callbacks from stale sessions.
+ * Uses a monotonically increasing generation counter to ignore callbacks from stale sessions
+ * and an interruptible cached thread pool so disconnect never queues behind a retrying connect().
  */
 public class DirectTikTokProvider implements LiveProvider {
-    private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "hype-tiktok-direct");
+    private final AtomicInteger threadSeq = new AtomicInteger(1);
+    private final ExecutorService executor = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "hype-tiktok-" + threadSeq.getAndIncrement());
         t.setDaemon(true);
         return t;
     });
 
     private final AtomicLong generation = new AtomicLong(0);
     private volatile LiveClient client;
+    private volatile Thread connectThread;
     private volatile boolean connected;
     private final Map<String, Integer> comboProgress = new ConcurrentHashMap<>();
 
@@ -46,6 +50,7 @@ public class DirectTikTokProvider implements LiveProvider {
 
         executor.submit(() -> {
             if (generation.get() != gen) return;
+            connectThread = Thread.currentThread();
             try {
                 var builder = TikTokLive.newClient(user)
                     .configure(s -> {
@@ -153,6 +158,10 @@ public class DirectTikTokProvider implements LiveProvider {
                 connected = false;
                 HypeMod.LOGGER.error("Failed connecting TikTokLive for {}", user, e);
                 listener.onError(e.getMessage() == null ? "Failed to connect" : e.getMessage());
+            } finally {
+                if (connectThread == Thread.currentThread()) {
+                    connectThread = null;
+                }
             }
         });
     }
@@ -161,6 +170,11 @@ public class DirectTikTokProvider implements LiveProvider {
     public void disconnect() {
         generation.incrementAndGet();
         connected = false;
+        Thread ct = this.connectThread;
+        this.connectThread = null;
+        if (ct != null) {
+            ct.interrupt();
+        }
         LiveClient current = this.client;
         this.client = null;
         if (current != null) {
