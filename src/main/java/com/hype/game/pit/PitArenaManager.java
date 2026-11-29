@@ -10,6 +10,7 @@ import com.hype.live.LiveService;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.TntEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
@@ -143,6 +144,10 @@ public final class PitArenaManager {
         return pos.getX() >= minX && pos.getX() <= maxX
             && pos.getY() >= minY && pos.getY() <= maxY
             && pos.getZ() >= minZ && pos.getZ() <= maxZ;
+    }
+
+    public boolean isArenaWorld(World world) {
+        return world != null && world.getRegistryKey().equals(arenaWorldKey);
     }
 
     public boolean isNearArena(double x, double y, double z, double margin) {
@@ -287,6 +292,7 @@ public final class PitArenaManager {
         }
         Box pitBox = new Box(ox, oy, oz, ox + w + 2.0, oy + h + 36.0, oz + d + 2.0);
         world.getEntitiesByClass(TntEntity.class, pitBox, e -> true).forEach(TntEntity::discard);
+        world.getEntitiesByClass(ItemEntity.class, pitBox, e -> true).forEach(ItemEntity::discard);
         scanPitInterior(world, pit, false);
     }
 

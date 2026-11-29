@@ -19,7 +19,7 @@ public record LiveEvent(
     }
 
     public int totalCoins() {
-        return Math.max(0, coins) * Math.max(1, count);
+        return (int) Math.min(Integer.MAX_VALUE, (long) Math.max(0, coins) * Math.max(1, count));
     }
 
     public static LiveEvent gift(String user, String avatarUrl, String giftName, int count, int coinsEach) {

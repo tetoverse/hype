@@ -7,7 +7,9 @@ import com.hype.game.ActionExecutor;
 import com.hype.game.parkour.ParkourManager;
 import com.hype.game.parkour.SpiralMapBuilder;
 import com.hype.game.parkour.TemporaryBlockManager;
+import com.hype.game.pit.HypeTntTracker;
 import com.hype.game.pit.PitArenaManager;
+import com.hype.live.LiveService;
 import com.hype.media.TtsService;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
@@ -50,6 +52,9 @@ public class HypeMod implements ModInitializer {
 
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             SpiralMapBuilder.get().cancel();
+            ParkourManager.get().stopRun();
+            LiveService.get().getActionQueue().clear();
+            HypeTntTracker.clear();
             TemporaryBlockManager.get().restoreAll(server);
             TtsService.get().shutdown();
         });

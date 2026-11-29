@@ -123,6 +123,11 @@ public final class AvatarTextureCache {
             Identifier texId = Identifier.of(HypeMod.MOD_ID, "avatars/" + keyHash);
 
             MinecraftClient client = MinecraftClient.getInstance();
+            if (client == null) {
+                nativeImg.close();
+                IN_FLIGHT.remove(url);
+                return;
+            }
             client.execute(() -> {
                 try {
                     NativeImageBackedTexture tex = new NativeImageBackedTexture(nativeImg);

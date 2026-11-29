@@ -31,4 +31,8 @@ public final class HypeTntTracker {
     public static TntMeta consume(UUID uuid) {
         return uuid == null ? null : TRACKED.remove(uuid);
     }
+
+    public static void clear() {
+        TRACKED.clear();
+    }
 }

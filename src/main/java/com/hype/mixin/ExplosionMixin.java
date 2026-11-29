@@ -90,6 +90,7 @@ public abstract class ExplosionMixin {
 
         PitArenaManager pit = PitArenaManager.get();
         boolean nearArena = pit.isArenaBuilt()
+            && pit.isArenaWorld(this.world)
             && ConfigManager.get().config().pit.protectArena
             && pit.isNearArena(this.x, this.y, this.z, 24.0);
         if ((this.hype$meta != null && this.hype$meta.pitProtected()) || nearArena) {

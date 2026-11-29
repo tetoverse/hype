@@ -103,6 +103,11 @@ public final class ParkourManager {
         startRun(world);
     }
 
+    public void stopRun() {
+        running = false;
+        activeEffectsSummary = "";
+    }
+
     public void teleportToCurrentRespawn(ServerWorld world) {
         if (world == null) return;
         HypeConfig.Pos3 target = getRespawnPos();
