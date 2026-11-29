@@ -411,6 +411,10 @@ public final class PitArenaManager {
         }
 
         if (!roundEnded) {
+            int maxTicks = Math.max(20, pit.roundDurationSec * 20);
+            if (remainingTicks > maxTicks) {
+                remainingTicks = maxTicks;
+            }
             if (remainingTicks > 0) {
                 remainingTicks--;
             }

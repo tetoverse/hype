@@ -291,8 +291,9 @@ public final class ParkourManager {
         if (world == null || player == null) return;
         HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
         int durTicks = Math.max(20, pk.vanishBlockDurationSec * 20);
-        BlockPos under = player.getBlockPos().down();
-        if (!world.getBlockState(under).isAir()) {
+        BlockPos step = player.getSteppingPos();
+        BlockPos under = !world.getBlockState(step).isAir() ? step : player.getBlockPos().down();
+        if (!world.getBlockState(under).isAir() && world.getBlockEntity(under) == null) {
             TemporaryBlockManager.get().setTemporaryBlock(world, under, Blocks.AIR.getDefaultState(), durTicks);
         }
     }
@@ -306,7 +307,7 @@ public final class ParkourManager {
         for (int dx = -r; dx <= r; dx++) {
             for (int dz = -r; dz <= r; dz++) {
                 BlockPos p = center.add(dx, 0, dz);
-                if (!world.getBlockState(p).isAir()) {
+                if (!world.getBlockState(p).isAir() && world.getBlockEntity(p) == null) {
                     TemporaryBlockManager.get().setTemporaryBlock(world, p, Blocks.BLUE_ICE.getDefaultState(), durTicks);
                 }
             }

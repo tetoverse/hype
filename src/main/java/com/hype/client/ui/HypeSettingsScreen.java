@@ -768,7 +768,9 @@ public class HypeSettingsScreen extends Screen {
             .withZone(ZoneId.systemDefault())
             .format(Instant.ofEpochSecond(payload.verifiedUntil));
         f.infoRow(HypeText.tr("Lisans Kodu: ", "Key: ") + LicenseManager.getMaskedCode() + "  (" + LicenseManager.getState() + ")", HypeUiTheme.textPrimary());
-        f.infoRow("HWID: " + HwidProvider.getShortHwid() + "  |  " + HypeText.tr("Offline Bitiş: ", "Offline Until: ") + validUntil, HypeUiTheme.textSecondary());
+        String shortId = HwidProvider.getShortHwid();
+        if (shortId.length() > 12) shortId = shortId.substring(0, 12);
+        f.infoRow("HWID: " + shortId + " | " + HypeText.tr("Çevrimdışı: ", "Offline: ") + validUntil, HypeUiTheme.textSecondary());
         f.stringRow(HypeText.tr("Lisans Sunucusu", "License URL"), s.licenseServerUrl, 128, v -> { s.licenseServerUrl = v; ConfigManager.get().saveConfig(); });
         f.buttonRow(List.of(
             new SettingsForm.ButtonDef(HypeText.tr("Lisansı Değiştir", "Change License"), HypeUiTheme.accentWarn(), () -> {

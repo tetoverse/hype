@@ -103,7 +103,7 @@ public class RuleEditorScreen extends Screen {
                     draft.giftName = GiftCatalog.POPULAR.get((idx + 1) % GiftCatalog.POPULAR.size()).name();
                     clearAndInit();
                 });
-                form.stringRow(HypeText.tr("Özel Hediye (* = Hepsi)", "Gift Name (* = Any)"), draft.giftName, 48, v -> draft.giftName = v);
+                form.stringRow(HypeText.tr("Özel Hediye (* = Hepsi)", "Gift Name (* = Any)"), draft.giftName, 96, v -> draft.giftName = v);
             }
             case GIFT_COIN_RANGE -> {
                 form.intRow(HypeText.tr("Min Coin", "Min Coins"), () -> draft.minCoins, 5, 0, 1_000_000, v -> draft.minCoins = v);
@@ -133,7 +133,8 @@ public class RuleEditorScreen extends Screen {
                 clearAndInit();
             });
             if (needsIntParam(act.type)) {
-                form.intRow("  " + HypeText.tr("Adet / Değer", "Count / Int"), () -> act.intValue, 1, -100, 1000, v -> act.intValue = v);
+                int minInt = (act.type == ActionType.PIT_WIN_DELTA || act.type == ActionType.PIT_LOSE_DELTA) ? -100 : 1;
+                form.intRow("  " + HypeText.tr("Adet / Değer", "Count / Int"), () -> act.intValue, 1, minInt, 1000, v -> act.intValue = v);
             }
             if (act.type == ActionType.PARKOUR_EFFECT) {
                 form.cycleRow("  " + HypeText.tr("Hazır Efekt", "Effect Preset"), () -> act.stringValue.isBlank() ? "speed" : act.stringValue, () -> {
@@ -152,11 +153,11 @@ public class RuleEditorScreen extends Screen {
             if (act.type == ActionType.TITLE_ANNOUNCE) {
                 form.stringRow("  " + HypeText.tr("Alt Başlık (opsiyonel)", "Subtitle (optional)"), act.stringValue2, 120, v -> act.stringValue2 = v);
             }
-            if (act.type == ActionType.PARKOUR_EFFECT || act.type == ActionType.PARKOUR_KNOCKBACK) {
+            if (act.type == ActionType.PARKOUR_EFFECT) {
                 form.intRow("  " + HypeText.tr("Süre (sn)", "Duration (sec)"), () -> act.durationSec, 1, 1, 120, v -> act.durationSec = v);
-                if (act.type == ActionType.PARKOUR_KNOCKBACK) {
-                    form.doubleRow("  " + HypeText.tr("İtme Gücü", "Strength"), () -> act.doubleValue, 0.1, 0.1, 5.0, v -> act.doubleValue = v);
-                }
+            }
+            if (act.type == ActionType.PARKOUR_KNOCKBACK) {
+                form.doubleRow("  " + HypeText.tr("İtme Gücü", "Strength"), () -> act.doubleValue, 0.1, 0.1, 5.0, v -> act.doubleValue = v);
             }
             form.buttonRow(List.of(
                 new SettingsForm.ButtonDef("^", 0, () -> {
@@ -191,6 +192,9 @@ public class RuleEditorScreen extends Screen {
 
         // Footer Save / Cancel
         FlatButton saveBtn = new FlatButton(px + panelW - 196, py + panelH - 28, 90, 20, Text.literal(HypeText.get("common.save")), () -> {
+            if (draft.name == null || draft.name.isBlank()) {
+                draft.name = HypeText.tr("Kural", "Rule");
+            }
             if (isNew) {
                 profile.rules.add(draft);
             } else {
