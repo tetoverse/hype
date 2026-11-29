@@ -2,14 +2,11 @@ package com.hype.mixin;
 
 import com.hype.config.ConfigManager;
 import com.hype.game.pit.HypeTntTracker;
+import com.hype.game.pit.NoPlayerDamageExplosionBehavior;
 import com.hype.game.pit.PitArenaManager;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
-import net.minecraft.block.BlockState;
 import net.minecraft.entity.Entity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.fluid.FluidState;
 import net.minecraft.util.math.BlockPos;
-import net.minecraft.world.BlockView;
 import net.minecraft.world.World;
 import net.minecraft.world.explosion.Explosion;
 import net.minecraft.world.explosion.ExplosionBehavior;
@@ -22,8 +19,6 @@ import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-
-import java.util.Optional;
 
 /**
  * Enforces configurable TNT power, optional zero-damage to streamer,
@@ -78,39 +73,7 @@ public abstract class ExplosionMixin {
                     this.power = this.hype$meta.power();
                 }
                 if (!this.hype$meta.damagePlayers() && this.behavior != null) {
-                    final ExplosionBehavior delegate = this.behavior;
-                    this.behavior = new ExplosionBehavior() {
-                        @Override
-                        public Optional<Float> getBlastResistance(Explosion exp, BlockView view, BlockPos pos, BlockState block, FluidState fluid) {
-                            return delegate.getBlastResistance(exp, view, pos, block, fluid);
-                        }
-
-                        @Override
-                        public boolean canDestroyBlock(Explosion exp, BlockView view, BlockPos pos, BlockState state, float pow) {
-                            return delegate.canDestroyBlock(exp, view, pos, state, pow);
-                        }
-
-                        @Override
-                        public boolean shouldDamage(Explosion exp, Entity target) {
-                            if (target instanceof PlayerEntity) {
-                                return false;
-                            }
-                            return delegate.shouldDamage(exp, target);
-                        }
-
-                        @Override
-                        public float getKnockbackModifier(Entity target) {
-                            return delegate.getKnockbackModifier(target);
-                        }
-
-                        @Override
-                        public float calculateDamage(Explosion exp, Entity target) {
-                            if (target instanceof PlayerEntity) {
-                                return 0.0f;
-                            }
-                            return delegate.calculateDamage(exp, target);
-                        }
-                    };
+                    this.behavior = new NoPlayerDamageExplosionBehavior(this.behavior);
                 }
             }
         }

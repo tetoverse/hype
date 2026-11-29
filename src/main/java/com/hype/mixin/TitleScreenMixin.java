@@ -19,6 +19,10 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class TitleScreenMixin {
     @Shadow
     @Nullable
+    public Screen currentScreen;
+
+    @Shadow
+    @Nullable
     public ClientWorld world;
 
     @Shadow
@@ -33,7 +37,9 @@ public abstract class TitleScreenMixin {
             && !(screen instanceof ActivationScreen)
             && (screen != null || (this.world == null && !this.disconnecting))) {
             ci.cancel();
-            this.setScreen(new ActivationScreen());
+            if (!(this.currentScreen instanceof ActivationScreen)) {
+                this.setScreen(new ActivationScreen());
+            }
         }
     }
 }
