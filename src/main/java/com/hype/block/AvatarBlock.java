@@ -1,5 +1,6 @@
 package com.hype.block;
 
+import com.hype.game.pit.PitArenaManager;
 import com.hype.live.LiveService;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.block.BlockRenderType;
@@ -45,6 +46,7 @@ public class AvatarBlock extends BlockWithEntity {
                 url = "sim://" + user;
             }
             be.setAvatarData(url, user);
+            PitArenaManager.get().notifyBlockPlaced(pos);
         }
     }
 }

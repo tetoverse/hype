@@ -11,6 +11,7 @@ import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.entity.TntEntity;
+import net.minecraft.item.ItemStack;
 import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
 import net.minecraft.registry.Registries;
@@ -26,8 +27,8 @@ import net.minecraft.util.math.BlockPos;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Manages the TNT / Pit Fill minigame: arena generation, % fill tracking,
- * Win/Lose loop, avatar block filling, auto-convert placed blocks, and 4 TNT profiles.
+ * Manages the TNT / Pit Fill minigame: arena generation, persistence,
+ * single-pass interior scanning, Win/Lose loop, avatar block filling, and 4 TNT profiles.
  */
 public final class PitArenaManager {
     private static final PitArenaManager INSTANCE = new PitArenaManager();
@@ -58,6 +59,29 @@ public final class PitArenaManager {
         return INSTANCE;
     }
 
+    public void loadFromConfig(ServerWorld world) {
+        HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
+        this.arenaBuilt = pit.arenaBuilt;
+        this.wins = Math.max(0, pit.savedWins);
+        this.losses = Math.max(0, pit.savedLosses);
+        this.totalVolume = Math.max(1, Math.max(3, pit.width) * Math.max(3, pit.depth) * Math.max(3, pit.height));
+        if (this.remainingTicks <= 0) {
+            this.remainingTicks = Math.max(20, pit.roundDurationSec * 20);
+        }
+        if (this.arenaBuilt && world != null) {
+            scanPitInterior(world, pit, false);
+            this.hadFillThisRound = this.filledBlocks > 0;
+        }
+    }
+
+    private void persistScoreAndBuiltState() {
+        HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
+        pit.arenaBuilt = this.arenaBuilt;
+        pit.savedWins = this.wins;
+        pit.savedLosses = this.losses;
+        ConfigManager.get().saveConfig();
+    }
+
     public boolean isArenaBuilt() {
         return arenaBuilt;
     }
@@ -72,10 +96,12 @@ public final class PitArenaManager {
 
     public void addWins(int delta) {
         wins = Math.max(0, wins + delta);
+        persistScoreAndBuiltState();
     }
 
     public void addLosses(int delta) {
         losses = Math.max(0, losses + delta);
+        persistScoreAndBuiltState();
     }
 
     public int getFilledBlocks() {
@@ -108,6 +134,41 @@ public final class PitArenaManager {
             && pos.getZ() >= minZ && pos.getZ() <= maxZ;
     }
 
+    public boolean isNearArena(double x, double y, double z, double margin) {
+        if (!arenaBuilt) return false;
+        HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
+        double minX = pit.arenaOrigin.x - margin;
+        double maxX = pit.arenaOrigin.x + Math.max(3, pit.width) + 1 + margin;
+        double minY = pit.arenaOrigin.y - margin;
+        double maxY = pit.arenaOrigin.y + Math.max(3, pit.height) + pit.platformOffsetY + margin;
+        double minZ = pit.arenaOrigin.z - margin;
+        double maxZ = pit.arenaOrigin.z + Math.max(3, pit.depth) + 1 + margin;
+        return x >= minX && x <= maxX
+            && y >= minY && y <= maxY
+            && z >= minZ && z <= maxZ;
+    }
+
+    public void notifyBlockPlaced(BlockPos pos) {
+        if (isInsidePitInterior(pos)) {
+            hadFillThisRound = true;
+        }
+    }
+
+    public void markArenaOriginHere(ServerWorld world, BlockPos pos) {
+        if (pos == null) return;
+        HypeConfig cfg = ConfigManager.get().config();
+        cfg.pit.arenaOrigin = new HypeConfig.Pos3(pos.getX(), pos.getY(), pos.getZ());
+        cfg.pit.arenaBuilt = true;
+        cfg.system.activeGameMode = GameModeType.PIT_TNT;
+        ConfigManager.get().saveConfig();
+        this.arenaBuilt = true;
+        this.roundEnded = false;
+        this.remainingTicks = Math.max(20, cfg.pit.roundDurationSec * 20);
+        if (world != null) {
+            scanPitInterior(world, cfg.pit, false);
+        }
+    }
+
     public void buildArena(ServerWorld world, BlockPos centerAroundPlayer) {
         HypeConfig cfg = ConfigManager.get().config();
         HypeConfig.PitConfig pit = cfg.pit;
@@ -121,7 +182,6 @@ public final class PitArenaManager {
                 centerAroundPlayer.getY() - h - Math.max(2, pit.platformOffsetY),
                 centerAroundPlayer.getZ() - (d + 2) / 2
             );
-            ConfigManager.get().saveConfig();
         }
 
         Block wallBlock = resolveBlock(pit.wallBlockId, Blocks.GLASS);
@@ -134,7 +194,6 @@ public final class PitArenaManager {
         int oy = pit.arenaOrigin.y;
         int oz = pit.arenaOrigin.z;
 
-        // Build floor, walls, and clear interior
         for (int y = 0; y <= h + pit.platformOffsetY + 3; y++) {
             for (int x = 0; x <= w + 1; x++) {
                 for (int z = 0; z <= d + 1; z++) {
@@ -151,7 +210,6 @@ public final class PitArenaManager {
             }
         }
 
-        // Small observation ledge on top edge (+Z side)
         int platY = oy + h + Math.max(1, pit.platformOffsetY);
         int midX = ox + (w + 2) / 2;
         for (int dx = -1; dx <= 1; dx++) {
@@ -160,15 +218,16 @@ public final class PitArenaManager {
             }
         }
 
-        // Teleport players safely onto observation ledge
         for (ServerPlayerEntity player : world.getPlayers()) {
             player.teleport(world, midX + 0.5, platY + 1.1, oz + d + 3.5, 180f, 35f);
+            if (!player.getInventory().contains(new ItemStack(ModBlocks.AVATAR_BLOCK_ITEM))) {
+                player.getInventory().offerOrDrop(new ItemStack(ModBlocks.AVATAR_BLOCK_ITEM, 64));
+            }
         }
 
-        cfg.system.activeGameMode = GameModeType.PIT_TNT;
-        ConfigManager.get().saveConfig();
-
         arenaBuilt = true;
+        cfg.system.activeGameMode = GameModeType.PIT_TNT;
+        persistScoreAndBuiltState();
         resetRound(world);
     }
 
@@ -181,7 +240,7 @@ public final class PitArenaManager {
         pendingResetTicks = -1;
         hadFillThisRound = false;
         autoFillAccumulator = 0.0;
-        recalculateFill(world);
+        scanPitInterior(world, pit, false);
     }
 
     public void clearPit(ServerWorld world) {
@@ -203,7 +262,7 @@ public final class PitArenaManager {
                 }
             }
         }
-        recalculateFill(world);
+        scanPitInterior(world, pit, false);
     }
 
     public int fillBlocks(ServerWorld world, int count, String avatarUrl, String ownerName) {
@@ -239,7 +298,7 @@ public final class PitArenaManager {
                 }
             }
         }
-        recalculateFill(world);
+        scanPitInterior(world, pit, false);
         return placed;
     }
 
@@ -265,7 +324,7 @@ public final class PitArenaManager {
                 }
             }
         }
-        recalculateFill(world);
+        scanPitInterior(world, pit, false);
         return removed;
     }
 
@@ -302,7 +361,7 @@ public final class PitArenaManager {
                 tnt.setCustomName(Text.literal(label));
                 tnt.setCustomNameVisible(true);
             }
-            HypeTntTracker.track(tnt.getUuid(), prof.power, false, pit.protectArena);
+            HypeTntTracker.track(tnt.getUuid(), prof.power, false, pit.protectArena, pit.tntPlayerDamage);
             world.spawnEntity(tnt);
         }
     }
@@ -316,11 +375,6 @@ public final class PitArenaManager {
         if (world == null) return;
 
         HypeConfig.PitConfig pit = cfg.pit;
-
-        // Auto-convert manually placed non-avatar blocks inside pit interior
-        if (pit.autoConvertPlacedBlocks && (scanTickCounter % 4 == 0)) {
-            convertPlacedBlocks(world, pit);
-        }
 
         if (pendingResetTicks > 0) {
             pendingResetTicks--;
@@ -345,8 +399,8 @@ public final class PitArenaManager {
                 }
             }
 
-            if (scanTickCounter % 5 == 0) {
-                recalculateFill(world);
+            if (scanTickCounter % 10 == 0) {
+                scanPitInterior(world, pit, pit.autoConvertPlacedBlocks);
             }
 
             if (fillPercent >= pit.winTargetPercent) {
@@ -360,53 +414,45 @@ public final class PitArenaManager {
         scanTickCounter++;
     }
 
-    private void convertPlacedBlocks(ServerWorld world, HypeConfig.PitConfig pit) {
+    /**
+     * Single-pass interior scan that computes fill percentage and optionally
+     * converts manually placed non-avatar blocks to dynamic profile photo blocks.
+     */
+    private void scanPitInterior(ServerWorld world, HypeConfig.PitConfig pit, boolean convertNonAvatar) {
         int w = Math.max(3, pit.width);
         int d = Math.max(3, pit.depth);
         int h = Math.max(3, pit.height);
         int ox = pit.arenaOrigin.x;
         int oy = pit.arenaOrigin.y;
         int oz = pit.arenaOrigin.z;
-        var live = LiveService.get().getState();
-        String url = live.getLatestAvatarUrl();
-        String user = live.getLatestAvatarUser();
-        if ((url == null || url.isBlank()) && user != null && !user.isBlank()) {
-            url = "sim://" + user;
-        }
 
-        for (int y = 1; y <= h; y++) {
-            for (int z = 1; z <= d; z++) {
-                for (int x = 1; x <= w; x++) {
-                    BlockPos p = new BlockPos(ox + x, oy + y, oz + z);
-                    BlockState st = world.getBlockState(p);
-                    if (!st.isAir() && !st.isOf(ModBlocks.AVATAR_BLOCK)) {
-                        world.setBlockState(p, ModBlocks.AVATAR_BLOCK.getDefaultState(), 3);
-                        if (world.getBlockEntity(p) instanceof AvatarBlockEntity be) {
-                            be.setAvatarData(url, user);
-                        }
-                        hadFillThisRound = true;
-                    }
-                }
+        String url = "";
+        String user = "";
+        if (convertNonAvatar) {
+            var live = LiveService.get().getState();
+            url = live.getLatestAvatarUrl();
+            user = live.getLatestAvatarUser();
+            if ((url == null || url.isBlank()) && user != null && !user.isBlank()) {
+                url = "sim://" + user;
             }
         }
-    }
-
-    private void recalculateFill(ServerWorld world) {
-        HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
-        int w = Math.max(3, pit.width);
-        int d = Math.max(3, pit.depth);
-        int h = Math.max(3, pit.height);
-        int ox = pit.arenaOrigin.x;
-        int oy = pit.arenaOrigin.y;
-        int oz = pit.arenaOrigin.z;
 
         int vol = w * d * h;
         int count = 0;
         for (int y = 1; y <= h; y++) {
             for (int z = 1; z <= d; z++) {
                 for (int x = 1; x <= w; x++) {
-                    if (!world.getBlockState(new BlockPos(ox + x, oy + y, oz + z)).isAir()) {
+                    BlockPos p = new BlockPos(ox + x, oy + y, oz + z);
+                    BlockState st = world.getBlockState(p);
+                    if (!st.isAir()) {
                         count++;
+                        hadFillThisRound = true;
+                        if (convertNonAvatar && !st.isOf(ModBlocks.AVATAR_BLOCK)) {
+                            world.setBlockState(p, ModBlocks.AVATAR_BLOCK.getDefaultState(), 3);
+                            if (world.getBlockEntity(p) instanceof AvatarBlockEntity be) {
+                                be.setAvatarData(url, user);
+                            }
+                        }
                     }
                 }
             }
@@ -423,6 +469,7 @@ public final class PitArenaManager {
         } else {
             losses++;
         }
+        persistScoreAndBuiltState();
         String title = win ? HypeText.tr("KAZANDIN!", "WIN!") : HypeText.tr("KAYBETTİN!", "LOSE!");
         String sub = String.format("WIN %d | LOSE %d", wins, losses);
         for (ServerPlayerEntity p : world.getPlayers()) {

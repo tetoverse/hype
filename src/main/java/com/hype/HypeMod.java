@@ -44,6 +44,10 @@ public class HypeMod implements ModInitializer {
             ParkourManager.get().tick(server);
         });
 
+        ServerLifecycleEvents.SERVER_STARTED.register(server ->
+            PitArenaManager.get().loadFromConfig(server.getOverworld())
+        );
+
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
             ServerWorld overworld = server.getOverworld();
             if (overworld != null) {

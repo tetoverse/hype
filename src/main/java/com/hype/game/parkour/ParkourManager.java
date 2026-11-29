@@ -320,7 +320,7 @@ public final class ParkourManager {
             tnt.setCustomName(Text.literal(senderName));
             tnt.setCustomNameVisible(true);
         }
-        HypeTntTracker.track(tnt.getUuid(), pk.tntPower, true, false);
+        HypeTntTracker.track(tnt.getUuid(), pk.tntPower, true, false, pk.safeTntPlayerDamage);
         world.spawnEntity(tnt);
     }
 
