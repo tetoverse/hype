@@ -112,6 +112,53 @@ switch (cmd) {
     break;
   }
 
+  case "stats": {
+    const rows = db.prepare("SELECT * FROM licenses").all();
+    let active = 0, unbound = 0, revoked = 0, expired = 0;
+    for (const r of rows) {
+      if (r.revoked) revoked++;
+      else if (r.expires_at && now > r.expires_at) expired++;
+      else if (r.bound_hwid) active++;
+      else unbound++;
+    }
+    const since = now - 86400;
+    const recentAct = db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE ts >= ? AND action IN ('ACTIVATE_BIND', 'ACTIVATE_OK')").get(since).c;
+    const recentMismatch = db.prepare("SELECT COUNT(*) AS c FROM audit_log WHERE ts >= ? AND action = 'HWID_MISMATCH'").get(since).c;
+    console.log(`Total=${rows.length} | Active=${active} | Unbound=${unbound} | Revoked=${revoked} | Expired=${expired}`);
+    console.log(`Last 24h: Activations=${recentAct} | HWID_Mismatches=${recentMismatch}`);
+    break;
+  }
+
+  case "audit": {
+    const limit = Math.max(1, Math.min(200, Number(positional[0] || flags.limit || 25)));
+    const rows = db.prepare("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?").all(limit);
+    for (const r of rows) {
+      const h = r.hwid ? r.hwid.slice(0, 12) + "..." : "-";
+      console.log(`${fmtDate(r.ts)} | ${r.action.padEnd(14)} | ${(r.code || "-").padEnd(19)} | ${h.padEnd(15)} | ${r.detail || ""}`);
+    }
+    break;
+  }
+
+  case "extend": {
+    const code = (positional[0] || "").trim().toUpperCase();
+    const days = Number(flags.days || positional[1] || 0);
+    if (!code || !days || days <= 0) {
+      console.error("Usage: hype-admin extend <code> --days N");
+      process.exit(1);
+    }
+    const row = db.prepare("SELECT * FROM licenses WHERE code = ?").get(code);
+    if (!row) {
+      console.error("Not found:", code);
+      process.exit(1);
+    }
+    const base = row.expires_at && row.expires_at > now ? row.expires_at : now;
+    const nextExp = base + days * 86400;
+    db.prepare("UPDATE licenses SET expires_at = ? WHERE code = ?").run(nextExp, code);
+    db.prepare("INSERT INTO audit_log (ts, action, code, hwid, detail) VALUES (?, 'ADMIN_EXTEND', ?, NULL, ?)").run(now, code, `days=${days}`);
+    console.log(`Extended ${code} until ${fmtDate(nextExp)}`);
+    break;
+  }
+
   case "info": {
     const code = (positional[0] || "").trim().toUpperCase();
     const row = db.prepare("SELECT * FROM licenses WHERE code = ?").get(code);
@@ -158,6 +205,9 @@ switch (cmd) {
     console.log(`hype-admin usage:
   hype-admin create [--days N] [--plan standard] [--note "..."] [--count N]
   hype-admin list
+  hype-admin stats
+  hype-admin audit [limit]
+  hype-admin extend <code> --days N
   hype-admin info <code>
   hype-admin reset-hwid <code>
   hype-admin revoke <code>

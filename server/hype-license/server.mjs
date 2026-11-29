@@ -13,6 +13,8 @@ const DB_PATH = path.join(DATA_DIR, "licenses.db");
 const PRIV_KEY_PATH = path.join(KEYS_DIR, "private.pem");
 const PUB_KEY_PATH = path.join(KEYS_DIR, "public.pem");
 const OFFLINE_TTL_SEC = 86400; // 24 hours
+const RATE_LIMIT_MAX = 30;
+const RATE_LIMIT_WINDOW_MS = 60_000;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(KEYS_DIR, { recursive: true });
@@ -71,6 +73,41 @@ const stmtTouch = db.prepare(
 const stmtAudit = db.prepare(
   "INSERT INTO audit_log (ts, action, code, hwid, detail) VALUES (?, ?, ?, ?, ?)"
 );
+
+// Sliding-window per-IP rate limiter
+const rateBuckets = new Map();
+setInterval(() => {
+  const cutoff = Date.now() - RATE_LIMIT_WINDOW_MS;
+  for (const [ip, timestamps] of rateBuckets.entries()) {
+    const fresh = timestamps.filter((t) => t > cutoff);
+    if (fresh.length === 0) {
+      rateBuckets.delete(ip);
+    } else {
+      rateBuckets.set(ip, fresh);
+    }
+  }
+}, RATE_LIMIT_WINDOW_MS).unref();
+
+function getClientIp(req) {
+  const cfIp = req.headers["cf-connecting-ip"];
+  if (typeof cfIp === "string" && cfIp.trim()) return cfIp.trim();
+  const xff = req.headers["x-forwarded-for"];
+  if (typeof xff === "string" && xff.trim()) return xff.split(",")[0].trim();
+  return req.socket?.remoteAddress || "unknown";
+}
+
+function isRateLimited(ip) {
+  const nowMs = Date.now();
+  const cutoff = nowMs - RATE_LIMIT_WINDOW_MS;
+  const list = (rateBuckets.get(ip) || []).filter((t) => t > cutoff);
+  if (list.length >= RATE_LIMIT_MAX) {
+    rateBuckets.set(ip, list);
+    return true;
+  }
+  list.push(nowMs);
+  rateBuckets.set(ip, list);
+  return false;
+}
 
 function json(res, status, body) {
   const buf = Buffer.from(JSON.stringify(body), "utf8");
@@ -134,6 +171,11 @@ function issueSignedToken(row, hwid, now) {
 }
 
 function handleAuth(req, res, allowBind) {
+  const ip = getClientIp(req);
+  if (isRateLimited(ip)) {
+    return json(res, 429, { ok: false, error: "RATE_LIMITED" });
+  }
+
   readJsonBody(req)
     .then((body) => {
       const now = Math.floor(Date.now() / 1000);
@@ -147,15 +189,15 @@ function handleAuth(req, res, allowBind) {
 
       const row = stmtFind.get(code);
       if (!row) {
-        stmtAudit.run(now, allowBind ? "ACTIVATE_FAIL" : "VERIFY_FAIL", code, hwid, "INVALID_CODE");
+        stmtAudit.run(now, allowBind ? "ACTIVATE_FAIL" : "VERIFY_FAIL", code, hwid, `INVALID_CODE ip=${ip}`);
         return json(res, 404, { ok: false, error: "INVALID_CODE" });
       }
       if (row.revoked === 1) {
-        stmtAudit.run(now, allowBind ? "ACTIVATE_FAIL" : "VERIFY_FAIL", code, hwid, "REVOKED");
+        stmtAudit.run(now, allowBind ? "ACTIVATE_FAIL" : "VERIFY_FAIL", code, hwid, `REVOKED ip=${ip}`);
         return json(res, 403, { ok: false, error: "REVOKED" });
       }
       if (row.expires_at !== null && now > row.expires_at) {
-        stmtAudit.run(now, allowBind ? "ACTIVATE_FAIL" : "VERIFY_FAIL", code, hwid, "EXPIRED");
+        stmtAudit.run(now, allowBind ? "ACTIVATE_FAIL" : "VERIFY_FAIL", code, hwid, `EXPIRED ip=${ip}`);
         return json(res, 403, { ok: false, error: "EXPIRED" });
       }
 
@@ -164,13 +206,13 @@ function handleAuth(req, res, allowBind) {
           return json(res, 403, { ok: false, error: "NOT_ACTIVATED" });
         }
         stmtBind.run(hwid, now, now, modVersion, code);
-        stmtAudit.run(now, "ACTIVATE_BIND", code, hwid, `v=${modVersion}`);
+        stmtAudit.run(now, "ACTIVATE_BIND", code, hwid, `v=${modVersion} ip=${ip}`);
       } else if (row.bound_hwid !== hwid) {
-        stmtAudit.run(now, "HWID_MISMATCH", code, hwid, `bound=${row.bound_hwid.slice(0, 12)}`);
+        stmtAudit.run(now, "HWID_MISMATCH", code, hwid, `bound=${row.bound_hwid.slice(0, 12)} ip=${ip}`);
         return json(res, 403, { ok: false, error: "HWID_MISMATCH" });
       } else {
         stmtTouch.run(now, modVersion, code);
-        stmtAudit.run(now, allowBind ? "ACTIVATE_OK" : "VERIFY_OK", code, hwid, `v=${modVersion}`);
+        stmtAudit.run(now, allowBind ? "ACTIVATE_OK" : "VERIFY_OK", code, hwid, `v=${modVersion} ip=${ip}`);
       }
 
       return json(res, 200, issueSignedToken(row, hwid, now));
@@ -193,6 +235,19 @@ const server = http.createServer((req, res) => {
   }
   return json(res, 404, { ok: false, error: "NOT_FOUND" });
 });
+
+function shutdown() {
+  server.close(() => {
+    try {
+      db.close();
+    } catch {}
+    process.exit(0);
+  });
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+
+process.on("SIGTERM", shutdown);
+process.on("SIGINT", shutdown);
 
 server.listen(PORT, HOST, () => {
   console.log(`hype-license listening on http://${HOST}:${PORT}`);
