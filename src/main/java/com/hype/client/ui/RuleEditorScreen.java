@@ -1,0 +1,218 @@
+package com.hype.client.ui;
+
+import com.hype.config.ActionSpec;
+import com.hype.config.ActionType;
+import com.hype.config.ConfigManager;
+import com.hype.config.GameModeType;
+import com.hype.config.HypeRule;
+import com.hype.config.RuleProfile;
+import com.hype.config.TriggerType;
+import com.hype.i18n.HypeText;
+import com.hype.live.GiftCatalog;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.text.Text;
+
+import java.util.List;
+
+/**
+ * Dedicated flat editor for configuring a HypeRule's trigger and multi-action chain.
+ */
+public class RuleEditorScreen extends Screen {
+    private final Screen parent;
+    private final RuleProfile profile;
+    private final HypeRule originalRule;
+    private final HypeRule draft;
+    private final boolean isNew;
+
+    private SettingsForm form;
+
+    public RuleEditorScreen(Screen parent, RuleProfile profile, HypeRule rule, boolean isNew) {
+        super(Text.literal(HypeText.tr("Kural Düzenle", "Edit Rule")));
+        this.parent = parent;
+        this.profile = profile;
+        this.originalRule = rule;
+        this.draft = rule.copy();
+        this.draft.id = rule.id;
+        this.isNew = isNew;
+    }
+
+    @Override
+    public boolean shouldPause() {
+        return parent != null && parent.shouldPause();
+    }
+
+    @Override
+    protected void init() {
+        boolean tr = HypeText.isTurkish();
+        int panelW = Math.min(540, this.width - 28);
+        int panelH = Math.min(340, this.height - 28);
+        int px = (this.width - panelW) / 2;
+        int py = (this.height - panelH) / 2;
+
+        int prevScroll = form != null ? form.getScrollY() : 0;
+        form = new SettingsForm(this.textRenderer, px + 14, py + 32, panelW - 28, py + panelH - 36, this::addDrawableChild);
+
+        form.sectionHeader(HypeText.tr("Tetikleyici Ayarları", "Trigger Settings"));
+        form.stringRow(HypeText.tr("Kural Adı", "Rule Name"), draft.name, 64, v -> draft.name = v);
+        form.toggleRow(HypeText.tr("Aktif", "Enabled"), () -> draft.enabled, v -> draft.enabled = v);
+        form.cycleRow(HypeText.tr("Oyun Modu", "Game Mode"), () -> draft.gameModeFilter.label(tr), () -> {
+            GameModeType[] modes = {GameModeType.ALL, GameModeType.PIT_TNT, GameModeType.PARKOUR};
+            int idx = 0;
+            for (int i = 0; i < modes.length; i++) if (modes[i] == draft.gameModeFilter) idx = i;
+            draft.gameModeFilter = modes[(idx + 1) % modes.length];
+        });
+        form.cycleRow(HypeText.tr("Olay Türü", "Trigger Type"), () -> draft.triggerType.label(tr), () -> {
+            TriggerType[] vals = TriggerType.values();
+            draft.triggerType = vals[(draft.triggerType.ordinal() + 1) % vals.length];
+            clearAndInit();
+        });
+
+        switch (draft.triggerType) {
+            case GIFT_NAME -> {
+                form.cycleRow(HypeText.tr("Hediye Seç", "Pick Gift"), () -> draft.giftName + " (" + GiftCatalog.lookupCoins(draft.giftName) + ")", () -> {
+                    int idx = -1;
+                    for (int i = 0; i < GiftCatalog.POPULAR.size(); i++) {
+                        if (GiftCatalog.POPULAR.get(i).name().equalsIgnoreCase(draft.giftName)) {
+                            idx = i;
+                            break;
+                        }
+                    }
+                    draft.giftName = GiftCatalog.POPULAR.get((idx + 1) % GiftCatalog.POPULAR.size()).name();
+                    clearAndInit();
+                });
+                form.stringRow(HypeText.tr("Özel Hediye (* = Hepsi)", "Gift Name (* = Any)"), draft.giftName, 48, v -> draft.giftName = v);
+            }
+            case GIFT_COIN_RANGE -> {
+                form.intRow(HypeText.tr("Min Coin", "Min Coins"), () -> draft.minCoins, 5, 0, 1_000_000, v -> draft.minCoins = v);
+                form.intRow(HypeText.tr("Max Coin", "Max Coins"), () -> draft.maxCoins, 50, 1, 1_000_000, v -> draft.maxCoins = v);
+            }
+            case LIKE_THRESHOLD ->
+                form.intRow(HypeText.tr("Beğeni Eşiği", "Like Threshold"), () -> draft.likeThreshold, 50, 1, 1_000_000, v -> draft.likeThreshold = v);
+            case COMMENT_KEYWORD ->
+                form.stringRow(HypeText.tr("Anahtar Kelime", "Keyword"), draft.commentKeyword, 48, v -> draft.commentKeyword = v);
+            case VIEWER_MILESTONE ->
+                form.intRow(HypeText.tr("İzleyici Eşiği", "Viewer Threshold"), () -> draft.viewerThreshold, 10, 1, 1_000_000, v -> draft.viewerThreshold = v);
+            default -> {
+            }
+        }
+
+        form.doubleRow(HypeText.tr("Bekleme Süresi (sn)", "Cooldown (sec)"), () -> draft.cooldownSec, 1.0, 0.0, 3600.0, v -> draft.cooldownSec = v);
+        form.toggleRow(HypeText.tr("Rehberde Göster", "Show in Guide"), () -> draft.showInGuide, v -> draft.showInGuide = v);
+        form.stringRow(HypeText.tr("Rehber Etiketi", "Guide Label"), draft.guideLabel, 64, v -> draft.guideLabel = v);
+
+        form.sectionHeader(HypeText.tr("Aksiyon Zinciri", "Action Chain") + " (" + draft.actions.size() + ")");
+        for (int i = 0; i < draft.actions.size(); i++) {
+            final int idx = i;
+            ActionSpec act = draft.actions.get(i);
+            form.cycleRow("#" + (i + 1) + " " + HypeText.tr("Aksiyon", "Action"), () -> act.type.label(tr), () -> {
+                ActionType[] vals = ActionType.values();
+                act.type = vals[(act.type.ordinal() + 1) % vals.length];
+                clearAndInit();
+            });
+            form.intRow("  " + HypeText.tr("Adet / Değer", "Count / Int"), () -> act.intValue, 1, -100, 1000, v -> act.intValue = v);
+            if (needsStringParam(act.type)) {
+                form.stringRow("  " + stringParamLabel(act.type), act.stringValue, 120, v -> act.stringValue = v);
+            }
+            if (act.type == ActionType.PARKOUR_EFFECT || act.type == ActionType.PARKOUR_KNOCKBACK) {
+                form.intRow("  " + HypeText.tr("Süre (sn)", "Duration (sec)"), () -> act.durationSec, 1, 1, 120, v -> act.durationSec = v);
+                if (act.type == ActionType.PARKOUR_KNOCKBACK) {
+                    form.doubleRow("  " + HypeText.tr("İtme Gücü", "Strength"), () -> act.doubleValue, 0.1, 0.1, 5.0, v -> act.doubleValue = v);
+                }
+            }
+            form.buttonRow(List.of(
+                new SettingsForm.ButtonDef(HypeText.tr("Bu Aksiyonu Sil", "Remove Action"), HypeUiTheme.accentLive(), () -> {
+                    if (idx < draft.actions.size()) {
+                        draft.actions.remove(idx);
+                        clearAndInit();
+                    }
+                })
+            ));
+            form.space(4);
+        }
+
+        form.buttonRow(List.of(
+            new SettingsForm.ButtonDef("+ " + HypeText.tr("Aksiyon Ekle", "Add Action"), HypeUiTheme.accentPositive(), () -> {
+                draft.actions.add(ActionSpec.simple(ActionType.SPAWN_TNT_NORMAL, 1));
+                clearAndInit();
+            })
+        ));
+        form.setScrollY(prevScroll);
+
+        // Footer Save / Cancel
+        addDrawableChild(new FlatButton(px + panelW - 196, py + panelH - 28, 90, 20, Text.literal(HypeText.get("common.save")), () -> {
+            if (isNew) {
+                profile.rules.add(draft);
+            } else {
+                int pos = profile.rules.indexOf(originalRule);
+                if (pos >= 0) {
+                    profile.rules.set(pos, draft);
+                } else {
+                    profile.rules.add(draft);
+                }
+            }
+            ConfigManager.get().saveProfile(profile);
+            MinecraftClient.getInstance().setScreen(parent);
+        }).accent(HypeUiTheme.accentPositive()));
+
+        addDrawableChild(new FlatButton(px + panelW - 100, py + panelH - 28, 86, 20, Text.literal(HypeText.get("common.close")), () ->
+            MinecraftClient.getInstance().setScreen(parent)
+        ));
+    }
+
+    private static boolean needsStringParam(ActionType type) {
+        return switch (type) {
+            case SPAWN_MOB, GIVE_ITEM, TITLE_ANNOUNCE, PLAY_SOUND, TTS_SPEAK, RUN_COMMAND, PARKOUR_EFFECT -> true;
+            default -> false;
+        };
+    }
+
+    private static String stringParamLabel(ActionType type) {
+        return switch (type) {
+            case SPAWN_MOB -> HypeText.tr("Mob ID (zombie)", "Mob ID (zombie)");
+            case GIVE_ITEM -> HypeText.tr("Eşya ID (golden_apple)", "Item ID");
+            case TITLE_ANNOUNCE -> HypeText.tr("Duyuru ({user})", "Title ({user})");
+            case PLAY_SOUND -> HypeText.tr("Ses ID", "Sound ID");
+            case TTS_SPEAK -> HypeText.tr("Okuma Şablonu", "TTS Template");
+            case RUN_COMMAND -> HypeText.tr("Komut (/...)", "Command (/...)");
+            case PARKOUR_EFFECT -> HypeText.tr("Efekt (speed/blindness/..)", "Effect");
+            default -> "Param";
+        };
+    }
+
+    @Override
+    public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
+        if (form != null) {
+            form.scrollBy(verticalAmount);
+            return true;
+        }
+        return super.mouseScrolled(mouseX, mouseY, horizontalAmount, verticalAmount);
+    }
+
+    @Override
+    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        ctx.fill(0, 0, this.width, this.height, 0xAA0C0C0F);
+        int panelW = Math.min(540, this.width - 28);
+        int panelH = Math.min(340, this.height - 28);
+        int px = (this.width - panelW) / 2;
+        int py = (this.height - panelH) / 2;
+
+        HypeUiTheme.drawPanel(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border());
+        ctx.drawText(this.textRenderer, HypeText.tr("Kural Düzenleyici", "Rule Editor") + " — " + draft.name, px + 14, py + 12, HypeUiTheme.textPrimary(), false);
+        ctx.fill(px + 1, py + 28, px + panelW - 1, py + 29, HypeUiTheme.border());
+        ctx.fill(px + 1, py + panelH - 34, px + panelW - 1, py + panelH - 33, HypeUiTheme.border());
+
+        ctx.enableScissor(px + 2, py + 30, px + panelW - 2, py + panelH - 35);
+        if (form != null) form.renderLabels(ctx);
+        super.render(ctx, mouseX, mouseY, delta);
+        ctx.disableScissor();
+
+        // Re-render footer buttons outside scissor cleanly
+        for (var child : this.children()) {
+            if (child instanceof FlatButton fb && fb.getY() >= py + panelH - 32) {
+                fb.render(ctx, mouseX, mouseY, delta);
+            }
+        }
+    }
+}

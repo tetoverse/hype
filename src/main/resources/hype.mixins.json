@@ -6,7 +6,8 @@
     "ExplosionMixin"
   ],
   "client": [
-    "TitleScreenMixin"
+    "TitleScreenMixin",
+    "GameMenuScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1
