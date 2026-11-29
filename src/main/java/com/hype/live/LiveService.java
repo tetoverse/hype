@@ -146,6 +146,9 @@ public final class LiveService {
                         cfg.hud.bigAlertDurationSec
                     );
                 }
+                if (cfg.system.ttsEnabled && total >= cfg.system.ttsMinCoins) {
+                    com.hype.media.TtsService.get().speakForEvent(event, null, false);
+                }
             }
             case LIKE -> {
                 state.addLikes(event.count());

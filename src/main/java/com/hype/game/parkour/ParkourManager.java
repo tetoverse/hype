@@ -1,0 +1,333 @@
+package com.hype.game.parkour;
+
+import com.hype.config.ConfigManager;
+import com.hype.config.GameModeType;
+import com.hype.config.HypeConfig;
+import com.hype.game.pit.HypeTntTracker;
+import com.hype.i18n.HypeText;
+import net.minecraft.block.Blocks;
+import net.minecraft.entity.TntEntity;
+import net.minecraft.entity.effect.StatusEffect;
+import net.minecraft.entity.effect.StatusEffectInstance;
+import net.minecraft.entity.effect.StatusEffects;
+import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
+import net.minecraft.registry.entry.RegistryEntry;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.network.ServerPlayerEntity;
+import net.minecraft.server.world.ServerWorld;
+import net.minecraft.sound.SoundCategory;
+import net.minecraft.sound.SoundEvents;
+import net.minecraft.text.Text;
+import net.minecraft.util.math.BlockPos;
+import net.minecraft.util.math.Vec3d;
+
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
+
+/**
+ * Manages Parkour runs (Spiral Parkour Challenge & custom maps), checkpoints,
+ * progress tracking, fall recovery, and self-healing troll/help actions.
+ */
+public final class ParkourManager {
+    private static final ParkourManager INSTANCE = new ParkourManager();
+
+    private volatile boolean running = false;
+    private volatile int elapsedTicks = 0;
+    private volatile int currentCheckpoint = 0;
+    private volatile int falls = 0;
+    private volatile double progressPercent = 0.0;
+    private volatile int completions = 0;
+
+    private ParkourManager() {}
+
+    public static ParkourManager get() {
+        return INSTANCE;
+    }
+
+    public boolean isRunning() {
+        return running;
+    }
+
+    public int getElapsedSeconds() {
+        return elapsedTicks / 20;
+    }
+
+    public int getCurrentCheckpoint() {
+        return currentCheckpoint;
+    }
+
+    public int getTotalCheckpoints() {
+        return ConfigManager.get().config().parkour.checkpoints.size();
+    }
+
+    public int getFalls() {
+        return falls;
+    }
+
+    public double getProgressPercent() {
+        return progressPercent;
+    }
+
+    public int getCompletions() {
+        return completions;
+    }
+
+    public void startRun(ServerWorld world) {
+        TemporaryBlockManager.get().restoreAll(world);
+        running = true;
+        elapsedTicks = 0;
+        currentCheckpoint = 0;
+        falls = 0;
+        progressPercent = 0.0;
+        teleportToCurrentRespawn(world);
+    }
+
+    public void resetRun(ServerWorld world) {
+        startRun(world);
+    }
+
+    public void teleportToCurrentRespawn(ServerWorld world) {
+        if (world == null) return;
+        HypeConfig.Pos3 target = getRespawnPos();
+        for (ServerPlayerEntity p : world.getPlayers()) {
+            p.setVelocity(Vec3d.ZERO);
+            p.velocityModified = true;
+            p.fallDistance = 0f;
+            p.teleport(world, target.x + 0.5, target.y + 0.25, target.z + 0.5, p.getYaw(), p.getPitch());
+        }
+    }
+
+    public HypeConfig.Pos3 getRespawnPos() {
+        HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
+        if (currentCheckpoint > 0 && currentCheckpoint <= pk.checkpoints.size()) {
+            return pk.checkpoints.get(currentCheckpoint - 1);
+        }
+        return pk.startPos;
+    }
+
+    public void tick(MinecraftServer server) {
+        HypeConfig cfg = ConfigManager.get().config();
+        ServerWorld world = server.getOverworld();
+        if (world == null) return;
+
+        TemporaryBlockManager.get().tick(world);
+
+        if (cfg.system.activeGameMode != GameModeType.PARKOUR || !running) {
+            return;
+        }
+        elapsedTicks++;
+
+        if (world.getPlayers().isEmpty()) return;
+        ServerPlayerEntity player = world.getPlayers().get(0);
+        HypeConfig.ParkourConfig pk = cfg.parkour;
+
+        // Fall check
+        if (pk.autoRespawnOnFall && player.getY() < pk.fallY) {
+            falls++;
+            teleportToCurrentRespawn(world);
+            world.playSound(null, player.getBlockPos(), SoundEvents.ENTITY_ENDERMAN_TELEPORT, SoundCategory.MASTER, 0.8f, 0.8f);
+            return;
+        }
+
+        // Next checkpoint check
+        List<HypeConfig.Pos3> cps = pk.checkpoints;
+        if (currentCheckpoint < cps.size()) {
+            HypeConfig.Pos3 next = cps.get(currentCheckpoint);
+            if (distSq(player, next) <= 5.5) {
+                currentCheckpoint++;
+                player.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("Checkpoint " + currentCheckpoint + "/" + cps.size())));
+                world.playSound(null, player.getBlockPos(), SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.MASTER, 1.0f, 1.2f);
+            }
+        }
+
+        // Finish check
+        if (pk.finishPos != null && distSq(player, pk.finishPos) <= 6.25) {
+            completions++;
+            progressPercent = 100.0;
+            String title = HypeText.tr("PARKUR TAMAMLANDI!", "PARKOUR COMPLETE!");
+            String sub = String.format("%ds | %s: %d", getElapsedSeconds(), HypeText.tr("Düşme", "Falls"), falls);
+            player.networkHandler.sendPacket(new TitleS2CPacket(Text.literal(title)));
+            player.networkHandler.sendPacket(new SubtitleS2CPacket(Text.literal(sub)));
+            world.playSound(null, player.getBlockPos(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.MASTER, 1.0f, 1.0f);
+            startRun(world);
+            return;
+        }
+
+        // Progress calculation (Y-height weighted with checkpoint index)
+        double startY = pk.startPos != null ? pk.startPos.y : -11.0;
+        double finishY = pk.finishPos != null ? pk.finishPos.y : 149.0;
+        double spanY = Math.max(1.0, finishY - startY);
+        double yRatio = Math.max(0.0, Math.min(1.0, (player.getY() - startY) / spanY));
+        double cpRatio = cps.isEmpty() ? yRatio : (double) currentCheckpoint / cps.size();
+        progressPercent = Math.max(0.0, Math.min(99.9, (yRatio * 0.65 + cpRatio * 0.35) * 100.0));
+    }
+
+    // --- Manual Map Marking ---
+    public void markStartHere(ServerPlayerEntity player) {
+        if (player == null) return;
+        BlockPos p = player.getBlockPos();
+        HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
+        pk.useEmbeddedSpiralDefaults = false;
+        pk.startPos = new HypeConfig.Pos3(p.getX(), p.getY(), p.getZ());
+        ConfigManager.get().saveConfig();
+    }
+
+    public void addCheckpointHere(ServerPlayerEntity player) {
+        if (player == null) return;
+        BlockPos p = player.getBlockPos();
+        HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
+        pk.useEmbeddedSpiralDefaults = false;
+        pk.checkpoints.add(new HypeConfig.Pos3(p.getX(), p.getY(), p.getZ()));
+        ConfigManager.get().saveConfig();
+    }
+
+    public void clearCheckpoints() {
+        HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
+        pk.useEmbeddedSpiralDefaults = false;
+        pk.checkpoints.clear();
+        currentCheckpoint = 0;
+        ConfigManager.get().saveConfig();
+    }
+
+    public void markFinishHere(ServerPlayerEntity player) {
+        if (player == null) return;
+        BlockPos p = player.getBlockPos();
+        HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
+        pk.useEmbeddedSpiralDefaults = false;
+        pk.finishPos = new HypeConfig.Pos3(p.getX(), p.getY(), p.getZ());
+        ConfigManager.get().saveConfig();
+    }
+
+    public void setFallYHere(ServerPlayerEntity player) {
+        if (player == null) return;
+        ConfigManager.get().config().parkour.fallY = player.getBlockY();
+        ConfigManager.get().saveConfig();
+    }
+
+    // --- Troll & Help Actions ---
+    public void applyKnockback(ServerPlayerEntity player, double customStrength) {
+        if (player == null) return;
+        HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
+        double str = customStrength > 0 ? customStrength : pk.knockbackStrength;
+        double angle = ThreadLocalRandom.current().nextDouble(0, Math.PI * 2);
+        player.addVelocity(Math.cos(angle) * str, pk.knockbackUpward, Math.sin(angle) * str);
+        player.velocityModified = true;
+    }
+
+    public void placeTempGlassWall(ServerWorld world, ServerPlayerEntity player) {
+        if (world == null || player == null) return;
+        HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
+        int dist = Math.max(1, pk.glassWallDistance);
+        int durTicks = Math.max(20, pk.glassWallDurationSec * 20);
+        Vec3d look = player.getRotationVec(1.0f);
+        double horizLen = Math.hypot(look.x, look.z);
+        double fx = horizLen > 0.01 ? look.x / horizLen : 0.0;
+        double fz = horizLen > 0.01 ? look.z / horizLen : 1.0;
+
+        BlockPos center = BlockPos.ofFloored(player.getX() + fx * dist, player.getY(), player.getZ() + fz * dist);
+        boolean alongX = Math.abs(fx) < Math.abs(fz);
+        for (int dy = 0; dy <= 2; dy++) {
+            for (int w = -1; w <= 1; w++) {
+                BlockPos target = alongX ? center.add(w, dy, 0) : center.add(0, dy, w);
+                if (world.getBlockState(target).isAir()) {
+                    TemporaryBlockManager.get().setTemporaryBlock(world, target, Blocks.GLASS.getDefaultState(), durTicks);
+                }
+            }
+        }
+    }
+
+    public void vanishBlockUnder(ServerWorld world, ServerPlayerEntity player) {
+        if (world == null || player == null) return;
+        HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
+        int durTicks = Math.max(20, pk.vanishBlockDurationSec * 20);
+        BlockPos under = player.getBlockPos().down();
+        if (!world.getBlockState(under).isAir()) {
+            TemporaryBlockManager.get().setTemporaryBlock(world, under, Blocks.AIR.getDefaultState(), durTicks);
+        }
+    }
+
+    public void placeTempIceFloor(ServerWorld world, ServerPlayerEntity player) {
+        if (world == null || player == null) return;
+        HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
+        int r = Math.max(1, Math.min(5, pk.iceRadius));
+        int durTicks = Math.max(20, pk.iceDurationSec * 20);
+        BlockPos center = player.getBlockPos().down();
+        for (int dx = -r; dx <= r; dx++) {
+            for (int dz = -r; dz <= r; dz++) {
+                BlockPos p = center.add(dx, 0, dz);
+                if (!world.getBlockState(p).isAir()) {
+                    TemporaryBlockManager.get().setTemporaryBlock(world, p, Blocks.BLUE_ICE.getDefaultState(), durTicks);
+                }
+            }
+        }
+    }
+
+    public void applyNamedEffect(ServerPlayerEntity player, String effectName, int durationSecOverride) {
+        if (player == null) return;
+        HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
+        String key = effectName == null ? "speed" : effectName.trim().toLowerCase();
+        RegistryEntry<StatusEffect> effect;
+        int sec;
+        int amp;
+        switch (key) {
+            case "blindness" -> {
+                effect = StatusEffects.BLINDNESS;
+                sec = durationSecOverride > 0 ? durationSecOverride : pk.blindnessSec;
+                amp = 0;
+            }
+            case "nausea", "confusion" -> {
+                effect = StatusEffects.NAUSEA;
+                sec = durationSecOverride > 0 ? durationSecOverride : pk.nauseaSec;
+                amp = 0;
+            }
+            case "slowness", "slow" -> {
+                effect = StatusEffects.SLOWNESS;
+                sec = durationSecOverride > 0 ? durationSecOverride : pk.slownessSec;
+                amp = pk.slownessAmp;
+            }
+            case "jump", "jump_boost" -> {
+                effect = StatusEffects.JUMP_BOOST;
+                sec = durationSecOverride > 0 ? durationSecOverride : pk.jumpBoostSec;
+                amp = pk.jumpBoostAmp;
+            }
+            case "slow_falling", "feather" -> {
+                effect = StatusEffects.SLOW_FALLING;
+                sec = durationSecOverride > 0 ? durationSecOverride : pk.slowFallingSec;
+                amp = 0;
+            }
+            default -> {
+                effect = StatusEffects.SPEED;
+                sec = durationSecOverride > 0 ? durationSecOverride : pk.speedSec;
+                amp = pk.speedAmp;
+            }
+        }
+        player.addStatusEffect(new StatusEffectInstance(effect, Math.max(20, sec * 20), Math.max(0, amp)));
+    }
+
+    public void shiftCheckpoint(ServerWorld world, int delta) {
+        int max = ConfigManager.get().config().parkour.checkpoints.size();
+        currentCheckpoint = Math.max(0, Math.min(max, currentCheckpoint + delta));
+        teleportToCurrentRespawn(world);
+    }
+
+    public void spawnSafeTnt(ServerWorld world, ServerPlayerEntity player, String senderName) {
+        if (world == null || player == null) return;
+        HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
+        TntEntity tnt = new TntEntity(world, player.getX(), player.getY() + 1.8, player.getZ(), null);
+        tnt.setFuse(Math.max(10, pk.tntFuseTicks));
+        if (senderName != null && !senderName.isBlank()) {
+            tnt.setCustomName(Text.literal(senderName));
+            tnt.setCustomNameVisible(true);
+        }
+        HypeTntTracker.track(tnt.getUuid(), pk.tntPower, true, false);
+        world.spawnEntity(tnt);
+    }
+
+    private static double distSq(ServerPlayerEntity player, HypeConfig.Pos3 pos) {
+        double dx = player.getX() - (pos.x + 0.5);
+        double dy = player.getY() - pos.y;
+        double dz = player.getZ() - (pos.z + 0.5);
+        return dx * dx + dy * dy + dz * dz;
+    }
+}
