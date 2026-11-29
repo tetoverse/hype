@@ -70,4 +70,47 @@ class RuleEngineTest {
         assertTrue(engine.evaluate(LiveEvent.follow("Test", ""), custom, GameModeType.PARKOUR).isEmpty());
         assertEquals(1, engine.evaluate(LiveEvent.follow("Test", ""), custom, GameModeType.PIT_TNT).size());
     }
+
+    @Test
+    void likeThresholdRetainsLikesDuringCooldownAndSupportsCommaLists() {
+        RuleEngine engine = new RuleEngine();
+        RuleProfile custom = new RuleProfile();
+
+        HypeRule likeRule = new HypeRule();
+        likeRule.id = "like_cd";
+        likeRule.triggerType = TriggerType.LIKE_THRESHOLD;
+        likeRule.likeThreshold = 300;
+        likeRule.cooldownSec = 5.0;
+        likeRule.actions.add(ActionSpec.simple(ActionType.SPAWN_TNT_NORMAL, 2));
+        custom.rules.add(likeRule);
+
+        HypeRule multiGift = new HypeRule();
+        multiGift.id = "multi_gift";
+        multiGift.triggerType = TriggerType.GIFT_NAME;
+        multiGift.giftName = "Rose, Finger Heart";
+        multiGift.actions.add(ActionSpec.simple(ActionType.SPAWN_TNT_FAST, 1));
+        custom.rules.add(multiGift);
+
+        HypeRule multiKw = new HypeRule();
+        multiKw.id = "multi_kw";
+        multiKw.triggerType = TriggerType.COMMENT_KEYWORD;
+        multiKw.commentKeyword = "!tnt, boom";
+        multiKw.actions.add(ActionSpec.simple(ActionType.SPAWN_TNT_NORMAL, 1));
+        custom.rules.add(multiKw);
+
+        long t0 = 2_000_000L;
+        assertEquals(1, engine.evaluate(new LiveEvent(com.hype.live.LiveEventType.LIKE, "A", "A", "", "", 300, 0, "", 0, t0), custom, GameModeType.ALL).size());
+        // During cooldown, likes must be accumulated rather than discarded
+        assertEquals(0, engine.evaluate(new LiveEvent(com.hype.live.LiveEventType.LIKE, "B", "B", "", "", 350, 0, "", 0, t0 + 1000L), custom, GameModeType.ALL).size());
+        assertEquals(350, engine.getLikeProgress("like_cd"));
+        // Once cooldown elapses, the next like triggers using the retained progress (350 + 250 = 600 -> 2x -> 4 TNT)
+        List<QueuedAction> afterCd = engine.evaluate(new LiveEvent(com.hype.live.LiveEventType.LIKE, "C", "C", "", "", 250, 0, "", 0, t0 + 6000L), custom, GameModeType.ALL);
+        assertEquals(1, afterCd.size());
+        assertEquals(4, afterCd.get(0).spec().intValue);
+
+        // Comma-separated gift and comment triggers
+        assertEquals(1, engine.evaluate(LiveEvent.gift("X", "", "Finger Heart", 2, 5), custom, GameModeType.ALL).size());
+        assertEquals(0, engine.evaluate(LiveEvent.gift("X", "", "Galaxy", 1, 1000), custom, GameModeType.ALL).size());
+        assertEquals(1, engine.evaluate(LiveEvent.comment("Y", "", "drop boom now"), custom, GameModeType.ALL).size());
+    }
 }

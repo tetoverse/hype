@@ -33,4 +33,26 @@ class ActionQueueTest {
         assertEquals(4, drained.size());
         assertEquals(16, queue.getPendingCount());
     }
+
+    @Test
+    void splitsLargeTntBatchAcrossTicks() {
+        ActionQueue queue = new ActionQueue();
+        LiveEvent ev = LiveEvent.gift("Donor", "", "Rose", 15, 1);
+        queue.enqueue(new QueuedAction(ActionSpec.simple(ActionType.SPAWN_TNT_NORMAL, 15), ev, 1000L), 50);
+
+        HypeConfig.SystemConfig sys = new HypeConfig.SystemConfig();
+        sys.maxActionsPerSecond = 10;
+        sys.maxTntPerSecond = 4;
+
+        List<QueuedAction> tick1 = queue.drainTick(sys, 1.0);
+        assertEquals(1, tick1.size());
+        assertEquals(4, tick1.get(0).spec().intValue);
+        assertEquals(1, queue.getPendingCount());
+        assertEquals(11, queue.getPendingTntCount());
+
+        List<QueuedAction> tick2 = queue.drainTick(sys, 1.0);
+        assertEquals(1, tick2.size());
+        assertEquals(4, tick2.get(0).spec().intValue);
+        assertEquals(7, queue.getPendingTntCount());
+    }
 }
