@@ -13,6 +13,8 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.minecraft.item.ItemGroups;
 import net.minecraft.server.world.ServerWorld;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +28,10 @@ public class HypeMod implements ModInitializer {
     public void onInitialize() {
         ConfigManager.get().initDefaultDir();
         ModBlocks.register();
+
+        ItemGroupEvents.modifyEntriesEvent(ItemGroups.FUNCTIONAL).register(entries ->
+            entries.add(ModBlocks.AVATAR_BLOCK_ITEM)
+        );
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
             HypeCommands.register(dispatcher)

@@ -8,6 +8,7 @@ import net.minecraft.client.texture.NativeImageBackedTexture;
 import net.minecraft.util.Identifier;
 
 import javax.imageio.ImageIO;
+import javax.imageio.spi.IIORegistry;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -38,6 +39,17 @@ import java.util.concurrent.Executors;
 public final class AvatarTextureCache {
     public static final Identifier DEFAULT_TEXTURE = Identifier.of(HypeMod.MOD_ID, "textures/block/avatar_default.png");
     private static final int MAX_CACHED_TEXTURES = 256;
+    private static final long FAILURE_COOLDOWN_MS = 60_000L;
+
+    static {
+        try {
+            IIORegistry.getDefaultInstance().registerServiceProvider(
+                new com.twelvemonkeys.imageio.plugins.webp.WebPImageReaderSpi()
+            );
+        } catch (Throwable ignored) {
+        }
+        ImageIO.scanForPlugins();
+    }
 
     private static final HttpClient HTTP = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(5))
@@ -52,6 +64,7 @@ public final class AvatarTextureCache {
 
     private static final Map<String, Identifier> CACHE = new LinkedHashMap<>(64, 0.75f, true);
     private static final Set<String> IN_FLIGHT = ConcurrentHashMap.newKeySet();
+    private static final Map<String, Long> FAILED_UNTIL = new ConcurrentHashMap<>();
 
     private AvatarTextureCache() {}
 
@@ -63,11 +76,28 @@ public final class AvatarTextureCache {
         if (existing != null) {
             return existing;
         }
+        long now = System.currentTimeMillis();
+        Long retryAfter = FAILED_UNTIL.get(url);
+        if (retryAfter != null) {
+            if (now < retryAfter) {
+                return DEFAULT_TEXTURE;
+            }
+            FAILED_UNTIL.remove(url);
+        }
         if (IN_FLIGHT.add(url)) {
             int res = Math.max(16, Math.min(256, ConfigManager.get().config().pit.avatarResolution));
             DOWNLOADER.submit(() -> fetchAndUpload(url, res));
         }
         return DEFAULT_TEXTURE;
+    }
+
+    public static BufferedImage decodeImageBytes(byte[] bytes) {
+        if (bytes == null || bytes.length == 0) return null;
+        try (ByteArrayInputStream bais = new ByteArrayInputStream(bytes)) {
+            return ImageIO.read(bais);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     private static void fetchAndUpload(String url, int size) {
@@ -79,6 +109,7 @@ public final class AvatarTextureCache {
                 img = downloadAndDecode(url);
             }
             if (img == null) {
+                FAILED_UNTIL.put(url, System.currentTimeMillis() + FAILURE_COOLDOWN_MS);
                 IN_FLIGHT.remove(url);
                 return;
             }
@@ -99,6 +130,7 @@ public final class AvatarTextureCache {
                 }
             });
         } catch (Exception e) {
+            FAILED_UNTIL.put(url, System.currentTimeMillis() + FAILURE_COOLDOWN_MS);
             IN_FLIGHT.remove(url);
         }
     }
@@ -127,9 +159,7 @@ public final class AvatarTextureCache {
             if (resp.statusCode() < 200 || resp.statusCode() >= 300 || resp.body() == null) {
                 return null;
             }
-            try (ByteArrayInputStream bais = new ByteArrayInputStream(resp.body())) {
-                return ImageIO.read(bais);
-            }
+            return decodeImageBytes(resp.body());
         } catch (Exception e) {
             return null;
         }
@@ -138,7 +168,6 @@ public final class AvatarTextureCache {
     private static BufferedImage renderSimulatedAvatar(String name, int size) {
         String clean = (name == null || name.isBlank()) ? "?" : name.trim();
         int hash = clean.toLowerCase().hashCode();
-        // Flat, subdued matte color palette (anti-slop)
         int[][] palette = {
             {0x3A, 0x5A, 0x7A},
             {0x7A, 0x3D, 0x47},
@@ -184,7 +213,6 @@ public final class AvatarTextureCache {
                 int r = (argb >>> 16) & 0xFF;
                 int gg = (argb >>> 8) & 0xFF;
                 int b = argb & 0xFF;
-                // NativeImage expects ABGR in little-endian int
                 int abgr = (a << 24) | (b << 16) | (gg << 8) | r;
                 nativeImg.setColor(x, y, abgr);
             }

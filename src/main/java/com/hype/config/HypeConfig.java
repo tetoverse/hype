@@ -174,6 +174,10 @@ public class HypeConfig {
         public String floorBlockId = "minecraft:bedrock";
         public int platformOffsetY = 4;
         public boolean protectArena = true;
+        public boolean arenaBuilt = false;
+        public int savedWins = 0;
+        public int savedLosses = 0;
+        public boolean tntPlayerDamage = false;
         public int roundDurationSec = 180;
         public boolean autoResetOnEnd = true;
         public int resetDelaySec = 5;
@@ -184,6 +188,7 @@ public class HypeConfig {
         public double autoFillBlocksPerSec = 1.0;
 
         public boolean autoConvertPlacedBlocks = true;
+        public boolean avatarFullBright = true;
         public AvatarBlockMode avatarBlockMode = AvatarBlockMode.PER_BLOCK;
         public boolean avatarTriggerGift = true;
         public boolean avatarTriggerLike = true;
@@ -216,8 +221,10 @@ public class HypeConfig {
         public List<Pos3> checkpoints = new ArrayList<>();
         public int fallY = -28;
         public boolean autoRespawnOnFall = true;
+        public boolean clearAreaBeforeBuild = true;
         public int blocksPerTickBuild = 4096;
         public int tempBlockRestoreSec = 5;
+        public int bestTimeSec = 0;
 
         public double knockbackStrength = 1.1;
         public double knockbackUpward = 0.45;
@@ -237,6 +244,7 @@ public class HypeConfig {
         public int vanishBlockDurationSec = 3;
         public float tntPower = 2.5f;
         public int tntFuseTicks = 35;
+        public boolean safeTntPlayerDamage = false;
 
         public void ensureDefaults() {
             if (mapOrigin == null) mapOrigin = new Pos3(0, 0, 0);
@@ -303,6 +311,7 @@ public class HypeConfig {
         public GoalType goalType = GoalType.LIKES;
         public int goalTarget = 5000;
         public String goalLabel = "Hedef";
+        public boolean goalAutoRepeat = true;
 
         public Map<String, WidgetLayout> widgets = new LinkedHashMap<>();
 
