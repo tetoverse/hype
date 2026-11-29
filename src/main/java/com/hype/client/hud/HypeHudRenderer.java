@@ -65,6 +65,9 @@ public final class HypeHudRenderer implements HudRenderCallback {
             String id = entry.getKey();
             HypeConfig.WidgetLayout wl = entry.getValue();
             if (!previewMode && !wl.enabled) continue;
+            if (!previewMode && "game_bar".equals(id) && cfg.system.activeGameMode == GameModeType.NONE) {
+                continue;
+            }
             if (!previewMode && "queue_pill".equals(id) && LiveService.get().getActionQueue().getPendingCount() == 0) {
                 continue;
             }
@@ -101,16 +104,23 @@ public final class HypeHudRenderer implements HudRenderCallback {
             case "game_bar" -> new WidgetSize(200, 40);
             case "queue_pill" -> new WidgetSize(128, 18);
             case "gift_guide" -> {
-                int rows = previewMode ? Math.min(4, Math.max(2, hud.giftGuideMaxRows)) : Math.max(1, countGuideRows(hud.giftGuideMaxRows));
+                int actual = countGuideRows(hud.giftGuideMaxRows);
+                int rows = previewMode ? Math.max(2, actual) : Math.max(1, actual);
                 yield new WidgetSize(172, 20 + rows * 12);
             }
             case "event_feed" -> {
-                int rows = previewMode ? Math.min(4, hud.eventFeedMaxRows) : Math.max(1, Math.min(hud.eventFeedMaxRows, Math.max(1, LiveService.get().getState().getFeedSnapshot(hud.eventFeedMaxRows).size())));
+                int feedCount = LiveService.get().getState().getFeedSnapshot(hud.eventFeedMaxRows).size();
+                int rows = previewMode
+                    ? Math.max(2, Math.min(hud.eventFeedMaxRows, feedCount == 0 ? 2 : feedCount))
+                    : Math.max(1, Math.min(hud.eventFeedMaxRows, Math.max(1, feedCount)));
                 yield new WidgetSize(166, 20 + rows * 12);
             }
             case "goal_bar" -> new WidgetSize(172, 32);
             case "leaderboard" -> {
-                int rows = previewMode ? Math.min(4, hud.leaderboardMaxRows) : Math.max(1, Math.min(hud.leaderboardMaxRows, Math.max(1, LiveService.get().getState().getTopGifters(hud.leaderboardMaxRows).size())));
+                int topCount = LiveService.get().getState().getTopGifters(hud.leaderboardMaxRows).size();
+                int rows = previewMode
+                    ? Math.max(2, Math.min(hud.leaderboardMaxRows, topCount == 0 ? 2 : topCount))
+                    : Math.max(1, Math.min(hud.leaderboardMaxRows, Math.max(1, topCount)));
                 yield new WidgetSize(166, 20 + rows * 12);
             }
             default -> new WidgetSize(120, 24);
@@ -130,7 +140,9 @@ public final class HypeHudRenderer implements HudRenderCallback {
                     : (connStatus == LiveSessionState.ConnectionStatus.CONNECTING ? HypeUiTheme.accentWarn() : 0xFF555562);
                 ctx.fill(6, 7, 13, 14, dotColor);
 
-                String user = live.getActiveUsername().isBlank() ? "@yayinci" : "@" + live.getActiveUsername().replace("@", "");
+                String user = live.getActiveUsername().isBlank()
+                    ? HypeText.tr("@yayinci", "@streamer")
+                    : "@" + live.getActiveUsername().replace("@", "");
                 int viewers = previewMode && live.getViewers() == 0 ? 142 : live.getViewers();
                 long likes = previewMode && live.getTotalLikes() == 0 ? 18400 : live.getTotalLikes();
                 long dia = previewMode && live.getTotalDiamonds() == 0 ? 320 : live.getTotalDiamonds();
@@ -152,7 +164,8 @@ public final class HypeHudRenderer implements HudRenderCallback {
                 if (cfg.system.activeGameMode == GameModeType.PARKOUR) {
                     if (SpiralMapBuilder.get().isBuilding()) {
                         float prog = SpiralMapBuilder.get().getProgress();
-                        ctx.drawText(tr, SpiralMapBuilder.get().getBuildPhaseLabel() + " " + Math.round(prog * 100) + "%", 7, 6, HypeUiTheme.textPrimary(), false);
+                        String phaseTxt = SpiralMapBuilder.get().getBuildPhaseLabel() + " " + Math.round(prog * 100) + "%";
+                        ctx.drawText(tr, trim(tr, phaseTxt, w - 14), 7, 6, HypeUiTheme.textPrimary(), false);
                         HypeUiTheme.drawFlatBar(ctx, 7, 20, w - 14, 10, prog, 0xFF101014, HypeUiTheme.accentWarn(), HypeUiTheme.border());
                     } else {
                         ParkourManager pk = ParkourManager.get();
@@ -200,16 +213,21 @@ public final class HypeHudRenderer implements HudRenderCallback {
                         break;
                     }
                 }
+                int maxLines = Math.max(1, (h - 20) / 12);
                 int y = 19;
+                int drawn = 0;
                 for (String line : lines) {
+                    if (drawn >= maxLines) break;
                     ctx.drawText(tr, trim(tr, line, w - 14), 7, y, HypeUiTheme.textPrimary(), false);
                     y += 12;
+                    drawn++;
                 }
             }
             case "event_feed" -> {
                 ctx.drawText(tr, HypeText.tr("CANLI AKIŞ", "LIVE FEED"), 7, 5, HypeUiTheme.textSecondary(), false);
                 ctx.fill(6, 15, w - 6, 16, HypeUiTheme.border());
                 var entries = live.getFeedSnapshot(cfg.hud.eventFeedMaxRows);
+                int maxLines = Math.max(1, (h - 20) / 12);
                 int y = 19;
                 if (entries.isEmpty()) {
                     if (previewMode) {
@@ -219,11 +237,14 @@ public final class HypeHudRenderer implements HudRenderCallback {
                         ctx.drawText(tr, HypeText.tr("Bekleniyor...", "Waiting..."), 7, y, HypeUiTheme.textSecondary(), false);
                     }
                 } else {
+                    int drawn = 0;
                     for (var fe : entries) {
+                        if (drawn >= maxLines) break;
                         int col = fe.accentType() == 2 ? HypeUiTheme.accentWarn()
                             : (fe.accentType() == 1 ? HypeUiTheme.accentPositive() : HypeUiTheme.textPrimary());
                         ctx.drawText(tr, trim(tr, fe.text(), w - 14), 7, y, col, false);
                         y += 12;
+                        drawn++;
                     }
                 }
             }
@@ -240,21 +261,33 @@ public final class HypeHudRenderer implements HudRenderCallback {
                 ctx.drawText(tr, HypeText.tr("TOP GÖNDERENLER", "TOP GIFTERS"), 7, 5, HypeUiTheme.textSecondary(), false);
                 ctx.fill(6, 15, w - 6, 16, HypeUiTheme.border());
                 var top = live.getTopGifters(cfg.hud.leaderboardMaxRows);
+                int maxLines = Math.max(1, (h - 20) / 12);
                 int y = 19;
                 if (top.isEmpty()) {
                     if (previewMode) {
-                        ctx.drawText(tr, "1. Ahmet  450 D", 7, y, HypeUiTheme.textPrimary(), false);
-                        ctx.drawText(tr, "2. Kerem  180 D", 7, y + 12, HypeUiTheme.textSecondary(), false);
+                        ctx.drawText(tr, "1. Ahmet", 7, y, HypeUiTheme.accentWarn(), false);
+                        int sw1 = tr.getWidth("450D");
+                        ctx.drawText(tr, "450D", w - 7 - sw1, y, HypeUiTheme.accentWarn(), false);
+                        ctx.drawText(tr, "2. Kerem", 7, y + 12, HypeUiTheme.textPrimary(), false);
+                        int sw2 = tr.getWidth("180D");
+                        ctx.drawText(tr, "180D", w - 7 - sw2, y + 12, HypeUiTheme.textSecondary(), false);
                     } else {
                         ctx.drawText(tr, HypeText.tr("Bekleniyor...", "Waiting..."), 7, y, HypeUiTheme.textSecondary(), false);
                     }
                 } else {
                     int rank = 1;
+                    int drawn = 0;
                     for (var g : top) {
-                        String row = rank + ". " + trim(tr, g.name(), 86) + " " + compactNum(g.coins()) + "D";
-                        ctx.drawText(tr, row, 7, y, rank == 1 ? HypeUiTheme.accentWarn() : HypeUiTheme.textPrimary(), false);
+                        if (drawn >= maxLines) break;
+                        int col = rank == 1 ? HypeUiTheme.accentWarn() : HypeUiTheme.textPrimary();
+                        String score = compactNum(g.coins()) + "D";
+                        int sw2 = tr.getWidth(score);
+                        String left = rank + ". " + g.name();
+                        ctx.drawText(tr, trim(tr, left, Math.max(20, w - 18 - sw2)), 7, y, col, false);
+                        ctx.drawText(tr, score, w - 7 - sw2, y, col, false);
                         y += 12;
                         rank++;
+                        drawn++;
                     }
                 }
             }

@@ -18,6 +18,7 @@ public class HypeConfig {
 
     public void ensureDefaults() {
         if (connection == null) connection = new ConnectionConfig();
+        connection.ensureDefaults();
         if (pit == null) pit = new PitConfig();
         pit.ensureDefaults();
         if (parkour == null) parkour = new ParkourConfig();
@@ -25,6 +26,7 @@ public class HypeConfig {
         if (hud == null) hud = new HudConfig();
         hud.ensureDefaults();
         if (system == null) system = new SystemConfig();
+        system.ensureDefaults();
     }
 
     public enum ProviderType {
@@ -141,6 +143,15 @@ public class HypeConfig {
         public int reconnectDelaySec = 5;
         public GiftComboMode giftComboMode = GiftComboMode.ON_FINISH;
         public boolean autoConnectOnJoin = false;
+
+        public void ensureDefaults() {
+            if (providerType == null) providerType = ProviderType.DIRECT_TIKTOK;
+            if (giftComboMode == null) giftComboMode = GiftComboMode.ON_FINISH;
+            if (username == null) username = "";
+            if (eulerApiKey == null) eulerApiKey = "";
+            if (sessionId == null) sessionId = "";
+            if (websocketUrl == null || websocketUrl.isBlank()) websocketUrl = "ws://localhost:21213/";
+        }
     }
 
     public static class TntProfile {
@@ -337,22 +348,22 @@ public class HypeConfig {
         public static Map<String, WidgetLayout> buildPreset(HudPreset preset) {
             Map<String, WidgetLayout> map = new LinkedHashMap<>();
             if (preset == HudPreset.VERTICAL_9_16) {
-                map.put("live_bar", new WidgetLayout(true, 0.34, 0.02, 0.95f, 0.92f));
-                map.put("game_bar", new WidgetLayout(true, 0.34, 0.08, 0.95f, 0.92f));
-                map.put("queue_pill", new WidgetLayout(true, 0.39, 0.16, 0.95f, 0.92f));
-                map.put("gift_guide", new WidgetLayout(true, 0.34, 0.22, 0.90f, 0.88f));
-                map.put("event_feed", new WidgetLayout(true, 0.34, 0.44, 0.90f, 0.88f));
-                map.put("goal_bar", new WidgetLayout(true, 0.34, 0.64, 0.90f, 0.90f));
-                map.put("leaderboard", new WidgetLayout(true, 0.34, 0.74, 0.90f, 0.88f));
+                map.put("live_bar", new WidgetLayout(true, 0.35, 0.015, 0.85f, 0.92f));
+                map.put("game_bar", new WidgetLayout(true, 0.35, 0.085, 0.85f, 0.92f));
+                map.put("queue_pill", new WidgetLayout(true, 0.40, 0.195, 0.85f, 0.92f));
+                map.put("gift_guide", new WidgetLayout(true, 0.35, 0.255, 0.80f, 0.88f));
+                map.put("goal_bar", new WidgetLayout(true, 0.35, 0.48, 0.80f, 0.90f));
+                map.put("event_feed", new WidgetLayout(true, 0.35, 0.57, 0.80f, 0.88f));
+                map.put("leaderboard", new WidgetLayout(true, 0.35, 0.77, 0.80f, 0.88f));
             } else {
-                // Default 16:9 Horizontal layout
-                map.put("live_bar", new WidgetLayout(true, 0.015, 0.025, 1.0f, 0.92f));
-                map.put("game_bar", new WidgetLayout(true, 0.34, 0.025, 1.0f, 0.92f));
-                map.put("queue_pill", new WidgetLayout(true, 0.41, 0.125, 1.0f, 0.92f));
-                map.put("gift_guide", new WidgetLayout(true, 0.015, 0.18, 1.0f, 0.90f));
-                map.put("goal_bar", new WidgetLayout(true, 0.015, 0.56, 1.0f, 0.90f));
-                map.put("event_feed", new WidgetLayout(true, 0.75, 0.18, 1.0f, 0.90f));
-                map.put("leaderboard", new WidgetLayout(true, 0.75, 0.50, 1.0f, 0.90f));
+                // Default 16:9 Horizontal layout (verified zero overlap at 640x360 and 960x540)
+                map.put("live_bar", new WidgetLayout(true, 0.015, 0.02, 0.95f, 0.92f));
+                map.put("game_bar", new WidgetLayout(true, 0.35, 0.02, 0.95f, 0.92f));
+                map.put("queue_pill", new WidgetLayout(true, 0.40, 0.145, 0.95f, 0.92f));
+                map.put("gift_guide", new WidgetLayout(true, 0.015, 0.13, 0.92f, 0.90f));
+                map.put("goal_bar", new WidgetLayout(true, 0.015, 0.42, 0.92f, 0.90f));
+                map.put("event_feed", new WidgetLayout(true, 0.75, 0.02, 0.92f, 0.90f));
+                map.put("leaderboard", new WidgetLayout(true, 0.75, 0.28, 0.92f, 0.90f));
             }
             return map;
         }
@@ -377,5 +388,13 @@ public class HypeConfig {
         public GameModeType activeGameMode = GameModeType.PIT_TNT;
         public String activeProfileId = "tnt_cukur_klasik";
         public String licenseServerUrl = "https://hype.iloveteto.com";
+
+        public void ensureDefaults() {
+            if (language == null || language.isBlank()) language = "tr";
+            if (activeGameMode == null) activeGameMode = GameModeType.PIT_TNT;
+            if (activeProfileId == null || activeProfileId.isBlank()) activeProfileId = "tnt_cukur_klasik";
+            if (ttsTemplate == null || ttsTemplate.isBlank()) ttsTemplate = "{user} {count} {gift} gönderdi";
+            if (licenseServerUrl == null || licenseServerUrl.isBlank()) licenseServerUrl = "https://hype.iloveteto.com";
+        }
     }
 }
