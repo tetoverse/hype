@@ -51,6 +51,13 @@ public final class SpiralMapBuilder {
         return INSTANCE;
     }
 
+    public synchronized void cancel() {
+        phase = BuildPhase.IDLE;
+        progress = 0f;
+        activeMap = null;
+        resolvedPalette = null;
+    }
+
     public boolean isBuilding() {
         return phase != BuildPhase.IDLE;
     }
@@ -182,11 +189,9 @@ public final class SpiralMapBuilder {
             restoreSigns(world);
             phase = BuildPhase.IDLE;
             progress = 1f;
+            activeMap = null;
+            resolvedPalette = null;
             ParkourManager.get().startRun(world);
-            HypeConfig.Pos3 sp = ConfigManager.get().config().parkour.startPos;
-            for (ServerPlayerEntity p : world.getPlayers()) {
-                p.teleport(world, sp.x + 0.5, sp.y + 0.5, sp.z + 0.5, 0f, 0f);
-            }
             HypeMod.LOGGER.info("Finished building Spiral Parkour ({} blocks)", total);
         }
     }

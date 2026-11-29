@@ -1,5 +1,6 @@
 package com.hype.command;
 
+import com.hype.block.ModBlocks;
 import com.hype.config.ConfigManager;
 import com.hype.game.parkour.ParkourManager;
 import com.hype.game.parkour.SpiralMapBuilder;
@@ -8,6 +9,7 @@ import com.hype.live.LiveService;
 import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.item.ItemStack;
 import net.minecraft.server.command.CommandManager;
 import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
@@ -44,7 +46,7 @@ public final class HypeCommands {
             }))
             .then(CommandManager.literal("sim")
                 .then(CommandManager.literal("gift")
-                    .then(CommandManager.argument("gift", StringArgumentType.word())
+                    .then(CommandManager.argument("gift", StringArgumentType.string())
                         .executes(ctx -> {
                             String gift = StringArgumentType.getString(ctx, "gift");
                             LiveService.get().simulateGift("SimUser", gift, 1);
@@ -94,6 +96,18 @@ public final class HypeCommands {
                     if (player != null) {
                         PitArenaManager.get().markArenaOriginHere(ctx.getSource().getWorld(), player.getBlockPos());
                     }
+                    return 1;
+                }))
+                .then(CommandManager.literal("give").executes(ctx -> {
+                    ServerPlayerEntity player = ctx.getSource().getPlayer();
+                    if (player != null) {
+                        player.getInventory().offerOrDrop(new ItemStack(ModBlocks.AVATAR_BLOCK_ITEM, 64));
+                    }
+                    return 1;
+                }))
+                .then(CommandManager.literal("resetscore").executes(ctx -> {
+                    PitArenaManager.get().resetScore();
+                    ctx.getSource().sendFeedback(() -> Text.literal("hype pit score reset"), false);
                     return 1;
                 })))
             .then(CommandManager.literal("parkour")

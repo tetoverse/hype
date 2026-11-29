@@ -10,6 +10,10 @@ import com.hype.live.LiveService;
 import com.hype.live.QueuedAction;
 import com.hype.media.SoundService;
 import com.hype.media.TtsService;
+import it.unimi.dsi.fastutil.ints.IntList;
+import net.minecraft.component.DataComponentTypes;
+import net.minecraft.component.type.FireworkExplosionComponent;
+import net.minecraft.component.type.FireworksComponent;
 import net.minecraft.entity.Entity;
 import net.minecraft.entity.EntityType;
 import net.minecraft.entity.SpawnReason;
@@ -17,13 +21,17 @@ import net.minecraft.entity.projectile.FireworkRocketEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
+import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.command.ServerCommandSource;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.BlockPos;
 
 import java.util.List;
 import java.util.Optional;
@@ -39,10 +47,11 @@ public final class ActionExecutor {
         List<QueuedAction> batch = LiveService.get().getActionQueue().drainTick(cfg.system, 0.05);
         if (batch.isEmpty()) return;
 
-        ServerWorld world = server.getOverworld();
+        var players = server.getPlayerManager().getPlayerList();
+        ServerPlayerEntity player = players.isEmpty() ? null : players.get(0);
+        ServerWorld world = player != null ? player.getServerWorld() : server.getOverworld();
         if (world == null) return;
 
-        ServerPlayerEntity player = world.getPlayers().isEmpty() ? null : world.getPlayers().get(0);
         for (QueuedAction qa : batch) {
             executeSingle(server, world, player, qa.spec(), qa.sourceEvent());
         }
@@ -84,7 +93,12 @@ public final class ActionExecutor {
             case TITLE_ANNOUNCE -> {
                 if (player != null) {
                     String msg = TtsService.formatTemplate(spec.stringValue, event);
+                    String sub = (spec.stringValue2 != null && !spec.stringValue2.isBlank())
+                        ? TtsService.formatTemplate(spec.stringValue2, event)
+                        : "";
+                    player.networkHandler.sendPacket(new TitleFadeS2CPacket(5, 45, 10));
                     player.networkHandler.sendPacket(new TitleS2CPacket(Text.literal(msg)));
+                    player.networkHandler.sendPacket(new SubtitleS2CPacket(sub.isBlank() ? Text.empty() : Text.literal(sub)));
                 }
             }
             case PLAY_SOUND -> SoundService.play(world, spec.stringValue);
@@ -94,7 +108,10 @@ public final class ActionExecutor {
                 if (spec.stringValue != null && !spec.stringValue.isBlank()) {
                     String cmd = TtsService.formatTemplate(spec.stringValue, event).trim();
                     if (cmd.startsWith("/")) cmd = cmd.substring(1);
-                    server.getCommandManager().executeWithPrefix(server.getCommandSource().withSilent(), cmd);
+                    ServerCommandSource src = player != null
+                        ? player.getCommandSource().withSilent().withLevel(2)
+                        : server.getCommandSource().withSilent();
+                    server.getCommandManager().executeWithPrefix(src, cmd);
                 }
             }
         }
@@ -107,13 +124,29 @@ public final class ActionExecutor {
         Optional<EntityType<?>> typeOpt = EntityType.get(norm);
         EntityType<?> type = typeOpt.orElse(EntityType.ZOMBIE);
 
+        BlockPos spawnPos = findSafeNearbyPos(world, player.getBlockPos());
         for (int i = 0; i < count; i++) {
-            Entity spawned = type.spawn(world, player.getBlockPos().add(1, 0, 1), SpawnReason.COMMAND);
+            Entity spawned = type.spawn(world, spawnPos, SpawnReason.COMMAND);
             if (spawned != null && ownerName != null && !ownerName.isBlank()) {
                 spawned.setCustomName(Text.literal(ownerName));
                 spawned.setCustomNameVisible(true);
             }
         }
+    }
+
+    private static BlockPos findSafeNearbyPos(ServerWorld world, BlockPos center) {
+        int[][] offsets = {
+            {1, 0}, {-1, 0}, {0, 1}, {0, -1},
+            {1, 1}, {-1, 1}, {1, -1}, {-1, -1},
+            {2, 0}, {-2, 0}, {0, 2}, {0, -2}
+        };
+        for (int[] off : offsets) {
+            BlockPos p = center.add(off[0], 0, off[1]);
+            if (world.getBlockState(p).isAir() && world.getBlockState(p.up()).isAir()) {
+                return p;
+            }
+        }
+        return center;
     }
 
     private static void giveItem(ServerPlayerEntity player, String itemIdStr, int count) {
@@ -127,8 +160,21 @@ public final class ActionExecutor {
 
     private static void spawnFireworks(ServerWorld world, ServerPlayerEntity player, int count) {
         if (player == null) return;
+        FireworksComponent fireworks = new FireworksComponent(
+            1,
+            List.of(new FireworkExplosionComponent(
+                FireworkExplosionComponent.Type.BURST,
+                IntList.of(0xC94040, 0x3FA363, 0xC9923A, 0xF0F0F2),
+                IntList.of(0xF0F0F2),
+                true,
+                true
+            ))
+        );
         for (int i = 0; i < count; i++) {
-            FireworkRocketEntity fw = new FireworkRocketEntity(world, player.getX(), player.getY() + 2.0, player.getZ(), new ItemStack(Items.FIREWORK_ROCKET));
+            ItemStack rocket = new ItemStack(Items.FIREWORK_ROCKET);
+            rocket.set(DataComponentTypes.FIREWORKS, fireworks);
+            double ox = (i - (count - 1) / 2.0) * 0.6;
+            FireworkRocketEntity fw = new FireworkRocketEntity(world, player.getX() + ox, player.getY() + 2.0, player.getZ(), rocket);
             world.spawnEntity(fw);
         }
     }

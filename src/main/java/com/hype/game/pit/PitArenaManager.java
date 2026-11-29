@@ -13,6 +13,7 @@ import net.minecraft.block.Blocks;
 import net.minecraft.entity.TntEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
@@ -104,6 +105,12 @@ public final class PitArenaManager {
         persistScoreAndBuiltState();
     }
 
+    public void resetScore() {
+        wins = 0;
+        losses = 0;
+        persistScoreAndBuiltState();
+    }
+
     public int getFilledBlocks() {
         return filledBlocks;
     }
@@ -177,9 +184,15 @@ public final class PitArenaManager {
         int h = Math.max(3, Math.min(48, pit.height));
 
         if (centerAroundPlayer != null) {
+            int oyClamped = centerAroundPlayer.getY() - h - Math.max(2, pit.platformOffsetY);
+            if (world != null) {
+                int minAllowedY = world.getBottomY() + 1;
+                int maxAllowedY = world.getTopY() - h - Math.max(1, pit.platformOffsetY) - 4;
+                oyClamped = Math.max(minAllowedY, Math.min(maxAllowedY, oyClamped));
+            }
             pit.arenaOrigin = new HypeConfig.Pos3(
                 centerAroundPlayer.getX() - (w + 2) / 2,
-                centerAroundPlayer.getY() - h - Math.max(2, pit.platformOffsetY),
+                oyClamped,
                 centerAroundPlayer.getZ() - (d + 2) / 2
             );
         }
@@ -214,7 +227,7 @@ public final class PitArenaManager {
         int midX = ox + (w + 2) / 2;
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = 0; dz <= 2; dz++) {
-                world.setBlockState(new BlockPos(midX + dx, platY, oz + d + 2 + dz), Blocks.GLASS.getDefaultState(), 3);
+                world.setBlockState(new BlockPos(midX + dx, platY, oz + d + 2 + dz), wall, 3);
             }
         }
 
@@ -473,6 +486,7 @@ public final class PitArenaManager {
         String title = win ? HypeText.tr("KAZANDIN!", "WIN!") : HypeText.tr("KAYBETTİN!", "LOSE!");
         String sub = String.format("WIN %d | LOSE %d", wins, losses);
         for (ServerPlayerEntity p : world.getPlayers()) {
+            p.networkHandler.sendPacket(new TitleFadeS2CPacket(5, 45, 10));
             p.networkHandler.sendPacket(new TitleS2CPacket(Text.literal(title)));
             p.networkHandler.sendPacket(new SubtitleS2CPacket(Text.literal(sub)));
             world.playSound(null, p.getBlockPos(),

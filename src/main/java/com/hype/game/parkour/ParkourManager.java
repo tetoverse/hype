@@ -11,6 +11,7 @@ import net.minecraft.entity.effect.StatusEffect;
 import net.minecraft.entity.effect.StatusEffectInstance;
 import net.minecraft.entity.effect.StatusEffects;
 import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
+import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
 import net.minecraft.registry.entry.RegistryEntry;
 import net.minecraft.server.MinecraftServer;
@@ -78,6 +79,11 @@ public final class ParkourManager {
         return ConfigManager.get().config().parkour.bestTimeSec;
     }
 
+    public void resetBestTime() {
+        ConfigManager.get().config().parkour.bestTimeSec = 0;
+        ConfigManager.get().saveConfig();
+    }
+
     public String getActiveEffectsSummary() {
         return activeEffectsSummary;
     }
@@ -118,10 +124,7 @@ public final class ParkourManager {
 
     public void tick(MinecraftServer server) {
         HypeConfig cfg = ConfigManager.get().config();
-        ServerWorld world = server.getOverworld();
-        if (world == null) return;
-
-        TemporaryBlockManager.get().tick(world);
+        TemporaryBlockManager.get().tick(server);
 
         if (cfg.system.activeGameMode != GameModeType.PARKOUR || !running) {
             activeEffectsSummary = "";
@@ -129,8 +132,10 @@ public final class ParkourManager {
         }
         elapsedTicks++;
 
-        if (world.getPlayers().isEmpty()) return;
-        ServerPlayerEntity player = world.getPlayers().get(0);
+        var players = server.getPlayerManager().getPlayerList();
+        if (players.isEmpty()) return;
+        ServerPlayerEntity player = players.get(0);
+        ServerWorld world = player.getServerWorld();
         HypeConfig.ParkourConfig pk = cfg.parkour;
 
         if (elapsedTicks % 5 == 0) {
@@ -150,7 +155,9 @@ public final class ParkourManager {
         for (int i = cps.size() - 1; i >= currentCheckpoint; i--) {
             if (distSq(player, cps.get(i)) <= 5.5) {
                 currentCheckpoint = i + 1;
+                player.networkHandler.sendPacket(new TitleFadeS2CPacket(5, 35, 10));
                 player.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("Checkpoint " + currentCheckpoint + "/" + cps.size())));
+                player.networkHandler.sendPacket(new SubtitleS2CPacket(Text.empty()));
                 world.playSound(null, player.getBlockPos(), SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.MASTER, 1.0f, 1.2f);
                 break;
             }
@@ -170,6 +177,7 @@ public final class ParkourManager {
                 ? HypeText.tr("YENİ REKOR!", "NEW RECORD!")
                 : HypeText.tr("PARKUR TAMAMLANDI!", "PARKOUR COMPLETE!");
             String sub = String.format("%ds | %s: %d", timeSec, HypeText.tr("Düşme", "Falls"), falls);
+            player.networkHandler.sendPacket(new TitleFadeS2CPacket(5, 50, 15));
             player.networkHandler.sendPacket(new TitleS2CPacket(Text.literal(title)));
             player.networkHandler.sendPacket(new SubtitleS2CPacket(Text.literal(sub)));
             world.playSound(null, player.getBlockPos(), SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundCategory.MASTER, 1.0f, 1.0f);
