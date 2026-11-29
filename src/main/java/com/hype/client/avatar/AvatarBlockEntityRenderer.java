@@ -1,9 +1,11 @@
 package com.hype.client.avatar;
 
 import com.hype.block.AvatarBlockEntity;
+import com.hype.block.ModBlocks;
 import com.hype.config.ConfigManager;
 import com.hype.config.HypeConfig;
 import com.hype.live.LiveService;
+import net.minecraft.block.BlockState;
 import net.minecraft.client.render.LightmapTextureManager;
 import net.minecraft.client.render.OverlayTexture;
 import net.minecraft.client.render.RenderLayer;
@@ -23,69 +25,92 @@ public class AvatarBlockEntityRenderer implements BlockEntityRenderer<AvatarBloc
 
     @Override
     public void render(AvatarBlockEntity entity, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, int overlay) {
+        World world = entity.getWorld();
+        BlockPos pos = entity.getPos();
+
+        boolean drawNorth = shouldDrawFace(world, pos, Direction.NORTH);
+        boolean drawSouth = shouldDrawFace(world, pos, Direction.SOUTH);
+        boolean drawWest = shouldDrawFace(world, pos, Direction.WEST);
+        boolean drawEast = shouldDrawFace(world, pos, Direction.EAST);
+        boolean drawTop = shouldDrawFace(world, pos, Direction.UP);
+        boolean drawBottom = shouldDrawFace(world, pos, Direction.DOWN);
+
+        if (!drawNorth && !drawSouth && !drawWest && !drawEast && !drawTop && !drawBottom) {
+            return;
+        }
+
         String url = resolveAvatarUrl(entity);
         Identifier texture = AvatarTextureCache.getOrRequest(url);
         boolean fullBright = ConfigManager.get().config().pit.avatarFullBright;
 
         matrices.push();
         MatrixStack.Entry entry = matrices.peek();
-        VertexConsumer vc = vertexConsumers.getBuffer(RenderLayer.getEntityCutoutNoCull(texture));
-
-        World world = entity.getWorld();
-        BlockPos pos = entity.getPos();
-
-        int northL = faceLight(fullBright, world, pos, Direction.NORTH, light);
-        int southL = faceLight(fullBright, world, pos, Direction.SOUTH, light);
-        int westL = faceLight(fullBright, world, pos, Direction.WEST, light);
-        int eastL = faceLight(fullBright, world, pos, Direction.EAST, light);
-        int topL = faceLight(fullBright, world, pos, Direction.UP, light);
-        int bottomL = faceLight(fullBright, world, pos, Direction.DOWN, light);
+        VertexConsumer vc = vertexConsumers.getBuffer(RenderLayer.getEntitySolid(texture));
 
         // Subtle Minecraft directional shading so cube faces stay legible even at max brightness
-        // North (z = 0)
-        quad(vc, entry, northL, 235,
-            1, 0, 0, 0, 1,
-            0, 0, 0, 1, 1,
-            0, 1, 0, 1, 0,
-            1, 1, 0, 0, 0,
-            0, 0, -1);
-        // South (z = 1)
-        quad(vc, entry, southL, 235,
-            0, 0, 1, 0, 1,
-            1, 0, 1, 1, 1,
-            1, 1, 1, 1, 0,
-            0, 1, 1, 0, 0,
-            0, 0, 1);
-        // West (x = 0)
-        quad(vc, entry, westL, 215,
-            0, 0, 0, 0, 1,
-            0, 0, 1, 1, 1,
-            0, 1, 1, 1, 0,
-            0, 1, 0, 0, 0,
-            -1, 0, 0);
-        // East (x = 1)
-        quad(vc, entry, eastL, 215,
-            1, 0, 1, 0, 1,
-            1, 0, 0, 1, 1,
-            1, 1, 0, 1, 0,
-            1, 1, 1, 0, 0,
-            1, 0, 0);
-        // Top (y = 1)
-        quad(vc, entry, topL, 255,
-            0, 1, 1, 0, 1,
-            1, 1, 1, 1, 1,
-            1, 1, 0, 1, 0,
-            0, 1, 0, 0, 0,
-            0, 1, 0);
-        // Bottom (y = 0)
-        quad(vc, entry, bottomL, 185,
-            0, 0, 0, 0, 1,
-            1, 0, 0, 1, 1,
-            1, 0, 1, 1, 0,
-            0, 0, 1, 0, 0,
-            0, -1, 0);
+        if (drawNorth) {
+            int northL = faceLight(fullBright, world, pos, Direction.NORTH, light);
+            quad(vc, entry, northL, 235,
+                1, 0, 0, 0, 1,
+                0, 0, 0, 1, 1,
+                0, 1, 0, 1, 0,
+                1, 1, 0, 0, 0,
+                0, 0, -1);
+        }
+        if (drawSouth) {
+            int southL = faceLight(fullBright, world, pos, Direction.SOUTH, light);
+            quad(vc, entry, southL, 235,
+                0, 0, 1, 0, 1,
+                1, 0, 1, 1, 1,
+                1, 1, 1, 1, 0,
+                0, 1, 1, 0, 0,
+                0, 0, 1);
+        }
+        if (drawWest) {
+            int westL = faceLight(fullBright, world, pos, Direction.WEST, light);
+            quad(vc, entry, westL, 215,
+                0, 0, 0, 0, 1,
+                0, 0, 1, 1, 1,
+                0, 1, 1, 1, 0,
+                0, 1, 0, 0, 0,
+                -1, 0, 0);
+        }
+        if (drawEast) {
+            int eastL = faceLight(fullBright, world, pos, Direction.EAST, light);
+            quad(vc, entry, eastL, 215,
+                1, 0, 1, 0, 1,
+                1, 0, 0, 1, 1,
+                1, 1, 0, 1, 0,
+                1, 1, 1, 0, 0,
+                1, 0, 0);
+        }
+        if (drawTop) {
+            int topL = faceLight(fullBright, world, pos, Direction.UP, light);
+            quad(vc, entry, topL, 255,
+                0, 1, 1, 0, 1,
+                1, 1, 1, 1, 1,
+                1, 1, 0, 1, 0,
+                0, 1, 0, 0, 0,
+                0, 1, 0);
+        }
+        if (drawBottom) {
+            int bottomL = faceLight(fullBright, world, pos, Direction.DOWN, light);
+            quad(vc, entry, bottomL, 185,
+                0, 0, 0, 0, 1,
+                1, 0, 0, 1, 1,
+                1, 0, 1, 1, 0,
+                0, 0, 1, 0, 0,
+                0, -1, 0);
+        }
 
         matrices.pop();
+    }
+
+    private static boolean shouldDrawFace(World world, BlockPos pos, Direction dir) {
+        if (world == null || pos == null) return true;
+        BlockPos neighborPos = pos.offset(dir);
+        BlockState neighborState = world.getBlockState(neighborPos);
+        return !(neighborState.isOf(ModBlocks.AVATAR_BLOCK) || neighborState.isOpaqueFullCube(world, neighborPos));
     }
 
     private static int faceLight(boolean fullBright, World world, BlockPos pos, Direction dir, int fallback) {

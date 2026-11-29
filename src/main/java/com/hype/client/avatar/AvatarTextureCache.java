@@ -16,6 +16,8 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -23,8 +25,10 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -39,6 +43,7 @@ import java.util.concurrent.Executors;
 public final class AvatarTextureCache {
     public static final Identifier DEFAULT_TEXTURE = Identifier.of(HypeMod.MOD_ID, "textures/block/avatar_default.png");
     private static final int MAX_CACHED_TEXTURES = 256;
+    private static final int MAX_AVATAR_BYTES = 2 * 1024 * 1024;
     private static final long FAILURE_COOLDOWN_MS = 60_000L;
 
     static {
@@ -147,19 +152,57 @@ public final class AvatarTextureCache {
         }
     }
 
+    public static void clearCache() {
+        IN_FLIGHT.clear();
+        FAILED_UNTIL.clear();
+        List<Identifier> toDestroy;
+        synchronized (AvatarTextureCache.class) {
+            toDestroy = new ArrayList<>(CACHE.values());
+            CACHE.clear();
+        }
+        MinecraftClient client = MinecraftClient.getInstance();
+        if (client != null && !toDestroy.isEmpty()) {
+            client.execute(() -> {
+                for (Identifier texId : toDestroy) {
+                    client.getTextureManager().destroyTexture(texId);
+                }
+            });
+        }
+    }
+
     private static BufferedImage downloadAndDecode(String url) {
         try {
+            URI uri = URI.create(url);
+            String scheme = uri.getScheme();
+            if (scheme == null || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))) {
+                return null;
+            }
             HttpRequest req = HttpRequest.newBuilder()
-                .uri(URI.create(url))
+                .uri(uri)
                 .timeout(Duration.ofSeconds(6))
                 .header("User-Agent", "Mozilla/5.0 hype-mod/" + HypeMod.MOD_VERSION)
                 .GET()
                 .build();
-            HttpResponse<byte[]> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofByteArray());
+            HttpResponse<InputStream> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofInputStream());
             if (resp.statusCode() < 200 || resp.statusCode() >= 300 || resp.body() == null) {
+                if (resp.body() != null) resp.body().close();
                 return null;
             }
-            return decodeImageBytes(resp.body());
+            byte[] data;
+            try (InputStream in = resp.body(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                byte[] buf = new byte[8192];
+                int total = 0;
+                int n;
+                while ((n = in.read(buf)) != -1) {
+                    total += n;
+                    if (total > MAX_AVATAR_BYTES) {
+                        return null;
+                    }
+                    out.write(buf, 0, n);
+                }
+                data = out.toByteArray();
+            }
+            return decodeImageBytes(data);
         } catch (Exception e) {
             return null;
         }
@@ -187,13 +230,16 @@ public final class AvatarTextureCache {
         g.drawRect(0, 0, size - 1, size - 1);
         g.drawRect(1, 1, size - 3, size - 3);
 
-        String letter = clean.substring(0, 1).toUpperCase();
-        g.setColor(new Color(0xF0, 0xF0, 0xF2));
-        g.setFont(new Font("SansSerif", Font.BOLD, Math.max(12, size / 2)));
-        FontMetrics fm = g.getFontMetrics();
-        int tx = (size - fm.stringWidth(letter)) / 2;
-        int ty = (size - fm.getHeight()) / 2 + fm.getAscent();
-        g.drawString(letter, tx, ty);
+        try {
+            String letter = clean.substring(0, 1).toUpperCase();
+            g.setColor(new Color(0xF0, 0xF0, 0xF2));
+            g.setFont(new Font("SansSerif", Font.BOLD, Math.max(12, size / 2)));
+            FontMetrics fm = g.getFontMetrics();
+            int tx = (size - fm.stringWidth(letter)) / 2;
+            int ty = (size - fm.getHeight()) / 2 + fm.getAscent();
+            g.drawString(letter, tx, ty);
+        } catch (Throwable ignored) {
+        }
         g.dispose();
         return bi;
     }
