@@ -7,11 +7,13 @@ import com.hype.config.HypeConfig;
 import com.hype.config.HypeRule;
 import com.hype.config.RuleProfile;
 import com.hype.config.TriggerType;
+import com.hype.live.DirectTikTokProvider;
 import com.hype.live.LiveEvent;
 import com.hype.live.LiveEventType;
 import com.hype.live.LiveProvider;
 import com.hype.live.RuleEngine;
 import com.hype.live.WebSocketLiveProvider;
+import io.github.jwdeveloper.tiktok.api.data.models.gifts.GiftComboStateType;
 import io.github.jwdeveloper.tiktok.api.live.LiveClient;
 import io.github.jwdeveloper.tiktok.client.TikTokLive;
 import org.junit.jupiter.api.Test;
@@ -73,5 +75,23 @@ class TikTokAndTurkishLocaleTest {
             })
             .build();
         assertNotNull(client);
+    }
+
+    @Test
+    void stepComboTrackerHandlesSingleSendCombosAndNonStreakableWithoutDoubleCount() {
+        var tracker = new DirectTikTokProvider.StepComboTracker();
+
+        // 1. Single-send streakable gift (emits only onGift)
+        assertEquals(1, tracker.onGiftEvent("Ali:5655", 1));
+
+        // 2. Multi-step streakable combo: Begin(1) -> Active(3) -> Finished(3) -> onGift(3)
+        assertEquals(1, tracker.onComboEvent("Veli:5655", 1, GiftComboStateType.Begin));
+        assertEquals(2, tracker.onComboEvent("Veli:5655", 3, GiftComboStateType.Active));
+        assertEquals(0, tracker.onComboEvent("Veli:5655", 3, GiftComboStateType.Finished));
+        assertEquals(0, tracker.onGiftEvent("Veli:5655", 3));
+
+        // 3. Non-streakable gift: Finished(1) -> onGift(1)
+        assertEquals(1, tracker.onComboEvent("Zeynep:7000", 1, GiftComboStateType.Finished));
+        assertEquals(0, tracker.onGiftEvent("Zeynep:7000", 1));
     }
 }
