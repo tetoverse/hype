@@ -14,12 +14,25 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.text.Text;
 
+import java.util.Collections;
 import java.util.List;
 
 /**
  * Dedicated flat editor for configuring a HypeRule's trigger and multi-action chain.
  */
 public class RuleEditorScreen extends Screen {
+    private static final String[] EFFECT_PRESETS = {
+        "speed", "jump_boost", "slow_falling", "blindness", "nausea", "slowness"
+    };
+    private static final String[] SOUND_PRESETS = {
+        "entity.tnt.primed",
+        "entity.experience_orb.pickup",
+        "entity.player.levelup",
+        "entity.wither.spawn",
+        "block.glass.break",
+        "entity.enderman.teleport"
+    };
+
     private final Screen parent;
     private final RuleProfile profile;
     private final HypeRule originalRule;
@@ -112,6 +125,17 @@ public class RuleEditorScreen extends Screen {
                 clearAndInit();
             });
             form.intRow("  " + HypeText.tr("Adet / Değer", "Count / Int"), () -> act.intValue, 1, -100, 1000, v -> act.intValue = v);
+            if (act.type == ActionType.PARKOUR_EFFECT) {
+                form.cycleRow("  " + HypeText.tr("Hazır Efekt", "Effect Preset"), () -> act.stringValue.isBlank() ? "speed" : act.stringValue, () -> {
+                    act.stringValue = nextPreset(EFFECT_PRESETS, act.stringValue);
+                    clearAndInit();
+                });
+            } else if (act.type == ActionType.PLAY_SOUND) {
+                form.cycleRow("  " + HypeText.tr("Hazır Ses", "Sound Preset"), () -> act.stringValue.isBlank() ? SOUND_PRESETS[0] : act.stringValue, () -> {
+                    act.stringValue = nextPreset(SOUND_PRESETS, act.stringValue);
+                    clearAndInit();
+                });
+            }
             if (needsStringParam(act.type)) {
                 form.stringRow("  " + stringParamLabel(act.type), act.stringValue, 120, v -> act.stringValue = v);
             }
@@ -122,7 +146,19 @@ public class RuleEditorScreen extends Screen {
                 }
             }
             form.buttonRow(List.of(
-                new SettingsForm.ButtonDef(HypeText.tr("Bu Aksiyonu Sil", "Remove Action"), HypeUiTheme.accentLive(), () -> {
+                new SettingsForm.ButtonDef("^", 0, () -> {
+                    if (idx > 0) {
+                        Collections.swap(draft.actions, idx, idx - 1);
+                        clearAndInit();
+                    }
+                }),
+                new SettingsForm.ButtonDef("v", 0, () -> {
+                    if (idx + 1 < draft.actions.size()) {
+                        Collections.swap(draft.actions, idx, idx + 1);
+                        clearAndInit();
+                    }
+                }),
+                new SettingsForm.ButtonDef(HypeText.tr("Sil", "Remove"), HypeUiTheme.accentLive(), () -> {
                     if (idx < draft.actions.size()) {
                         draft.actions.remove(idx);
                         clearAndInit();
@@ -159,6 +195,15 @@ public class RuleEditorScreen extends Screen {
         addDrawableChild(new FlatButton(px + panelW - 100, py + panelH - 28, 86, 20, Text.literal(HypeText.get("common.close")), () ->
             MinecraftClient.getInstance().setScreen(parent)
         ));
+    }
+
+    private static String nextPreset(String[] presets, String current) {
+        for (int i = 0; i < presets.length; i++) {
+            if (presets[i].equalsIgnoreCase(current == null ? "" : current.trim())) {
+                return presets[(i + 1) % presets.length];
+            }
+        }
+        return presets[0];
     }
 
     private static boolean needsStringParam(ActionType type) {
@@ -208,7 +253,6 @@ public class RuleEditorScreen extends Screen {
         super.render(ctx, mouseX, mouseY, delta);
         ctx.disableScissor();
 
-        // Re-render footer buttons outside scissor cleanly
         for (var child : this.children()) {
             if (child instanceof FlatButton fb && fb.getY() >= py + panelH - 32) {
                 fb.render(ctx, mouseX, mouseY, delta);

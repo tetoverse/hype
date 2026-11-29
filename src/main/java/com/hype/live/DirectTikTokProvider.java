@@ -14,9 +14,11 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Connects directly to TikTok LIVE from inside the mod via TikTokLiveJava.
+ * Uses a monotonically increasing generation counter to ignore callbacks from stale sessions.
  */
 public class DirectTikTokProvider implements LiveProvider {
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
@@ -25,6 +27,7 @@ public class DirectTikTokProvider implements LiveProvider {
         return t;
     });
 
+    private final AtomicLong generation = new AtomicLong(0);
     private volatile LiveClient client;
     private volatile boolean connected;
     private final Map<String, Integer> comboProgress = new ConcurrentHashMap<>();
@@ -32,6 +35,7 @@ public class DirectTikTokProvider implements LiveProvider {
     @Override
     public void connect(HypeConfig.ConnectionConfig config, Listener listener) {
         disconnect();
+        long gen = generation.incrementAndGet();
         String user = sanitizeUsername(config.username);
         if (user.isEmpty()) {
             listener.onError("Username is empty");
@@ -41,6 +45,7 @@ public class DirectTikTokProvider implements LiveProvider {
         comboProgress.clear();
 
         executor.submit(() -> {
+            if (generation.get() != gen) return;
             try {
                 var builder = TikTokLive.newClient(user)
                     .configure(s -> {
@@ -57,46 +62,56 @@ public class DirectTikTokProvider implements LiveProvider {
                         s.setUseEulerstreamWebsocket(config.useEulerWebsocket);
                     })
                     .onConnected((lc, ev) -> {
+                        if (generation.get() != gen) return;
                         connected = true;
                         listener.onConnected("@" + user);
                     })
                     .onDisconnected((lc, ev) -> {
+                        if (generation.get() != gen) return;
                         connected = false;
                         listener.onDisconnected("Disconnected");
                     })
                     .onError((lc, ev) -> {
+                        if (generation.get() != gen) return;
                         String msg = ev.getException() != null ? ev.getException().getMessage() : "Unknown error";
                         HypeMod.LOGGER.warn("TikTokLive error: {}", msg);
                         listener.onError(msg == null ? "Connection error" : msg);
                     })
                     .onRoomInfo((lc, ev) -> {
+                        if (generation.get() != gen) return;
                         if (ev.getRoomInfo() != null) {
                             listener.onRoomStats(ev.getRoomInfo().getViewersCount(), ev.getRoomInfo().getLikesCount());
                         }
                     })
                     .onLike((lc, ev) -> {
+                        if (generation.get() != gen) return;
                         User u = ev.getUser();
                         listener.onEvent(LiveEvent.like(userName(u), avatarUrl(u), Math.max(1, ev.getLikes())));
                     })
                     .onFollow((lc, ev) -> {
+                        if (generation.get() != gen) return;
                         User u = ev.getUser();
                         listener.onEvent(LiveEvent.follow(userName(u), avatarUrl(u)));
                     })
                     .onShare((lc, ev) -> {
+                        if (generation.get() != gen) return;
                         User u = ev.getUser();
                         listener.onEvent(LiveEvent.share(userName(u), avatarUrl(u)));
                     })
                     .onComment((lc, ev) -> {
+                        if (generation.get() != gen) return;
                         User u = ev.getUser();
                         listener.onEvent(LiveEvent.comment(userName(u), avatarUrl(u), ev.getText()));
                     })
                     .onJoin((lc, ev) -> {
+                        if (generation.get() != gen) return;
                         User u = ev.getUser();
                         listener.onEvent(LiveEvent.join(userName(u), avatarUrl(u)));
                     });
 
                 if (config.giftComboMode == HypeConfig.GiftComboMode.ON_STEP) {
                     builder.onGiftCombo((lc, ev) -> {
+                        if (generation.get() != gen) return;
                         User u = ev.getUser();
                         Gift g = ev.getGift();
                         String key = userName(u) + ":" + (g != null ? g.getId() : 0);
@@ -117,6 +132,7 @@ public class DirectTikTokProvider implements LiveProvider {
                     });
                 } else {
                     builder.onGift((lc, ev) -> {
+                        if (generation.get() != gen) return;
                         User u = ev.getUser();
                         Gift g = ev.getGift();
                         if (g != null) {
@@ -127,9 +143,13 @@ public class DirectTikTokProvider implements LiveProvider {
                 }
 
                 LiveClient built = builder.build();
+                if (generation.get() != gen) {
+                    return;
+                }
                 this.client = built;
                 built.connect();
             } catch (Exception e) {
+                if (generation.get() != gen) return;
                 connected = false;
                 HypeMod.LOGGER.error("Failed connecting TikTokLive for {}", user, e);
                 listener.onError(e.getMessage() == null ? "Failed to connect" : e.getMessage());
@@ -139,6 +159,7 @@ public class DirectTikTokProvider implements LiveProvider {
 
     @Override
     public void disconnect() {
+        generation.incrementAndGet();
         connected = false;
         LiveClient current = this.client;
         this.client = null;

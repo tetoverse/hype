@@ -31,13 +31,13 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Consumer;
 
 /**
  * Organized 6-tab control center exposing every configurable parameter of hype.
- * Anti-AI-slop flat matte styling, zero gradients, zero neon.
+ * Anti-AI-slop flat matte styling, zero gradients, zero neon, with live-updating stats and sub-tabs.
  */
 public class HypeSettingsScreen extends Screen {
     public enum Tab {
@@ -58,12 +58,19 @@ public class HypeSettingsScreen extends Screen {
     private final Screen parent;
     private final boolean pauseGame;
     private Tab activeTab = Tab.CONNECTION;
+    private int pitSubTab = 0; // 0: Arena, 1: Avatar Block, 2: TNT Profiles
+    private int hudSubTab = 0; // 0: Layout & Goal, 1: Palette, 2: Widgets
     private SettingsForm form;
 
     // Transient simulator inputs
     private String simUser = "TestIzleyici";
     private String simGift = "Rose";
     private int simCount = 1;
+
+    // Transient toast feedback
+    private String toastMsg = "";
+    private int toastColor = 0;
+    private long toastUntilMs = 0;
 
     private final List<FlatButton> chromeButtons = new ArrayList<>();
 
@@ -76,6 +83,12 @@ public class HypeSettingsScreen extends Screen {
     @Override
     public boolean shouldPause() {
         return pauseGame;
+    }
+
+    private void showToast(String msg, int color) {
+        this.toastMsg = msg;
+        this.toastColor = color;
+        this.toastUntilMs = System.currentTimeMillis() + 2600L;
     }
 
     @Override
@@ -141,30 +154,36 @@ public class HypeSettingsScreen extends Screen {
         boolean tr = HypeText.isTurkish();
 
         f.sectionHeader(HypeText.tr("Yayın Bağlantısı", "Live Connection"));
-        String statusStr = switch (st.getStatus()) {
-            case CONNECTED -> HypeText.get("status.connected") + " " + st.getStatusDetail();
-            case CONNECTING -> HypeText.get("status.connecting") + "...";
-            case DISCONNECTED -> HypeText.get("status.disconnected")
-                + (st.getStatusDetail().isBlank() ? "" : " (" + st.getStatusDetail() + ")");
-        };
-        int statusCol = st.getStatus() == LiveSessionState.ConnectionStatus.CONNECTED
-            ? HypeUiTheme.accentPositive()
-            : (st.getStatus() == LiveSessionState.ConnectionStatus.CONNECTING ? HypeUiTheme.accentWarn() : HypeUiTheme.textSecondary());
-        f.infoRow(statusStr, statusCol);
-        f.infoRow(String.format("%s: %d  |  %s: %d  |  %s: %d  |  %s: %d",
-            HypeText.tr("İzleyici", "Viewers"), st.getViewers(),
-            HypeText.tr("Beğeni", "Likes"), st.getTotalLikes(),
-            HypeText.tr("Elmas", "Diamonds"), st.getTotalDiamonds(),
-            HypeText.tr("Kuyruk", "Queue"), LiveService.get().getActionQueue().getPendingCount()), HypeUiTheme.textPrimary());
+        f.infoRow(
+            () -> switch (st.getStatus()) {
+                case CONNECTED -> HypeText.get("status.connected") + " " + st.getStatusDetail();
+                case CONNECTING -> HypeText.get("status.connecting") + "...";
+                case DISCONNECTED -> HypeText.get("status.disconnected")
+                    + (st.getStatusDetail().isBlank() ? "" : " (" + st.getStatusDetail() + ")");
+            },
+            () -> st.getStatus() == LiveSessionState.ConnectionStatus.CONNECTED
+                ? HypeUiTheme.accentPositive()
+                : (st.getStatus() == LiveSessionState.ConnectionStatus.CONNECTING ? HypeUiTheme.accentWarn() : HypeUiTheme.textSecondary())
+        );
+        f.infoRow(
+            () -> String.format("%s: %d  |  %s: %d  |  %s: %d  |  %s: %d",
+                HypeText.tr("İzleyici", "Viewers"), st.getViewers(),
+                HypeText.tr("Beğeni", "Likes"), st.getTotalLikes(),
+                HypeText.tr("Elmas", "Diamonds"), st.getTotalDiamonds(),
+                HypeText.tr("Kuyruk", "Queue"), LiveService.get().getActionQueue().getPendingCount()),
+            HypeUiTheme::textPrimary
+        );
 
         f.buttonRow(List.of(
             new SettingsForm.ButtonDef(HypeText.tr("Bağlan", "Connect"), HypeUiTheme.accentPositive(), () -> {
                 ConfigManager.get().saveConfig();
                 LiveService.get().connect();
+                showToast(HypeText.tr("Bağlanılıyor...", "Connecting..."), HypeUiTheme.accentWarn());
             }),
-            new SettingsForm.ButtonDef(HypeText.tr("Bağlantıyı Kes", "Disconnect"), HypeUiTheme.accentLive(), () ->
-                LiveService.get().disconnect()
-            )
+            new SettingsForm.ButtonDef(HypeText.tr("Bağlantıyı Kes", "Disconnect"), HypeUiTheme.accentLive(), () -> {
+                LiveService.get().disconnect();
+                showToast(HypeText.tr("Bağlantı kesildi", "Disconnected"), HypeUiTheme.textSecondary());
+            })
         ));
 
         f.cycleRow(HypeText.tr("Sağlayıcı", "Provider"), () -> c.providerType.label(tr), () -> {
@@ -214,34 +233,40 @@ public class HypeSettingsScreen extends Screen {
 
         f.sectionHeader(HypeText.tr("Test Simülatörü (Yayınsız Dene)", "Live Event Simulator"));
         f.buttonRow(List.of(
-            new SettingsForm.ButtonDef("Rose x1", 0, () -> LiveService.get().simulateGift(simUser, "Rose", 1)),
-            new SettingsForm.ButtonDef("Heart x5", 0, () -> LiveService.get().simulateGift(simUser, "Finger Heart", 5)),
-            new SettingsForm.ButtonDef("Doughnut", 0, () -> LiveService.get().simulateGift(simUser, "Doughnut", 1)),
-            new SettingsForm.ButtonDef("Lion", HypeUiTheme.accentWarn(), () -> LiveService.get().simulateGift(simUser, "Lion", 1))
+            new SettingsForm.ButtonDef("Rose x1", 0, () -> { LiveService.get().simulateGift(simUser, "Rose", 1); showToast("Sim: Rose x1", HypeUiTheme.accentPositive()); }),
+            new SettingsForm.ButtonDef("Heart x5", 0, () -> { LiveService.get().simulateGift(simUser, "Finger Heart", 5); showToast("Sim: Heart x5", HypeUiTheme.accentPositive()); }),
+            new SettingsForm.ButtonDef("Doughnut", 0, () -> { LiveService.get().simulateGift(simUser, "Doughnut", 1); showToast("Sim: Doughnut", HypeUiTheme.accentPositive()); }),
+            new SettingsForm.ButtonDef("Lion", HypeUiTheme.accentWarn(), () -> { LiveService.get().simulateGift(simUser, "Lion", 1); showToast("Sim: Lion", HypeUiTheme.accentWarn()); })
         ));
         f.buttonRow(List.of(
-            new SettingsForm.ButtonDef("+300 Like", HypeUiTheme.accentPositive(), () -> LiveService.get().simulateLike(simUser, 300)),
-            new SettingsForm.ButtonDef("Follow", 0, () -> LiveService.get().simulateFollow(simUser)),
-            new SettingsForm.ButtonDef("Share", 0, () -> LiveService.get().simulateShare(simUser)),
-            new SettingsForm.ButtonDef("!tnt Yorum", 0, () -> LiveService.get().simulateComment(simUser, "!tnt"))
+            new SettingsForm.ButtonDef("+300 Like", HypeUiTheme.accentPositive(), () -> { LiveService.get().simulateLike(simUser, 300); showToast("Sim: +300 Like", HypeUiTheme.accentPositive()); }),
+            new SettingsForm.ButtonDef("Follow", 0, () -> { LiveService.get().simulateFollow(simUser); showToast("Sim: Follow", HypeUiTheme.accentPositive()); }),
+            new SettingsForm.ButtonDef("Share", 0, () -> { LiveService.get().simulateShare(simUser); showToast("Sim: Share", HypeUiTheme.accentPositive()); }),
+            new SettingsForm.ButtonDef("!tnt Yorum", 0, () -> { LiveService.get().simulateComment(simUser, "!tnt"); showToast("Sim: !tnt", HypeUiTheme.accentPositive()); })
         ));
         f.stringRow(HypeText.tr("Test Kullanıcı Adı", "Sim Username"), simUser, 32, v -> simUser = v);
         f.stringRow(HypeText.tr("Özel Hediye Adı", "Sim Gift Name"), simGift, 32, v -> simGift = v);
         f.intRow(HypeText.tr("Adet", "Count"), () -> simCount, 1, 1, 1000, v -> simCount = v);
         f.buttonRow(List.of(
-            new SettingsForm.ButtonDef(HypeText.tr("Özel Hediye Gönder", "Send Custom Gift"), HypeUiTheme.accentPositive(), () ->
-                LiveService.get().simulateGift(simUser, simGift, simCount)
-            )
+            new SettingsForm.ButtonDef(HypeText.tr("Özel Hediye Gönder", "Send Custom Gift"), HypeUiTheme.accentPositive(), () -> {
+                LiveService.get().simulateGift(simUser, simGift, simCount);
+                showToast("Sim: " + simGift + " x" + simCount, HypeUiTheme.accentPositive());
+            })
         ));
 
-        f.sectionHeader(HypeText.tr("Son Olaylar", "Recent Events"));
-        var feed = st.getFeedSnapshot(5);
-        if (feed.isEmpty()) {
-            f.infoRow(HypeText.tr("Henüz olay yok.", "No events yet."), HypeUiTheme.textSecondary());
-        } else {
-            for (var fe : feed) {
-                f.infoRow("• " + fe.text(), HypeUiTheme.textPrimary());
-            }
+        f.sectionHeader(HypeText.tr("Son Olaylar (Canlı)", "Recent Events (Live)"));
+        for (int i = 0; i < 5; i++) {
+            final int rowIdx = i;
+            f.infoRow(
+                () -> {
+                    var feed = st.getFeedSnapshot(5);
+                    if (feed.isEmpty()) {
+                        return rowIdx == 0 ? HypeText.tr("Henüz olay yok.", "No events yet.") : "";
+                    }
+                    return rowIdx < feed.size() ? "• " + feed.get(rowIdx).text() : "";
+                },
+                () -> st.getFeedSnapshot(5).isEmpty() ? HypeUiTheme.textSecondary() : HypeUiTheme.textPrimary()
+            );
         }
     }
 
@@ -314,24 +339,36 @@ public class HypeSettingsScreen extends Screen {
         ));
 
         for (int i = 0; i < active.rules.size(); i++) {
+            final int idx = i;
             HypeRule rule = active.rules.get(i);
             String summary = (rule.enabled ? "[ON] " : "[OFF] ") + rule.name + "  (" + rule.triggerSummary(tr) + " -> " + rule.actions.size() + ")";
             f.infoRow(summary, rule.enabled ? HypeUiTheme.textPrimary() : HypeUiTheme.textSecondary());
             f.buttonRow(List.of(
-                new SettingsForm.ButtonDef(rule.enabled ? HypeText.tr("Kapat", "Disable") : HypeText.tr("Aç", "Enable"), 0, () -> {
+                new SettingsForm.ButtonDef(rule.enabled ? HypeText.tr("Kapat", "Off") : HypeText.tr("Aç", "On"), 0, () -> {
                     rule.enabled = !rule.enabled;
                     ConfigManager.get().saveProfile(active);
                     clearAndInit();
                 }),
+                new SettingsForm.ButtonDef("Test", HypeUiTheme.accentPositive(), () -> {
+                    LiveService.get().testRule(rule);
+                    showToast(HypeText.tr("Test edildi: ", "Tested: ") + rule.name, HypeUiTheme.accentPositive());
+                }),
                 new SettingsForm.ButtonDef(HypeText.get("common.edit"), HypeUiTheme.accentWarn(), () ->
                     MinecraftClient.getInstance().setScreen(new RuleEditorScreen(this, active, rule, false))
                 ),
-                new SettingsForm.ButtonDef(HypeText.get("common.copy"), 0, () -> {
-                    HypeRule copy = rule.copy();
-                    copy.name = rule.name + " (2)";
-                    active.rules.add(copy);
-                    ConfigManager.get().saveProfile(active);
-                    clearAndInit();
+                new SettingsForm.ButtonDef("^", 0, () -> {
+                    if (idx > 0) {
+                        Collections.swap(active.rules, idx, idx - 1);
+                        ConfigManager.get().saveProfile(active);
+                        clearAndInit();
+                    }
+                }),
+                new SettingsForm.ButtonDef("v", 0, () -> {
+                    if (idx + 1 < active.rules.size()) {
+                        Collections.swap(active.rules, idx, idx + 1);
+                        ConfigManager.get().saveProfile(active);
+                        clearAndInit();
+                    }
                 }),
                 new SettingsForm.ButtonDef(HypeText.get("common.delete"), HypeUiTheme.accentLive(), () -> {
                     active.rules.remove(rule);
@@ -347,68 +384,99 @@ public class HypeSettingsScreen extends Screen {
         HypeConfig.PitConfig p = cfg.pit;
         boolean tr = HypeText.isTurkish();
 
-        f.sectionHeader(HypeText.tr("Arena İşlemleri", "Arena Controls"));
+        // Sub-tab selector
         f.buttonRow(List.of(
-            new SettingsForm.ButtonDef(HypeText.tr("Arena Kur", "Build Arena"), HypeUiTheme.accentPositive(), () ->
-                runOnServer((world, player) -> PitArenaManager.get().buildArena(world, player != null ? player.getBlockPos() : null))
-            ),
-            new SettingsForm.ButtonDef(HypeText.tr("Turu Sıfırla", "Reset Round"), HypeUiTheme.accentWarn(), () ->
-                runOnServer((world, player) -> PitArenaManager.get().resetRound(world))
-            ),
-            new SettingsForm.ButtonDef(HypeText.tr("Temizle", "Clear Pit"), 0, () ->
-                runOnServer((world, player) -> PitArenaManager.get().clearPit(world))
-            )
-        ));
-        f.buttonRow(List.of(
-            new SettingsForm.ButtonDef(HypeText.tr("+25 Blok Doldur", "Fill +25 Blocks"), 0, () ->
-                runOnServer((world, player) -> {
-                    var live = LiveService.get().getState();
-                    PitArenaManager.get().fillBlocks(world, 25, live.getLatestAvatarUrl(), live.getLatestAvatarUser());
-                })
-            ),
-            new SettingsForm.ButtonDef(HypeText.tr("Profil Bloğu Al", "Give Avatar Block"), 0, () ->
-                runOnServer((world, player) -> {
-                    if (player != null) player.getInventory().offerOrDrop(new ItemStack(ModBlocks.AVATAR_BLOCK_ITEM, 64));
-                })
-            )
+            new SettingsForm.ButtonDef(HypeText.tr("Genel & Arena", "Arena & Rules"), pitSubTab == 0 ? HypeUiTheme.accentPositive() : 0, () -> {
+                pitSubTab = 0;
+                f.setScrollY(0);
+                clearAndInit();
+            }),
+            new SettingsForm.ButtonDef(HypeText.tr("Profil Foto", "Avatar Block"), pitSubTab == 1 ? HypeUiTheme.accentPositive() : 0, () -> {
+                pitSubTab = 1;
+                f.setScrollY(0);
+                clearAndInit();
+            }),
+            new SettingsForm.ButtonDef(HypeText.tr("TNT Profilleri", "TNT Profiles"), pitSubTab == 2 ? HypeUiTheme.accentPositive() : 0, () -> {
+                pitSubTab = 2;
+                f.setScrollY(0);
+                clearAndInit();
+            })
         ));
 
-        f.sectionHeader(HypeText.tr("Arena Ölçü & Kuralları", "Arena Dimensions & Rules"));
-        f.intRow(HypeText.tr("Genişlik (X)", "Width (X)"), () -> p.width, 1, 3, 31, v -> { p.width = v; ConfigManager.get().saveConfig(); });
-        f.intRow(HypeText.tr("Derinlik (Z)", "Depth (Z)"), () -> p.depth, 1, 3, 31, v -> { p.depth = v; ConfigManager.get().saveConfig(); });
-        f.intRow(HypeText.tr("Yükseklik (Y)", "Height (Y)"), () -> p.height, 1, 3, 48, v -> { p.height = v; ConfigManager.get().saveConfig(); });
-        f.stringRow(HypeText.tr("Duvar Bloğu", "Wall Block"), p.wallBlockId, 64, v -> { p.wallBlockId = v; ConfigManager.get().saveConfig(); });
-        f.stringRow(HypeText.tr("Taban Bloğu", "Floor Block"), p.floorBlockId, 64, v -> { p.floorBlockId = v; ConfigManager.get().saveConfig(); });
-        f.intRow(HypeText.tr("Platform Yükseltisi", "Platform Offset Y"), () -> p.platformOffsetY, 1, 1, 20, v -> { p.platformOffsetY = v; ConfigManager.get().saveConfig(); });
-        f.toggleRow(HypeText.tr("Arena Duvarlarını Koru", "Protect Arena Walls"), () -> p.protectArena, v -> { p.protectArena = v; ConfigManager.get().saveConfig(); });
-        f.intRow(HypeText.tr("Tur Süresi (sn)", "Round Duration (s)"), () -> p.roundDurationSec, 10, 10, 3600, v -> { p.roundDurationSec = v; ConfigManager.get().saveConfig(); });
-        f.intRow(HypeText.tr("Kazanma Hedef %", "Win Target %"), () -> p.winTargetPercent, 5, 10, 100, v -> { p.winTargetPercent = v; ConfigManager.get().saveConfig(); });
-        f.toggleRow(HypeText.tr("%0 Olunca Kaybet", "Lose on 0%"), () -> p.loseOnZeroPercent, v -> { p.loseOnZeroPercent = v; ConfigManager.get().saveConfig(); });
-        f.toggleRow(HypeText.tr("Süre Bitince Kaybet", "Lose on Timeout"), () -> p.loseOnTimeout, v -> { p.loseOnTimeout = v; ConfigManager.get().saveConfig(); });
-        f.toggleRow(HypeText.tr("Otomatik Yeni Tur", "Auto Reset Round"), () -> p.autoResetOnEnd, v -> { p.autoResetOnEnd = v; ConfigManager.get().saveConfig(); });
-        f.intRow(HypeText.tr("Yeni Tur Bekleme (sn)", "Reset Delay (s)"), () -> p.resetDelaySec, 1, 1, 60, v -> { p.resetDelaySec = v; ConfigManager.get().saveConfig(); });
-        f.toggleRow(HypeText.tr("Otomatik Dolum", "Auto Fill Pit"), () -> p.autoFillEnabled, v -> { p.autoFillEnabled = v; ConfigManager.get().saveConfig(); });
-        f.doubleRow(HypeText.tr("Oto Dolum (blok/sn)", "Auto Fill (blk/s)"), () -> p.autoFillBlocksPerSec, 0.5, 0.1, 50.0, v -> { p.autoFillBlocksPerSec = v; ConfigManager.get().saveConfig(); });
+        if (pitSubTab == 0) {
+            f.sectionHeader(HypeText.tr("Arena İşlemleri", "Arena Controls"));
+            f.buttonRow(List.of(
+                new SettingsForm.ButtonDef(HypeText.tr("Arena Kur", "Build Arena"), HypeUiTheme.accentPositive(), () ->
+                    runOnServer((world, player) -> PitArenaManager.get().buildArena(world, player != null ? player.getBlockPos() : null),
+                        HypeText.tr("Arena kuruldu", "Arena built"))
+                ),
+                new SettingsForm.ButtonDef(HypeText.tr("Turu Sıfırla", "Reset Round"), HypeUiTheme.accentWarn(), () ->
+                    runOnServer((world, player) -> PitArenaManager.get().resetRound(world),
+                        HypeText.tr("Tur sıfırlandı", "Round reset"))
+                ),
+                new SettingsForm.ButtonDef(HypeText.tr("Temizle", "Clear Pit"), 0, () ->
+                    runOnServer((world, player) -> PitArenaManager.get().clearPit(world),
+                        HypeText.tr("Çukur temizlendi", "Pit cleared"))
+                )
+            ));
+            f.buttonRow(List.of(
+                new SettingsForm.ButtonDef(HypeText.tr("+25 Blok Doldur", "Fill +25 Blocks"), 0, () ->
+                    runOnServer((world, player) -> {
+                        var live = LiveService.get().getState();
+                        PitArenaManager.get().fillBlocks(world, 25, live.getLatestAvatarUrl(), live.getLatestAvatarUser());
+                    }, HypeText.tr("+25 blok eklendi", "Added +25 blocks"))
+                ),
+                new SettingsForm.ButtonDef(HypeText.tr("Profil Bloğu Al", "Give Avatar Block"), 0, () ->
+                    runOnServer((world, player) -> {
+                        if (player != null) player.getInventory().offerOrDrop(new ItemStack(ModBlocks.AVATAR_BLOCK_ITEM, 64));
+                    }, HypeText.tr("64 Profil Bloğu verildi", "Gave 64 Avatar Blocks"))
+                ),
+                new SettingsForm.ButtonDef(HypeText.tr("Çukur Köşesi = Burası", "Mark Origin Here"), 0, () ->
+                    runOnServer((world, player) -> {
+                        if (player != null) PitArenaManager.get().markArenaOriginHere(world, player.getBlockPos());
+                    }, HypeText.tr("Arena başlangıcı işaretlendi", "Arena origin marked"))
+                )
+            ));
 
-        f.sectionHeader(HypeText.tr("Profil Fotoğrafı Bloğu", "Profile Photo Block"));
-        f.cycleRow(HypeText.tr("Doku Modu", "Texture Mode"), () -> p.avatarBlockMode.label(tr), () -> {
-            p.avatarBlockMode = p.avatarBlockMode == HypeConfig.AvatarBlockMode.PER_BLOCK
-                ? HypeConfig.AvatarBlockMode.GLOBAL
-                : HypeConfig.AvatarBlockMode.PER_BLOCK;
-            ConfigManager.get().saveConfig();
-        });
-        f.toggleRow(HypeText.tr("Koyduğum Bloğu Dönüştür", "Auto-Convert Placed"), () -> p.autoConvertPlacedBlocks, v -> { p.autoConvertPlacedBlocks = v; ConfigManager.get().saveConfig(); });
-        f.intRow(HypeText.tr("Foto Çözünürlük (px)", "Avatar Resolution"), () -> p.avatarResolution, 16, 16, 256, v -> { p.avatarResolution = v; ConfigManager.get().saveConfig(); });
-        f.toggleRow(HypeText.tr("Güncelle: Hediye", "Update on Gift"), () -> p.avatarTriggerGift, v -> { p.avatarTriggerGift = v; ConfigManager.get().saveConfig(); });
-        f.toggleRow(HypeText.tr("Güncelle: Beğeni", "Update on Like"), () -> p.avatarTriggerLike, v -> { p.avatarTriggerLike = v; ConfigManager.get().saveConfig(); });
-        f.toggleRow(HypeText.tr("Güncelle: Takip", "Update on Follow"), () -> p.avatarTriggerFollow, v -> { p.avatarTriggerFollow = v; ConfigManager.get().saveConfig(); });
-        f.toggleRow(HypeText.tr("Güncelle: Paylaşım", "Update on Share"), () -> p.avatarTriggerShare, v -> { p.avatarTriggerShare = v; ConfigManager.get().saveConfig(); });
-        f.toggleRow(HypeText.tr("Güncelle: Yorum", "Update on Comment"), () -> p.avatarTriggerComment, v -> { p.avatarTriggerComment = v; ConfigManager.get().saveConfig(); });
-
-        addTntProfileSection(f, HypeText.tr("TNT Profili: Normal", "TNT Profile: Normal"), p.tntNormal);
-        addTntProfileSection(f, HypeText.tr("TNT Profili: Hızlı", "TNT Profile: Fast"), p.tntFast);
-        addTntProfileSection(f, HypeText.tr("TNT Profili: Mega", "TNT Profile: Mega"), p.tntMega);
-        addTntProfileSection(f, HypeText.tr("TNT Profili: Yağmur", "TNT Profile: Rain"), p.tntRain);
+            f.sectionHeader(HypeText.tr("Arena Ölçü & Kuralları", "Arena Dimensions & Rules"));
+            f.intRow(HypeText.tr("Genişlik (X)", "Width (X)"), () -> p.width, 1, 3, 31, v -> { p.width = v; ConfigManager.get().saveConfig(); });
+            f.intRow(HypeText.tr("Derinlik (Z)", "Depth (Z)"), () -> p.depth, 1, 3, 31, v -> { p.depth = v; ConfigManager.get().saveConfig(); });
+            f.intRow(HypeText.tr("Yükseklik (Y)", "Height (Y)"), () -> p.height, 1, 3, 48, v -> { p.height = v; ConfigManager.get().saveConfig(); });
+            f.stringRow(HypeText.tr("Duvar Bloğu", "Wall Block"), p.wallBlockId, 64, v -> { p.wallBlockId = v; ConfigManager.get().saveConfig(); });
+            f.stringRow(HypeText.tr("Taban Bloğu", "Floor Block"), p.floorBlockId, 64, v -> { p.floorBlockId = v; ConfigManager.get().saveConfig(); });
+            f.intRow(HypeText.tr("Platform Yükseltisi", "Platform Offset Y"), () -> p.platformOffsetY, 1, 1, 20, v -> { p.platformOffsetY = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("Arena Duvarlarını Koru", "Protect Arena Walls"), () -> p.protectArena, v -> { p.protectArena = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("TNT Oyuncuya Hasar Versin", "TNT Damages Player"), () -> p.tntPlayerDamage, v -> { p.tntPlayerDamage = v; ConfigManager.get().saveConfig(); });
+            f.intRow(HypeText.tr("Tur Süresi (sn)", "Round Duration (s)"), () -> p.roundDurationSec, 10, 10, 3600, v -> { p.roundDurationSec = v; ConfigManager.get().saveConfig(); });
+            f.intRow(HypeText.tr("Kazanma Hedef %", "Win Target %"), () -> p.winTargetPercent, 5, 10, 100, v -> { p.winTargetPercent = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("%0 Olunca Kaybet", "Lose on 0%"), () -> p.loseOnZeroPercent, v -> { p.loseOnZeroPercent = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("Süre Bitince Kaybet", "Lose on Timeout"), () -> p.loseOnTimeout, v -> { p.loseOnTimeout = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("Otomatik Yeni Tur", "Auto Reset Round"), () -> p.autoResetOnEnd, v -> { p.autoResetOnEnd = v; ConfigManager.get().saveConfig(); });
+            f.intRow(HypeText.tr("Yeni Tur Bekleme (sn)", "Reset Delay (s)"), () -> p.resetDelaySec, 1, 1, 60, v -> { p.resetDelaySec = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("Otomatik Dolum", "Auto Fill Pit"), () -> p.autoFillEnabled, v -> { p.autoFillEnabled = v; ConfigManager.get().saveConfig(); });
+            f.doubleRow(HypeText.tr("Oto Dolum (blok/sn)", "Auto Fill (blk/s)"), () -> p.autoFillBlocksPerSec, 0.5, 0.1, 50.0, v -> { p.autoFillBlocksPerSec = v; ConfigManager.get().saveConfig(); });
+        } else if (pitSubTab == 1) {
+            f.sectionHeader(HypeText.tr("Profil Fotoğrafı Bloğu", "Profile Photo Block"));
+            f.cycleRow(HypeText.tr("Doku Modu", "Texture Mode"), () -> p.avatarBlockMode.label(tr), () -> {
+                p.avatarBlockMode = p.avatarBlockMode == HypeConfig.AvatarBlockMode.PER_BLOCK
+                    ? HypeConfig.AvatarBlockMode.GLOBAL
+                    : HypeConfig.AvatarBlockMode.PER_BLOCK;
+                ConfigManager.get().saveConfig();
+            });
+            f.toggleRow(HypeText.tr("Tam Parlaklık (Okunaklı)", "Full-Bright Photos"), () -> p.avatarFullBright, v -> { p.avatarFullBright = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("Koyduğum Bloğu Dönüştür", "Auto-Convert Placed"), () -> p.autoConvertPlacedBlocks, v -> { p.autoConvertPlacedBlocks = v; ConfigManager.get().saveConfig(); });
+            f.intRow(HypeText.tr("Foto Çözünürlük (px)", "Avatar Resolution"), () -> p.avatarResolution, 16, 16, 256, v -> { p.avatarResolution = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("Güncelle: Hediye", "Update on Gift"), () -> p.avatarTriggerGift, v -> { p.avatarTriggerGift = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("Güncelle: Beğeni", "Update on Like"), () -> p.avatarTriggerLike, v -> { p.avatarTriggerLike = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("Güncelle: Takip", "Update on Follow"), () -> p.avatarTriggerFollow, v -> { p.avatarTriggerFollow = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("Güncelle: Paylaşım", "Update on Share"), () -> p.avatarTriggerShare, v -> { p.avatarTriggerShare = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("Güncelle: Yorum", "Update on Comment"), () -> p.avatarTriggerComment, v -> { p.avatarTriggerComment = v; ConfigManager.get().saveConfig(); });
+        } else {
+            addTntProfileSection(f, HypeText.tr("TNT Profili: Normal", "TNT Profile: Normal"), p.tntNormal);
+            addTntProfileSection(f, HypeText.tr("TNT Profili: Hızlı", "TNT Profile: Fast"), p.tntFast);
+            addTntProfileSection(f, HypeText.tr("TNT Profili: Mega", "TNT Profile: Mega"), p.tntMega);
+            addTntProfileSection(f, HypeText.tr("TNT Profili: Yağmur", "TNT Profile: Rain"), p.tntRain);
+        }
     }
 
     private void addTntProfileSection(SettingsForm f, String title, HypeConfig.TntProfile prof) {
@@ -426,47 +494,73 @@ public class HypeSettingsScreen extends Screen {
         HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
 
         f.sectionHeader(HypeText.tr("Spiral Parkur & Tur Kontrolü", "Spiral Parkour & Run"));
-        if (SpiralMapBuilder.get().isBuilding()) {
-            f.infoRow(HypeText.tr("Harita kuruluyor: ", "Building map: ") + Math.round(SpiralMapBuilder.get().getProgress() * 100) + "%", HypeUiTheme.accentWarn());
-        }
+        f.infoRow(
+            () -> SpiralMapBuilder.get().isBuilding()
+                ? SpiralMapBuilder.get().getBuildPhaseLabel() + ": " + Math.round(SpiralMapBuilder.get().getProgress() * 100) + "%"
+                : String.format("%s | %s: %ds | %s: %ds",
+                    ParkourManager.get().isRunning() ? HypeText.tr("Tur Aktif", "Run Active") : HypeText.tr("Hazır", "Ready"),
+                    HypeText.tr("En İyi", "Best"), pk.bestTimeSec,
+                    HypeText.tr("Düşme", "Falls"), ParkourManager.get().getFalls()),
+            () -> SpiralMapBuilder.get().isBuilding() ? HypeUiTheme.accentWarn() : HypeUiTheme.textPrimary()
+        );
         f.buttonRow(List.of(
             new SettingsForm.ButtonDef(HypeText.tr("Spiral Parkuru Kur", "Build Spiral Map"), HypeUiTheme.accentPositive(), () ->
-                runOnServer((world, player) -> SpiralMapBuilder.get().startBuild(world, pk.mapOrigin))
+                runOnServer((world, player) -> SpiralMapBuilder.get().startBuild(world, pk.mapOrigin),
+                    HypeText.tr("Spiral Parkur kuruluyor...", "Building Spiral Parkour..."))
             ),
+            new SettingsForm.ButtonDef(HypeText.tr("Mevcut Haritaya Bağla", "Attach Spiral Coords"), 0, () ->
+                runOnServer((world, player) -> {
+                    SpiralMapBuilder.get().attachEmbeddedCoordinatesOnly(pk.mapOrigin);
+                    ParkourManager.get().startRun(world);
+                }, HypeText.tr("Spiral koordinatları bağlandı", "Spiral coords attached"))
+            )
+        ));
+        f.buttonRow(List.of(
             new SettingsForm.ButtonDef(HypeText.tr("Turu Başlat", "Start Run"), 0, () ->
-                runOnServer((world, player) -> ParkourManager.get().startRun(world))
+                runOnServer((world, player) -> ParkourManager.get().startRun(world),
+                    HypeText.tr("Parkur turu başladı", "Parkour run started"))
             ),
             new SettingsForm.ButtonDef(HypeText.tr("Turu Sıfırla", "Reset Run"), HypeUiTheme.accentWarn(), () ->
-                runOnServer((world, player) -> ParkourManager.get().resetRun(world))
+                runOnServer((world, player) -> ParkourManager.get().resetRun(world),
+                    HypeText.tr("Parkur turu sıfırlandı", "Parkour run reset"))
             )
         ));
 
         f.sectionHeader(HypeText.tr("Özel Harita İşaretleri", "Map Markers"));
-        f.infoRow(String.format("Start(%d,%d,%d)  Finish(%d,%d,%d)  CP:%d  FallY:%d",
-            pk.startPos.x, pk.startPos.y, pk.startPos.z,
-            pk.finishPos.x, pk.finishPos.y, pk.finishPos.z,
-            pk.checkpoints.size(), pk.fallY), HypeUiTheme.textPrimary());
+        f.infoRow(
+            () -> String.format("Start(%d,%d,%d)  Finish(%d,%d,%d)  CP:%d  FallY:%d",
+                pk.startPos.x, pk.startPos.y, pk.startPos.z,
+                pk.finishPos.x, pk.finishPos.y, pk.finishPos.z,
+                pk.checkpoints.size(), pk.fallY),
+            HypeUiTheme::textPrimary
+        );
         f.buttonRow(List.of(
             new SettingsForm.ButtonDef(HypeText.tr("Başlangıç = Burası", "Set Start"), 0, () ->
-                runOnServer((w, p) -> ParkourManager.get().markStartHere(p))
+                runOnServer((w, p) -> ParkourManager.get().markStartHere(p),
+                    HypeText.tr("Başlangıç işaretlendi", "Start marked"))
             ),
             new SettingsForm.ButtonDef(HypeText.tr("+ Checkpoint Ekle", "Add CP"), 0, () ->
-                runOnServer((w, p) -> ParkourManager.get().addCheckpointHere(p))
+                runOnServer((w, p) -> ParkourManager.get().addCheckpointHere(p),
+                    HypeText.tr("Checkpoint eklendi", "Checkpoint added"))
             ),
             new SettingsForm.ButtonDef(HypeText.tr("Bitiş = Burası", "Set Finish"), 0, () ->
-                runOnServer((w, p) -> ParkourManager.get().markFinishHere(p))
+                runOnServer((w, p) -> ParkourManager.get().markFinishHere(p),
+                    HypeText.tr("Bitiş işaretlendi", "Finish marked"))
             )
         ));
         f.buttonRow(List.of(
             new SettingsForm.ButtonDef(HypeText.tr("Düşme Y = Burası", "Set Fall Y"), 0, () ->
-                runOnServer((w, p) -> ParkourManager.get().setFallYHere(p))
+                runOnServer((w, p) -> ParkourManager.get().setFallYHere(p),
+                    HypeText.tr("Düşme sınırı kaydedildi", "Fall Y saved"))
             ),
             new SettingsForm.ButtonDef(HypeText.tr("CP Temizle", "Clear CPs"), HypeUiTheme.accentLive(), () ->
-                runOnServer((w, p) -> ParkourManager.get().clearCheckpoints())
+                runOnServer((w, p) -> ParkourManager.get().clearCheckpoints(),
+                    HypeText.tr("Checkpoint'ler silindi", "Checkpoints cleared"))
             )
         ));
 
         f.sectionHeader(HypeText.tr("Genel & Trol Parametreleri", "Parkour & Troll Tuning"));
+        f.toggleRow(HypeText.tr("Kurmadan Önce Alanı Temizle", "Clear Area Before Build"), () -> pk.clearAreaBeforeBuild, v -> { pk.clearAreaBeforeBuild = v; ConfigManager.get().saveConfig(); });
         f.intRow(HypeText.tr("Düşme Sınırı (Y)", "Fall Y"), () -> pk.fallY, 1, -256, 320, v -> { pk.fallY = v; ConfigManager.get().saveConfig(); });
         f.toggleRow(HypeText.tr("Düşünce Otomatik Dön", "Auto Respawn on Fall"), () -> pk.autoRespawnOnFall, v -> { pk.autoRespawnOnFall = v; ConfigManager.get().saveConfig(); });
         f.intRow(HypeText.tr("Kurulum Hızı (blok/tick)", "Build Speed (blk/tick)"), () -> pk.blocksPerTickBuild, 512, 256, 16384, v -> { pk.blocksPerTickBuild = v; ConfigManager.get().saveConfig(); });
@@ -475,8 +569,11 @@ public class HypeSettingsScreen extends Screen {
         f.intRow(HypeText.tr("Körlük Süresi (sn)", "Blindness (s)"), () -> pk.blindnessSec, 1, 1, 60, v -> { pk.blindnessSec = v; ConfigManager.get().saveConfig(); });
         f.intRow(HypeText.tr("Bulantı Süresi (sn)", "Nausea (s)"), () -> pk.nauseaSec, 1, 1, 60, v -> { pk.nauseaSec = v; ConfigManager.get().saveConfig(); });
         f.intRow(HypeText.tr("Yavaşlık Süresi (sn)", "Slowness (s)"), () -> pk.slownessSec, 1, 1, 60, v -> { pk.slownessSec = v; ConfigManager.get().saveConfig(); });
+        f.intRow(HypeText.tr("Yavaşlık Seviyesi", "Slowness Amp"), () -> pk.slownessAmp, 1, 0, 5, v -> { pk.slownessAmp = v; ConfigManager.get().saveConfig(); });
         f.intRow(HypeText.tr("Hız Süresi (sn)", "Speed (s)"), () -> pk.speedSec, 1, 1, 60, v -> { pk.speedSec = v; ConfigManager.get().saveConfig(); });
+        f.intRow(HypeText.tr("Hız Seviyesi", "Speed Amp"), () -> pk.speedAmp, 1, 0, 5, v -> { pk.speedAmp = v; ConfigManager.get().saveConfig(); });
         f.intRow(HypeText.tr("Zıplama Süresi (sn)", "Jump Boost (s)"), () -> pk.jumpBoostSec, 1, 1, 60, v -> { pk.jumpBoostSec = v; ConfigManager.get().saveConfig(); });
+        f.intRow(HypeText.tr("Zıplama Seviyesi", "Jump Boost Amp"), () -> pk.jumpBoostAmp, 1, 0, 5, v -> { pk.jumpBoostAmp = v; ConfigManager.get().saveConfig(); });
         f.intRow(HypeText.tr("Yavaş Düşüş (sn)", "Slow Falling (s)"), () -> pk.slowFallingSec, 1, 1, 60, v -> { pk.slowFallingSec = v; ConfigManager.get().saveConfig(); });
         f.intRow(HypeText.tr("Buz Zemin Yarıçap", "Ice Radius"), () -> pk.iceRadius, 1, 1, 5, v -> { pk.iceRadius = v; ConfigManager.get().saveConfig(); });
         f.intRow(HypeText.tr("Buz Zemin Süre (sn)", "Ice Duration (s)"), () -> pk.iceDurationSec, 1, 1, 30, v -> { pk.iceDurationSec = v; ConfigManager.get().saveConfig(); });
@@ -485,50 +582,81 @@ public class HypeSettingsScreen extends Screen {
         f.intRow(HypeText.tr("Blok Yok Etme Süre (sn)", "Vanish Block (s)"), () -> pk.vanishBlockDurationSec, 1, 1, 30, v -> { pk.vanishBlockDurationSec = v; ConfigManager.get().saveConfig(); });
         f.doubleRow(HypeText.tr("Güvenli TNT Gücü", "Safe TNT Power"), () -> (double) pk.tntPower, 0.5, 0.5, 10.0, v -> { pk.tntPower = v.floatValue(); ConfigManager.get().saveConfig(); });
         f.intRow(HypeText.tr("Güvenli TNT Fitil", "Safe TNT Fuse"), () -> pk.tntFuseTicks, 5, 10, 100, v -> { pk.tntFuseTicks = v; ConfigManager.get().saveConfig(); });
+        f.toggleRow(HypeText.tr("Güvenli TNT Hasar Versin", "Safe TNT Player Damage"), () -> pk.safeTntPlayerDamage, v -> { pk.safeTntPlayerDamage = v; ConfigManager.get().saveConfig(); });
     }
 
     private void buildHudTab(SettingsForm f) {
         HypeConfig.HudConfig h = ConfigManager.get().config().hud;
         boolean tr = HypeText.isTurkish();
 
-        f.sectionHeader(HypeText.tr("HUD Düzenleyici & Yerleşim", "HUD Layout & Editor"));
         f.buttonRow(List.of(
-            new SettingsForm.ButtonDef(HypeText.tr("HUD Yerleşimini Düzenle", "Open HUD Editor"), HypeUiTheme.accentPositive(), () ->
-                MinecraftClient.getInstance().setScreen(new HudEditorScreen(this))
-            ),
-            new SettingsForm.ButtonDef("16:9", 0, () -> { h.applyPreset(HypeConfig.HudPreset.HORIZONTAL_16_9); ConfigManager.get().saveConfig(); }),
-            new SettingsForm.ButtonDef("9:16", 0, () -> { h.applyPreset(HypeConfig.HudPreset.VERTICAL_9_16); ConfigManager.get().saveConfig(); })
+            new SettingsForm.ButtonDef(HypeText.tr("Yerleşim & Hedef", "Layout & Goal"), hudSubTab == 0 ? HypeUiTheme.accentPositive() : 0, () -> {
+                hudSubTab = 0;
+                f.setScrollY(0);
+                clearAndInit();
+            }),
+            new SettingsForm.ButtonDef(HypeText.tr("Renk Paleti", "Color Palette"), hudSubTab == 1 ? HypeUiTheme.accentPositive() : 0, () -> {
+                hudSubTab = 1;
+                f.setScrollY(0);
+                clearAndInit();
+            }),
+            new SettingsForm.ButtonDef(HypeText.tr("Widget'lar", "Widgets"), hudSubTab == 2 ? HypeUiTheme.accentPositive() : 0, () -> {
+                hudSubTab = 2;
+                f.setScrollY(0);
+                clearAndInit();
+            })
         ));
-        f.toggleRow(HypeText.tr("HUD Göster", "Show HUD"), () -> h.enabled, v -> { h.enabled = v; ConfigManager.get().saveConfig(); });
-        f.doubleRow(HypeText.tr("Genel Ölçek", "Global Scale"), () -> (double) h.scaleGlobal, 0.05, 0.5, 2.0, v -> { h.scaleGlobal = v.floatValue(); ConfigManager.get().saveConfig(); });
-        f.intRow(HypeText.tr("Büyük Hediye Min Coin", "Big Alert Min Coins"), () -> h.bigAlertMinCoins, 10, 1, 100000, v -> { h.bigAlertMinCoins = v; ConfigManager.get().saveConfig(); });
-        f.doubleRow(HypeText.tr("Büyük Hediye Süresi (sn)", "Big Alert Dur (s)"), () -> (double) h.bigAlertDurationSec, 0.5, 1.0, 15.0, v -> { h.bigAlertDurationSec = v.floatValue(); ConfigManager.get().saveConfig(); });
-        f.cycleRow(HypeText.tr("Hedef Türü", "Goal Type"), () -> h.goalType.label(tr), () -> {
-            h.goalType = h.goalType == HypeConfig.GoalType.LIKES ? HypeConfig.GoalType.DIAMONDS : HypeConfig.GoalType.LIKES;
-            ConfigManager.get().saveConfig();
-        });
-        f.intRow(HypeText.tr("Hedef Değeri", "Goal Target"), () -> h.goalTarget, 500, 10, 10_000_000, v -> { h.goalTarget = v; ConfigManager.get().saveConfig(); });
-        f.stringRow(HypeText.tr("Hedef Başlığı", "Goal Label"), h.goalLabel, 32, v -> { h.goalLabel = v; ConfigManager.get().saveConfig(); });
-        f.intRow(HypeText.tr("Rehber Satır Limiti", "Gift Guide Max Rows"), () -> h.giftGuideMaxRows, 1, 1, 12, v -> { h.giftGuideMaxRows = v; ConfigManager.get().saveConfig(); });
-        f.intRow(HypeText.tr("Canlı Akış Satır Limiti", "Feed Max Rows"), () -> h.eventFeedMaxRows, 1, 1, 12, v -> { h.eventFeedMaxRows = v; ConfigManager.get().saveConfig(); });
-        f.intRow(HypeText.tr("Liderlik Satır Limiti", "Leaderboard Max Rows"), () -> h.leaderboardMaxRows, 1, 1, 10, v -> { h.leaderboardMaxRows = v; ConfigManager.get().saveConfig(); });
 
-        f.sectionHeader(HypeText.tr("Düz Mat Renk Paleti (Hex)", "Flat Matte Colors (Hex)"));
-        f.stringRow("Background", h.bgColor, 10, v -> { h.bgColor = v; ConfigManager.get().saveConfig(); });
-        f.stringRow("Panel", h.panelColor, 10, v -> { h.panelColor = v; ConfigManager.get().saveConfig(); });
-        f.stringRow("Border", h.borderColor, 10, v -> { h.borderColor = v; ConfigManager.get().saveConfig(); });
-        f.stringRow("Text Primary", h.textPrimary, 10, v -> { h.textPrimary = v; ConfigManager.get().saveConfig(); });
-        f.stringRow("Text Secondary", h.textSecondary, 10, v -> { h.textSecondary = v; ConfigManager.get().saveConfig(); });
-        f.stringRow("Accent Live", h.accentLive, 10, v -> { h.accentLive = v; ConfigManager.get().saveConfig(); });
-        f.stringRow("Accent Positive", h.accentPositive, 10, v -> { h.accentPositive = v; ConfigManager.get().saveConfig(); });
-        f.stringRow("Accent Warn", h.accentWarn, 10, v -> { h.accentWarn = v; ConfigManager.get().saveConfig(); });
-
-        f.sectionHeader(HypeText.tr("Widget Görünürlük & Opaklık", "Widgets Visibility & Opacity"));
-        for (var entry : h.widgets.entrySet()) {
-            String wid = entry.getKey();
-            HypeConfig.WidgetLayout wl = entry.getValue();
-            f.toggleRow(wid, () -> wl.enabled, v -> { wl.enabled = v; ConfigManager.get().saveConfig(); });
-            f.doubleRow("  " + wid + " " + HypeText.tr("Opaklık", "Opacity"), () -> (double) wl.opacity, 0.05, 0.1, 1.0, v -> { wl.opacity = v.floatValue(); ConfigManager.get().saveConfig(); });
+        if (hudSubTab == 0) {
+            f.sectionHeader(HypeText.tr("HUD Düzenleyici & Yerleşim", "HUD Layout & Editor"));
+            f.buttonRow(List.of(
+                new SettingsForm.ButtonDef(HypeText.tr("HUD Yerleşimini Düzenle", "Open HUD Editor"), HypeUiTheme.accentPositive(), () ->
+                    MinecraftClient.getInstance().setScreen(new HudEditorScreen(this))
+                ),
+                new SettingsForm.ButtonDef("16:9", 0, () -> {
+                    h.applyPreset(HypeConfig.HudPreset.HORIZONTAL_16_9);
+                    ConfigManager.get().saveConfig();
+                    showToast("16:9", HypeUiTheme.accentPositive());
+                }),
+                new SettingsForm.ButtonDef("9:16", 0, () -> {
+                    h.applyPreset(HypeConfig.HudPreset.VERTICAL_9_16);
+                    ConfigManager.get().saveConfig();
+                    showToast("9:16", HypeUiTheme.accentPositive());
+                })
+            ));
+            f.toggleRow(HypeText.tr("HUD Göster", "Show HUD"), () -> h.enabled, v -> { h.enabled = v; ConfigManager.get().saveConfig(); });
+            f.doubleRow(HypeText.tr("Genel Ölçek", "Global Scale"), () -> (double) h.scaleGlobal, 0.05, 0.5, 2.0, v -> { h.scaleGlobal = v.floatValue(); ConfigManager.get().saveConfig(); });
+            f.intRow(HypeText.tr("Büyük Hediye Min Coin", "Big Alert Min Coins"), () -> h.bigAlertMinCoins, 10, 1, 100000, v -> { h.bigAlertMinCoins = v; ConfigManager.get().saveConfig(); });
+            f.doubleRow(HypeText.tr("Büyük Hediye Süresi (sn)", "Big Alert Dur (s)"), () -> (double) h.bigAlertDurationSec, 0.5, 1.0, 15.0, v -> { h.bigAlertDurationSec = v.floatValue(); ConfigManager.get().saveConfig(); });
+            f.cycleRow(HypeText.tr("Hedef Türü", "Goal Type"), () -> h.goalType.label(tr), () -> {
+                h.goalType = h.goalType == HypeConfig.GoalType.LIKES ? HypeConfig.GoalType.DIAMONDS : HypeConfig.GoalType.LIKES;
+                ConfigManager.get().saveConfig();
+            });
+            f.intRow(HypeText.tr("Hedef Değeri", "Goal Target"), () -> h.goalTarget, 500, 10, 10_000_000, v -> { h.goalTarget = v; ConfigManager.get().saveConfig(); });
+            f.stringRow(HypeText.tr("Hedef Başlığı", "Goal Label"), h.goalLabel, 32, v -> { h.goalLabel = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("Hedef Dolunca Otomatik Artır", "Auto-Repeat Goal"), () -> h.goalAutoRepeat, v -> { h.goalAutoRepeat = v; ConfigManager.get().saveConfig(); });
+            f.intRow(HypeText.tr("Rehber Satır Limiti", "Gift Guide Max Rows"), () -> h.giftGuideMaxRows, 1, 1, 12, v -> { h.giftGuideMaxRows = v; ConfigManager.get().saveConfig(); });
+            f.intRow(HypeText.tr("Canlı Akış Satır Limiti", "Feed Max Rows"), () -> h.eventFeedMaxRows, 1, 1, 12, v -> { h.eventFeedMaxRows = v; ConfigManager.get().saveConfig(); });
+            f.intRow(HypeText.tr("Liderlik Satır Limiti", "Leaderboard Max Rows"), () -> h.leaderboardMaxRows, 1, 1, 10, v -> { h.leaderboardMaxRows = v; ConfigManager.get().saveConfig(); });
+        } else if (hudSubTab == 1) {
+            f.sectionHeader(HypeText.tr("Düz Mat Renk Paleti (Hex)", "Flat Matte Colors (Hex)"));
+            f.colorRow("Background", () -> h.bgColor, v -> { h.bgColor = v; ConfigManager.get().saveConfig(); });
+            f.colorRow("Panel", () -> h.panelColor, v -> { h.panelColor = v; ConfigManager.get().saveConfig(); });
+            f.colorRow("Border", () -> h.borderColor, v -> { h.borderColor = v; ConfigManager.get().saveConfig(); });
+            f.colorRow("Text Primary", () -> h.textPrimary, v -> { h.textPrimary = v; ConfigManager.get().saveConfig(); });
+            f.colorRow("Text Secondary", () -> h.textSecondary, v -> { h.textSecondary = v; ConfigManager.get().saveConfig(); });
+            f.colorRow("Accent Live", () -> h.accentLive, v -> { h.accentLive = v; ConfigManager.get().saveConfig(); });
+            f.colorRow("Accent Positive", () -> h.accentPositive, v -> { h.accentPositive = v; ConfigManager.get().saveConfig(); });
+            f.colorRow("Accent Warn", () -> h.accentWarn, v -> { h.accentWarn = v; ConfigManager.get().saveConfig(); });
+        } else {
+            f.sectionHeader(HypeText.tr("Widget Görünürlük, Ölçek & Opaklık", "Widgets Visibility, Scale & Opacity"));
+            for (var entry : h.widgets.entrySet()) {
+                String wid = entry.getKey();
+                HypeConfig.WidgetLayout wl = entry.getValue();
+                f.toggleRow(wid, () -> wl.enabled, v -> { wl.enabled = v; ConfigManager.get().saveConfig(); });
+                f.doubleRow("  " + wid + " " + HypeText.tr("Ölçek", "Scale"), () -> (double) wl.scale, 0.05, 0.6, 1.8, v -> { wl.scale = v.floatValue(); ConfigManager.get().saveConfig(); });
+                f.doubleRow("  " + wid + " " + HypeText.tr("Opaklık", "Opacity"), () -> (double) wl.opacity, 0.05, 0.1, 1.0, v -> { wl.opacity = v.floatValue(); ConfigManager.get().saveConfig(); });
+            }
         }
     }
 
@@ -561,9 +689,10 @@ public class HypeSettingsScreen extends Screen {
         f.intRow(HypeText.tr("TTS Kuyruk Limiti", "TTS Max Queue"), () -> s.ttsMaxQueue, 1, 1, 16, v -> { s.ttsMaxQueue = v; ConfigManager.get().saveConfig(); });
         f.stringRow(HypeText.tr("TTS Şablonu", "TTS Template"), s.ttsTemplate, 96, v -> { s.ttsTemplate = v; ConfigManager.get().saveConfig(); });
         f.buttonRow(List.of(
-            new SettingsForm.ButtonDef("TTS Test", 0, () ->
-                TtsService.get().speakRaw(HypeText.tr("hype ses testi başarılı", "hype voice test ready"))
-            )
+            new SettingsForm.ButtonDef("TTS Test", 0, () -> {
+                TtsService.get().speakRaw(HypeText.tr("hype ses testi başarılı", "hype voice test ready"));
+                showToast("TTS Test", HypeUiTheme.accentPositive());
+            })
         ));
 
         f.sectionHeader(HypeText.tr("Kuyruk & Lag Koruması", "Queue & Lag Protection"));
@@ -587,6 +716,7 @@ public class HypeSettingsScreen extends Screen {
             new SettingsForm.ButtonDef(HypeText.tr("Tüm Ayarları Sıfırla", "Reset All Defaults"), HypeUiTheme.accentLive(), () -> {
                 ConfigManager.get().resetAllToDefaults();
                 clearAndInit();
+                showToast(HypeText.tr("Varsayılanlara sıfırlandı", "Reset to defaults"), HypeUiTheme.accentWarn());
             })
         ));
     }
@@ -596,16 +726,22 @@ public class HypeSettingsScreen extends Screen {
         void run(ServerWorld world, ServerPlayerEntity player);
     }
 
-    private void runOnServer(ServerWorldAction action) {
+    private void runOnServer(ServerWorldAction action, String toast) {
         MinecraftClient mc = MinecraftClient.getInstance();
         MinecraftServer server = mc.getServer();
-        if (server == null) return;
+        if (server == null) {
+            showToast(HypeText.tr("Tek oyunculu dünyada olmalısın", "Requires singleplayer world"), HypeUiTheme.accentLive());
+            return;
+        }
         server.execute(() -> {
             ServerWorld world = server.getOverworld();
             if (world == null) return;
             ServerPlayerEntity player = world.getPlayers().isEmpty() ? null : world.getPlayers().get(0);
             action.run(world, player);
         });
+        if (toast != null && !toast.isBlank()) {
+            showToast(toast, HypeUiTheme.accentPositive());
+        }
     }
 
     @Override
@@ -638,8 +774,12 @@ public class HypeSettingsScreen extends Screen {
         ctx.fill(px + sideW - 18, py + 15, px + sideW - 11, py + 22, live ? HypeUiTheme.accentLive() : 0xFF4E4E5A);
         ctx.fill(px + 8, py + 32, px + sideW - 8, py + 33, HypeUiTheme.border());
 
-        // Right header
+        // Right header + toast strip
         ctx.drawText(this.textRenderer, HypeText.get(activeTab.key), px + sideW + 12, py + 12, HypeUiTheme.textPrimary(), false);
+        if (System.currentTimeMillis() < toastUntilMs && !toastMsg.isBlank()) {
+            int tw = this.textRenderer.getWidth(toastMsg);
+            ctx.drawText(this.textRenderer, toastMsg, px + panelW - tw - 12, py + 12, toastColor, false);
+        }
         ctx.fill(px + sideW + 1, py + 26, px + panelW - 1, py + 27, HypeUiTheme.border());
 
         // Scissored right content area

@@ -1,13 +1,15 @@
 package com.hype.live;
 
+import com.hype.config.ActionSpec;
 import com.hype.config.ConfigManager;
 import com.hype.config.HypeConfig;
+import com.hype.config.HypeRule;
 
 import java.util.List;
 
 /**
  * Central coordinator for TikTok Live connections, simulator triggers,
- * rule evaluation, avatar tracking, and the lag-safe action queue.
+ * rule evaluation, auto-repeating goals, avatar tracking, and the lag-safe action queue.
  */
 public final class LiveService {
     private static final LiveService INSTANCE = new LiveService();
@@ -20,6 +22,7 @@ public final class LiveService {
 
     private volatile LiveProvider activeProvider;
     private volatile boolean goalTriggeredThisCycle = false;
+    private volatile int goalCycleIndex = 1;
 
     private LiveService() {}
 
@@ -39,6 +42,11 @@ public final class LiveService {
         return actionQueue;
     }
 
+    public long getCurrentGoalTarget() {
+        long base = Math.max(1, ConfigManager.get().config().hud.goalTarget);
+        return base * Math.max(1, goalCycleIndex);
+    }
+
     public synchronized void connect() {
         disconnect();
         HypeConfig cfg = ConfigManager.get().config();
@@ -47,7 +55,7 @@ public final class LiveService {
             ? wsProvider
             : directProvider;
         activeProvider = provider;
-        goalTriggeredThisCycle = false;
+        resetGoalCycle();
 
         provider.connect(cfg.connection, new LiveProvider.Listener() {
             @Override
@@ -121,6 +129,32 @@ public final class LiveService {
         handleIncomingEvent(LiveEvent.comment(u, "sim://" + u, text));
     }
 
+    public void testRule(HypeRule rule) {
+        if (rule == null || rule.actions == null) return;
+        HypeConfig cfg = ConfigManager.get().config();
+        LiveEvent ev = switch (rule.triggerType) {
+            case GIFT_NAME -> LiveEvent.gift("TestViewer", "sim://TestViewer",
+                (rule.giftName == null || rule.giftName.isBlank() || "*".equals(rule.giftName)) ? "Rose" : rule.giftName,
+                1, GiftCatalog.lookupCoins(rule.giftName));
+            case GIFT_COIN_RANGE -> LiveEvent.gift("TestVIP", "sim://TestVIP", "Gift", 1, Math.max(1, rule.minCoins));
+            case LIKE_THRESHOLD -> LiveEvent.like("TestLiker", "sim://TestLiker", Math.max(1, rule.likeThreshold));
+            case FOLLOW -> LiveEvent.follow("TestFollower", "sim://TestFollower");
+            case SHARE -> LiveEvent.share("TestSharer", "sim://TestSharer");
+            case COMMENT_KEYWORD -> LiveEvent.comment("TestChat", "sim://TestChat",
+                rule.commentKeyword == null || rule.commentKeyword.isBlank() ? "!tnt" : rule.commentKeyword);
+            case JOIN -> LiveEvent.join("TestJoin", "sim://TestJoin");
+            case VIEWER_MILESTONE -> LiveEvent.viewers(Math.max(1, rule.viewerThreshold));
+            case GOAL_REACHED -> LiveEvent.goalReached();
+        };
+        state.setLatestAvatar(ev.effectiveName(), ev.avatarUrl());
+        state.pushFeed("TEST: " + rule.name, 2);
+        for (ActionSpec spec : rule.actions) {
+            if (spec != null && spec.type != null) {
+                actionQueue.enqueue(new QueuedAction(spec.copy(), ev, System.currentTimeMillis()), cfg.system.maxQueueSize);
+            }
+        }
+    }
+
     public void handleIncomingEvent(LiveEvent event) {
         if (event == null) return;
         HypeConfig cfg = ConfigManager.get().config();
@@ -187,7 +221,7 @@ public final class LiveService {
         }
     }
 
-    private void evaluateGoalAndViewers(int viewers) {
+    private synchronized void evaluateGoalAndViewers(int viewers) {
         HypeConfig cfg = ConfigManager.get().config();
         if (viewers > 0) {
             enqueueMatches(LiveEvent.viewers(viewers), cfg);
@@ -195,15 +229,24 @@ public final class LiveService {
         long currentGoalProgress = cfg.hud.goalType == HypeConfig.GoalType.DIAMONDS
             ? state.getTotalDiamonds()
             : state.getTotalLikes();
-        if (cfg.hud.goalTarget > 0 && currentGoalProgress >= cfg.hud.goalTarget && !goalTriggeredThisCycle) {
-            goalTriggeredThisCycle = true;
-            state.pushFeed("GOAL: " + cfg.hud.goalTarget, 2);
-            enqueueMatches(LiveEvent.goalReached(), cfg);
+        long currentTarget = getCurrentGoalTarget();
+        if (cfg.hud.goalTarget > 0 && currentGoalProgress >= currentTarget) {
+            if (cfg.hud.goalAutoRepeat) {
+                state.pushFeed("GOAL: " + currentTarget, 2);
+                enqueueMatches(LiveEvent.goalReached(), cfg);
+                long step = Math.max(1, cfg.hud.goalTarget);
+                goalCycleIndex = (int) (currentGoalProgress / step) + 1;
+            } else if (!goalTriggeredThisCycle) {
+                goalTriggeredThisCycle = true;
+                state.pushFeed("GOAL: " + currentTarget, 2);
+                enqueueMatches(LiveEvent.goalReached(), cfg);
+            }
         }
     }
 
-    public void resetGoalCycle() {
+    public synchronized void resetGoalCycle() {
         goalTriggeredThisCycle = false;
+        goalCycleIndex = 1;
     }
 
     private static String trimText(String s, int max) {

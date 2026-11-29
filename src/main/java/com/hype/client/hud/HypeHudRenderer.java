@@ -146,16 +146,21 @@ public final class HypeHudRenderer implements HudRenderCallback {
                 if (cfg.system.activeGameMode == GameModeType.PARKOUR) {
                     if (SpiralMapBuilder.get().isBuilding()) {
                         float prog = SpiralMapBuilder.get().getProgress();
-                        ctx.drawText(tr, HypeText.tr("Spiral Kuruluyor", "Building Spiral") + " " + Math.round(prog * 100) + "%", 7, 6, HypeUiTheme.textPrimary(), false);
+                        ctx.drawText(tr, SpiralMapBuilder.get().getBuildPhaseLabel() + " " + Math.round(prog * 100) + "%", 7, 6, HypeUiTheme.textPrimary(), false);
                         HypeUiTheme.drawFlatBar(ctx, 7, 20, w - 14, 10, prog, 0xFF101014, HypeUiTheme.accentWarn(), HypeUiTheme.border());
                     } else {
                         ParkourManager pk = ParkourManager.get();
                         double pct = previewMode ? 48.0 : pk.getProgressPercent();
                         smoothedBar += (pct / 100.0 - smoothedBar) * 0.25;
+                        String extra = pk.getActiveEffectsSummary();
+                        String tail = !extra.isBlank()
+                            ? extra
+                            : (pk.getBestTimeSec() > 0
+                                ? HypeText.tr("Enİyi:", "Best:") + pk.getBestTimeSec() + "s"
+                                : HypeText.tr("Düşme:", "Falls:") + pk.getFalls());
                         String header = "CP " + pk.getCurrentCheckpoint() + "/" + pk.getTotalCheckpoints()
-                            + "  |  " + pk.getElapsedSeconds() + "s  |  "
-                            + HypeText.tr("Düşme: ", "Falls: ") + pk.getFalls();
-                        ctx.drawText(tr, header, 7, 6, HypeUiTheme.textPrimary(), false);
+                            + " | " + pk.getElapsedSeconds() + "s | " + tail;
+                        ctx.drawText(tr, trim(tr, header, w - 14), 7, 6, HypeUiTheme.textPrimary(), false);
                         HypeUiTheme.drawFlatBar(ctx, 7, 20, w - 14, 10, smoothedBar, 0xFF101014, HypeUiTheme.accentPositive(), HypeUiTheme.border());
                     }
                 } else {
@@ -207,8 +212,8 @@ public final class HypeHudRenderer implements HudRenderCallback {
             }
             case "goal_bar" -> {
                 long cur = cfg.hud.goalType == HypeConfig.GoalType.DIAMONDS ? live.getTotalDiamonds() : live.getTotalLikes();
-                if (previewMode && cur == 0) cur = Math.round(cfg.hud.goalTarget * 0.72);
-                long target = Math.max(1, cfg.hud.goalTarget);
+                long target = LiveService.get().getCurrentGoalTarget();
+                if (previewMode && cur == 0) cur = Math.round(target * 0.72);
                 String label = (cfg.hud.goalLabel == null || cfg.hud.goalLabel.isBlank()) ? "Goal" : cfg.hud.goalLabel;
                 String txt = trim(tr, label, 74) + ": " + compactNum(cur) + " / " + compactNum(target);
                 ctx.drawText(tr, txt, 7, 5, HypeUiTheme.textPrimary(), false);

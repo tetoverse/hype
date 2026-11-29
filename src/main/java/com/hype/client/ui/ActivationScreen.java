@@ -1,5 +1,6 @@
 package com.hype.client.ui;
 
+import com.hype.config.ConfigManager;
 import com.hype.i18n.HypeText;
 import com.hype.license.HwidProvider;
 import com.hype.license.LicenseManager;
@@ -68,6 +69,17 @@ public class ActivationScreen extends Screen {
             }
         );
         addDrawableChild(copyHwidButton);
+
+        addDrawableChild(new FlatButton(
+            cx + cardW - 44, cy + 14, 28, 16,
+            Text.literal(HypeText.isTurkish() ? "TR" : "EN"),
+            () -> {
+                String next = HypeText.isTurkish() ? "en" : "tr";
+                ConfigManager.get().config().system.language = next;
+                ConfigManager.get().saveConfig();
+                clearAndInit();
+            }
+        ));
     }
 
     private void submitActivation() {
