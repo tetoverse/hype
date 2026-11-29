@@ -3,12 +3,15 @@ package com.hype.client;
 import com.hype.HypeMod;
 import com.hype.block.ModBlocks;
 import com.hype.client.avatar.AvatarBlockEntityRenderer;
+import com.hype.client.avatar.AvatarTextureCache;
 import com.hype.client.hud.HypeHudRenderer;
 import com.hype.client.ui.HypeSettingsScreen;
 import com.hype.config.ConfigManager;
 import com.hype.license.LicenseManager;
 import com.hype.live.LiveService;
+import com.hype.media.TtsService;
 import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
@@ -44,10 +47,17 @@ public class HypeClientMod implements ClientModInitializer {
         });
 
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
+            if (!LicenseManager.isActivated()) return;
             var conn = ConfigManager.get().config().connection;
             if (conn.autoConnectOnJoin && !conn.username.isBlank()) {
                 LiveService.get().connect();
             }
+        });
+
+        ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+            LiveService.get().disconnect();
+            AvatarTextureCache.clearCache();
+            TtsService.get().shutdown();
         });
 
         HypeMod.LOGGER.info("hype client initialized");

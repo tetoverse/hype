@@ -8,13 +8,16 @@ import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.stream.Stream;
 
 public final class ConfigManager {
@@ -96,7 +99,7 @@ public final class ConfigManager {
                 try {
                     RuleProfile prof = GSON.fromJson(Files.readString(p, StandardCharsets.UTF_8), RuleProfile.class);
                     if (prof != null && prof.id != null && !prof.id.isBlank()) {
-                        if (prof.rules == null) prof.rules = new ArrayList<>();
+                        sanitizeProfile(prof);
                         profiles.put(prof.id, prof);
                     }
                 } catch (Exception e) {
@@ -136,7 +139,7 @@ public final class ConfigManager {
         try {
             Files.createDirectories(getBaseDir());
             HypeText.setLanguage(config.system.language);
-            Files.writeString(getBaseDir().resolve("config.json"), GSON.toJson(config), StandardCharsets.UTF_8);
+            writeAtomically(getBaseDir().resolve("config.json"), GSON.toJson(config));
         } catch (IOException e) {
             HypeMod.LOGGER.error("Failed writing config.json", e);
         }
@@ -144,26 +147,68 @@ public final class ConfigManager {
 
     public synchronized void saveProfile(RuleProfile profile) {
         if (profile == null || profile.id == null || profile.id.isBlank()) return;
+        sanitizeProfile(profile);
+        String safeFile = sanitizeFileId(profile.id);
         profiles.put(profile.id, profile);
         try {
             Files.createDirectories(getProfilesDir());
-            Files.writeString(getProfilesDir().resolve(profile.id + ".json"), GSON.toJson(profile), StandardCharsets.UTF_8);
+            writeAtomically(getProfilesDir().resolve(safeFile + ".json"), GSON.toJson(profile));
         } catch (IOException e) {
             HypeMod.LOGGER.error("Failed writing profile {}", profile.id, e);
         }
     }
 
     public synchronized void deleteProfile(String id) {
-        if (profiles.size() <= 1) return;
+        if (profiles.size() <= 1 || id == null) return;
         profiles.remove(id);
+        String safeFile = sanitizeFileId(id);
         try {
-            Files.deleteIfExists(getProfilesDir().resolve(id + ".json"));
+            Files.deleteIfExists(getProfilesDir().resolve(safeFile + ".json"));
         } catch (IOException e) {
             HypeMod.LOGGER.warn("Failed deleting profile {}", id, e);
         }
         if (id.equals(config.system.activeProfileId)) {
             config.system.activeProfileId = profiles.keySet().iterator().next();
             saveConfig();
+        }
+    }
+
+    private static String sanitizeFileId(String id) {
+        String clean = id.replaceAll("[^a-zA-Z0-9_-]", "_");
+        return clean.isBlank() ? "profile" : clean;
+    }
+
+    private static void sanitizeProfile(RuleProfile prof) {
+        if (prof.name == null || prof.name.isBlank()) prof.name = prof.id;
+        if (prof.gameMode == null) prof.gameMode = GameModeType.ALL;
+        if (prof.rules == null) {
+            prof.rules = new ArrayList<>();
+            return;
+        }
+        prof.rules.removeIf(r -> r == null);
+        for (HypeRule r : prof.rules) {
+            if (r.id == null || r.id.isBlank()) r.id = UUID.randomUUID().toString().substring(0, 8);
+            if (r.name == null) r.name = "rule";
+            if (r.triggerType == null) r.triggerType = TriggerType.GIFT_NAME;
+            if (r.gameModeFilter == null) r.gameModeFilter = GameModeType.ALL;
+            if (r.giftName == null) r.giftName = "*";
+            if (r.commentKeyword == null) r.commentKeyword = "";
+            if (r.guideLabel == null) r.guideLabel = "";
+            if (r.actions == null) {
+                r.actions = new ArrayList<>();
+            } else {
+                r.actions.removeIf(a -> a == null || a.type == null);
+            }
+        }
+    }
+
+    private static void writeAtomically(Path target, String content) throws IOException {
+        Path tmp = target.resolveSibling(target.getFileName().toString() + ".tmp");
+        Files.writeString(tmp, content, StandardCharsets.UTF_8);
+        try {
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (AtomicMoveNotSupportedException ignored) {
+            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

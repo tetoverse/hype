@@ -49,10 +49,8 @@ public class HypeMod implements ModInitializer {
         );
 
         ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
-            ServerWorld overworld = server.getOverworld();
-            if (overworld != null) {
-                TemporaryBlockManager.get().restoreAll(overworld);
-            }
+            SpiralMapBuilder.get().cancel();
+            TemporaryBlockManager.get().restoreAll(server);
             TtsService.get().shutdown();
         });
 

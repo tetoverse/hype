@@ -1,5 +1,6 @@
 package com.hype.live;
 
+import com.hype.config.ActionSpec;
 import com.hype.config.HypeConfig;
 
 import java.util.ArrayList;
@@ -17,8 +18,7 @@ public class ActionQueue {
     public void enqueue(QueuedAction action, int maxQueueSize) {
         if (action == null || action.spec() == null) return;
         int cap = Math.max(10, maxQueueSize);
-        if (queue.size() >= cap) {
-            // Drop oldest non-TNT or oldest item to remain bounded
+        while (queue.size() >= cap) {
             queue.pollFirst();
         }
         queue.addLast(action);
@@ -38,14 +38,28 @@ public class ActionQueue {
         tntBudget = Math.min(maxTnt, tntBudget + maxTnt * dtSeconds);
 
         List<QueuedAction> deferredTnt = new ArrayList<>();
+        QueuedAction remainderToRequeue = null;
         while (actionBudget >= 1.0 && !queue.isEmpty()) {
             QueuedAction next = queue.pollFirst();
             if (next == null) break;
             if (next.spec().type.isTntAction()) {
                 if (tntBudget >= 1.0) {
-                    tntBudget -= 1.0;
+                    int total = Math.max(1, next.spec().intValue);
+                    int toEmit = Math.max(1, Math.min(total, (int) Math.floor(tntBudget)));
+                    tntBudget -= toEmit;
                     actionBudget -= 1.0;
-                    out.add(next);
+                    if (toEmit < total) {
+                        ActionSpec emitSpec = next.spec().copy();
+                        emitSpec.intValue = toEmit;
+                        out.add(new QueuedAction(emitSpec, next.sourceEvent(), next.enqueuedAtMs()));
+
+                        ActionSpec remSpec = next.spec().copy();
+                        remSpec.intValue = total - toEmit;
+                        remainderToRequeue = new QueuedAction(remSpec, next.sourceEvent(), next.enqueuedAtMs());
+                        break;
+                    } else {
+                        out.add(next);
+                    }
                 } else {
                     deferredTnt.add(next);
                     if (deferredTnt.size() > 8) {
@@ -56,6 +70,9 @@ public class ActionQueue {
                 actionBudget -= 1.0;
                 out.add(next);
             }
+        }
+        if (remainderToRequeue != null) {
+            queue.addFirst(remainderToRequeue);
         }
         for (int i = deferredTnt.size() - 1; i >= 0; i--) {
             queue.addFirst(deferredTnt.get(i));

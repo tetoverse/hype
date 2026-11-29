@@ -45,14 +45,32 @@ public class RuleEngine {
                 continue;
             }
 
+            boolean onCooldown = false;
             if (rule.cooldownSec > 0) {
                 long prev = lastTriggeredMs.getOrDefault(rule.id, 0L);
-                if (now - prev < (long) (rule.cooldownSec * 1000.0)) {
-                    continue;
-                }
+                onCooldown = (now - prev) < (long) (rule.cooldownSec * 1000.0);
             }
 
-            int multiplier = matchMultiplier(rule, event);
+            int multiplier;
+            if (rule.triggerType == TriggerType.LIKE_THRESHOLD) {
+                if (event.type() != LiveEventType.LIKE) {
+                    continue;
+                }
+                int threshold = Math.max(1, rule.likeThreshold);
+                int acc = likeCounters.getOrDefault(rule.id, 0) + Math.max(1, event.count());
+                if (onCooldown) {
+                    likeCounters.put(rule.id, acc);
+                    continue;
+                }
+                multiplier = acc / threshold;
+                likeCounters.put(rule.id, acc % threshold);
+            } else {
+                if (onCooldown) {
+                    continue;
+                }
+                multiplier = matchMultiplier(rule, event);
+            }
+
             if (multiplier <= 0) {
                 continue;
             }
@@ -72,10 +90,19 @@ public class RuleEngine {
             case GIFT_NAME -> {
                 if (event.type() != LiveEventType.GIFT) yield 0;
                 String target = rule.giftName == null ? "" : rule.giftName.trim();
-                if (target.isEmpty() || target.equals("*") || target.equalsIgnoreCase(event.giftName())) {
+                if (target.isEmpty()) {
                     yield Math.max(1, event.count());
                 }
-                yield 0;
+                boolean matched = false;
+                for (String token : target.split(",")) {
+                    String clean = token.trim();
+                    if (clean.isEmpty()) continue;
+                    if (clean.equals("*") || clean.equalsIgnoreCase(event.giftName())) {
+                        matched = true;
+                        break;
+                    }
+                }
+                yield matched ? Math.max(1, event.count()) : 0;
             }
             case GIFT_COIN_RANGE -> {
                 if (event.type() != LiveEventType.GIFT) yield 0;
@@ -84,26 +111,30 @@ public class RuleEngine {
                 int max = Math.max(rule.minCoins, rule.maxCoins);
                 yield (total >= min && total <= max) ? 1 : 0;
             }
-            case LIKE_THRESHOLD -> {
-                if (event.type() != LiveEventType.LIKE) yield 0;
-                int threshold = Math.max(1, rule.likeThreshold);
-                int acc = likeCounters.getOrDefault(rule.id, 0) + Math.max(1, event.count());
-                int triggers = acc / threshold;
-                likeCounters.put(rule.id, acc % threshold);
-                yield triggers;
-            }
+            case LIKE_THRESHOLD -> 0;
             case FOLLOW -> event.type() == LiveEventType.FOLLOW ? 1 : 0;
             case SHARE -> event.type() == LiveEventType.SHARE ? 1 : 0;
             case JOIN -> event.type() == LiveEventType.JOIN ? 1 : 0;
             case GOAL_REACHED -> event.type() == LiveEventType.GOAL_REACHED ? 1 : 0;
             case COMMENT_KEYWORD -> {
                 if (event.type() != LiveEventType.COMMENT) yield 0;
-                String kw = rule.commentKeyword == null ? "" : rule.commentKeyword.trim().toLowerCase();
-                String txt = event.commentText() == null ? "" : event.commentText().toLowerCase();
-                if (kw.isEmpty() || txt.contains(kw)) {
+                String rawKw = rule.commentKeyword == null ? "" : rule.commentKeyword.trim();
+                if (rawKw.isEmpty()) {
                     yield 1;
                 }
-                yield 0;
+                String txt = event.commentText() == null ? "" : event.commentText().toLowerCase();
+                boolean matched = false;
+                boolean hasToken = false;
+                for (String token : rawKw.split(",")) {
+                    String kw = token.trim().toLowerCase();
+                    if (kw.isEmpty()) continue;
+                    hasToken = true;
+                    if (txt.contains(kw)) {
+                        matched = true;
+                        break;
+                    }
+                }
+                yield (!hasToken || matched) ? 1 : 0;
             }
             case VIEWER_MILESTONE -> {
                 if (event.type() != LiveEventType.VIEWER_MILESTONE) yield 0;
