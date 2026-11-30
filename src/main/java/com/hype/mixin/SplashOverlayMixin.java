@@ -14,7 +14,8 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Replaces the Mojang loading splash backdrop & split logo with obsidian matte dark + centered ||hype wordmark.
+ * Replaces the Mojang loading splash backdrop, split logo, and progress bar
+ * with obsidian matte dark, centered ||hype wordmark, and studio crimson progress bar.
  */
 @Mixin(SplashOverlay.class)
 public abstract class SplashOverlayMixin {
@@ -22,6 +23,9 @@ public abstract class SplashOverlayMixin {
     @Mutable
     @Final
     private static int MOJANG_RED;
+
+    @Shadow
+    private float progress;
 
     @Inject(method = "<clinit>", at = @At("TAIL"))
     private static void hype$studioSplashBg(CallbackInfo ci) {
@@ -45,5 +49,11 @@ public abstract class SplashOverlayMixin {
         if (v == 0.0f) {
             TitleScreenStudioHelper.renderSplashWordmark(context);
         }
+    }
+
+    @Inject(method = "renderProgressBar", at = @At("HEAD"), cancellable = true)
+    private void hype$studioProgressBar(DrawContext context, int minX, int minY, int maxX, int maxY, float opacity, CallbackInfo ci) {
+        TitleScreenStudioHelper.renderSplashProgressBar(context, minX, minY, maxX, maxY, this.progress, opacity);
+        ci.cancel();
     }
 }

@@ -477,6 +477,7 @@ public final class HypeHudRenderer implements HudRenderCallback {
             if ((i & 1) == 1) {
                 ctx.fill(2, y, w - 2, y + 13, 0x33262632);
             }
+            ctx.fill(3, y + 13, w - 3, y + 14, 0x242E2E38);
             int pillBg = ge.isTnt() ? 0xFF33181C : (ge.isPositive() ? 0xFF183022 : 0xFF28241A);
             int pillBd = ge.isTnt() ? HypeUiTheme.accentLive() : (ge.isPositive() ? HypeUiTheme.accentPositive() : HypeUiTheme.accentWarn());
             String act = trim(tr, ge.action(), 82);
@@ -513,6 +514,7 @@ public final class HypeHudRenderer implements HudRenderCallback {
             if ((i & 1) == 1) {
                 ctx.fill(2, y, w - 2, y + 14, 0x33262632);
             }
+            ctx.fill(3, y + 14, w - 3, y + 15, 0x242E2E38);
             int rail = fe.accentType() == 2 ? HypeUiTheme.accentWarn()
                 : (fe.accentType() == 1 ? HypeUiTheme.accentPositive() : HypeUiTheme.border());
             ctx.fill(2, y + 1, 4, y + 13, rail);
@@ -540,7 +542,7 @@ public final class HypeHudRenderer implements HudRenderCallback {
         String label = (cfg.hud.goalLabel == null || cfg.hud.goalLabel.isBlank()) ? "Goal" : cfg.hud.goalLabel;
 
         drawIcon(ctx, isDia ? ICON_DIAMOND : ICON_LIKE, 7, 5, 8);
-        ctx.drawText(tr, trim(tr, label, 74), 18, 5, HypeUiTheme.textPrimary(), false);
+        ctx.drawText(tr, trim(tr, label, 66), 18, 5, HypeUiTheme.textPrimary(), false);
 
         String nums = compactNum(cur) + "/" + compactNum(target) + " (" + Math.round(pct * 100) + "%)";
         int nw = tr.getWidth(nums);
@@ -603,9 +605,13 @@ public final class HypeHudRenderer implements HudRenderCallback {
     }
 
     private static void drawLeaderboardRow(DrawContext ctx, TextRenderer tr, int w, int y, int rank, String name, String avatarUrl, String scoreText) {
-        if ((rank & 1) == 0) {
+        if (rank == 1) {
+            ctx.fill(2, y, w - 2, y + 14, 0x24D4A338);
+            ctx.fill(1, y, 3, y + 14, 0xFFD4A338);
+        } else if ((rank & 1) == 0) {
             ctx.fill(2, y, w - 2, y + 14, 0x33262632);
         }
+        ctx.fill(3, y + 14, w - 3, y + 15, 0x242E2E38);
         int rankCol = switch (rank) {
             case 1 -> 0xFFD4A338;
             case 2 -> 0xFFB8BEC8;

@@ -26,10 +26,12 @@ public class HudEditorScreen extends Screen {
     private String draggingId = null;
     private int dragOffsetX = 0;
     private int dragOffsetY = 0;
+    private boolean showVerticalGuide;
 
     public HudEditorScreen(Screen parent) {
         super(Text.literal("hype HUD"));
         this.parent = parent;
+        this.showVerticalGuide = ConfigManager.get().config().hud.preset == HypeConfig.HudPreset.VERTICAL_9_16;
     }
 
     @Override
@@ -45,25 +47,30 @@ public class HudEditorScreen extends Screen {
 
     @Override
     protected void init() {
-        int barW = Math.min(376, this.width - 16);
+        int barW = Math.min(440, this.width - 16);
         int gap = 4;
-        int bw = (barW - gap * 3) / 4;
+        int bw = (barW - gap * 4) / 5;
         int bx = (this.width - barW) / 2;
         int by = this.height - 30;
 
         addDrawableChild(new FlatButton(bx, by, bw, 20, Text.literal(HypeText.tr("16:9 Yatay", "16:9 Wide")), () -> {
             ConfigManager.get().config().hud.applyPreset(HypeConfig.HudPreset.HORIZONTAL_16_9);
             ConfigManager.get().saveConfig();
+            showVerticalGuide = false;
         }));
         addDrawableChild(new FlatButton(bx + (bw + gap), by, bw, 20, Text.literal(HypeText.tr("9:16 Dikey", "9:16 Tall")), () -> {
             ConfigManager.get().config().hud.applyPreset(HypeConfig.HudPreset.VERTICAL_9_16);
             ConfigManager.get().saveConfig();
+            showVerticalGuide = true;
         }));
-        addDrawableChild(new FlatButton(bx + (bw + gap) * 2, by, bw, 20, Text.literal(HypeText.get("common.reset")), () -> {
+        addDrawableChild(new FlatButton(bx + (bw + gap) * 2, by, bw, 20, Text.literal(HypeText.tr("9:16 Çerçeve", "9:16 Frame")), () ->
+            showVerticalGuide = !showVerticalGuide, () -> showVerticalGuide
+        ));
+        addDrawableChild(new FlatButton(bx + (bw + gap) * 3, by, bw, 20, Text.literal(HypeText.get("common.reset")), () -> {
             ConfigManager.get().config().hud.applyPreset(ConfigManager.get().config().hud.preset);
             ConfigManager.get().saveConfig();
         }));
-        addDrawableChild(new FlatButton(bx + (bw + gap) * 3, by, bw, 20, Text.literal(HypeText.get("common.save")), () -> {
+        addDrawableChild(new FlatButton(bx + (bw + gap) * 4, by, bw, 20, Text.literal(HypeText.get("common.save")), () -> {
             ConfigManager.get().saveConfig();
             MinecraftClient.getInstance().setScreen(parent);
         }).accent(HypeUiTheme.accentPositive()));
@@ -106,8 +113,8 @@ public class HudEditorScreen extends Screen {
                 double targetX = mouseX - dragOffsetX;
                 double targetY = mouseY - dragOffsetY;
                 if (Screen.hasShiftDown()) {
-                    targetX = Math.round(targetX / 8.0) * 8.0;
-                    targetY = Math.round(targetY / 8.0) * 8.0;
+                    targetX = Math.round(targetX / 16.0) * 16.0;
+                    targetY = Math.round(targetY / 16.0) * 16.0;
                 }
                 double maxNormX = Math.max(0.0, (this.width - bw - 2.0) / this.width);
                 double maxNormY = Math.max(0.0, (this.height - bh - 2.0) / this.height);
@@ -162,7 +169,29 @@ public class HudEditorScreen extends Screen {
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        ctx.fill(0, 0, this.width, this.height, 0x770E0E11);
+        ctx.fill(0, 0, this.width, this.height, 0x880B0B0E);
+
+        if (showVerticalGuide) {
+            int frameW = Math.max(96, Math.min(this.width - 16, (this.height * 9) / 16));
+            int fx0 = (this.width - frameW) / 2;
+            int fx1 = fx0 + frameW;
+            ctx.fill(0, 0, fx0, this.height, 0x66060608);
+            ctx.fill(fx1, 0, this.width, this.height, 0x66060608);
+            HypeUiTheme.drawBorder(ctx, fx0, 2, frameW, this.height - 4, 0xAA3FA363);
+            String vTag = "9:16 SAFE FRAME";
+            HypeUiTheme.drawPill(ctx, this.textRenderer, fx0 + 4, 4, vTag, 0xFF142219, HypeUiTheme.accentPositive(), HypeUiTheme.accentPositive());
+        }
+
+        if (draggingId != null || Screen.hasShiftDown()) {
+            int gridCol = Screen.hasShiftDown() ? 0x26FFFFFF : 0x12FFFFFF;
+            for (int gx = 0; gx < this.width; gx += 16) {
+                ctx.fill(gx, 0, gx + 1, this.height, gridCol);
+            }
+            for (int gy = 0; gy < this.height; gy += 16) {
+                ctx.fill(0, gy, this.width, gy + 1, gridCol);
+            }
+        }
+
         lastBounds = HypeHudRenderer.get().renderAllWidgets(ctx, this.textRenderer, this.width, this.height, true);
 
         String active = draggingId != null ? draggingId : hitTest(mouseX, mouseY);
@@ -175,21 +204,25 @@ public class HudEditorScreen extends Screen {
                 int bw = this.textRenderer.getWidth(badge) + 8;
                 int bx = Math.max(2, Math.min(this.width - bw - 2, b[0]));
                 int by = b[1] > 16 ? (b[1] - 15) : (b[1] + b[3] + 3);
-                HypeUiTheme.drawPanel(ctx, bx, by, bw, 13, HypeUiTheme.bg(), HypeUiTheme.accentWarn());
+                HypeUiTheme.drawStudioCard(ctx, bx, by, bw, 13, HypeUiTheme.bg(), HypeUiTheme.accentWarn(), 0, false);
                 ctx.drawText(this.textRenderer, badge, bx + 4, by + 3, HypeUiTheme.textPrimary(), false);
             }
         }
 
         String help = HypeText.tr(
-            "Sol sürükle: Taşı (Shift: Hizala)  |  Tekerlek: Boyut  |  Sağ: Aç/Kapa",
-            "Drag: Move (Shift: Snap)  |  Wheel: Scale  |  Right: Toggle"
+            "Sol sürükle: Taşı (Shift: 16px Hizala)  |  Tekerlek: Boyut  |  Sağ: Aç/Kapa",
+            "Drag: Move (Shift: 16px Snap)  |  Wheel: Scale  |  Right: Toggle"
         );
-        int hw = Math.min(this.width - 12, this.textRenderer.getWidth(help) + 16);
-        String shownHelp = this.textRenderer.getWidth(help) <= hw - 16
+        int hw = Math.min(this.width - 12, this.textRenderer.getWidth(help) + 18);
+        String shownHelp = this.textRenderer.getWidth(help) <= hw - 18
             ? help
-            : this.textRenderer.trimToWidth(help, Math.max(40, hw - 22)) + "..";
-        HypeUiTheme.drawPanel(ctx, (this.width - hw) / 2, 6, hw, 18, HypeUiTheme.bg(), HypeUiTheme.border());
-        ctx.drawText(this.textRenderer, shownHelp, (this.width - hw) / 2 + 8, 11, HypeUiTheme.textSecondary(), false);
+            : this.textRenderer.trimToWidth(help, Math.max(40, hw - 24)) + "..";
+        HypeUiTheme.drawStudioCard(ctx, (this.width - hw) / 2, 6, hw, 18, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentLive(), false);
+        ctx.drawText(this.textRenderer, shownHelp, (this.width - hw) / 2 + 10, 11, HypeUiTheme.textSecondary(), false);
+
+        int barW = Math.min(440, this.width - 16);
+        int barX = (this.width - barW) / 2;
+        HypeUiTheme.drawStudioCard(ctx, barX - 4, this.height - 34, barW + 8, 28, HypeUiTheme.bg(), HypeUiTheme.border(), 0, true);
 
         super.render(ctx, mouseX, mouseY, delta);
     }

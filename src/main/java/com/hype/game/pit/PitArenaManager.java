@@ -342,8 +342,9 @@ public final class PitArenaManager {
                         if (isEdge) {
                             world.setBlockState(p, blackstone, 3);
                         } else {
+                            boolean innerRingGlow = (x == 1 || x == w) && (z == 1 || z == d || z == (d + 1) / 2);
                             boolean checker = ((x + z) & 1) == 0;
-                            world.setBlockState(p, checker ? deepTile : blackstone, 3);
+                            world.setBlockState(p, innerRingGlow ? lantern : (checker ? deepTile : blackstone), 3);
                         }
                     } else if (y <= h) {
                         if (isCorner) {
@@ -464,15 +465,22 @@ public final class PitArenaManager {
                 if (isCornerPost) {
                     world.setBlockState(new BlockPos(midX + dx, platY + 1, z), blackstone, 3);
                     world.setBlockState(new BlockPos(midX + dx, platY + 2, z), lantern, 3);
-                } else if (isSideWall || isBackWall) {
+                } else if (isSideWall || isBackWall || (z == deckZ0 && Math.abs(dx) >= 2)) {
                     world.setBlockState(new BlockPos(midX + dx, platY + 1, z), darkPane, 3);
                 }
             }
         }
-        // Support columns under viewing deck
+        // Subtle front viewing lip on deck center
+        for (int dx = -1; dx <= 1; dx++) {
+            world.setBlockState(new BlockPos(midX + dx, platY + 1, deckZ0), wall, 3);
+        }
+        // Support columns & side descent stairs under viewing deck
         for (int y = topY + 1; y < platY; y++) {
             world.setBlockState(new BlockPos(midX - 4, y, deckZ1), blackstoneBrick, 3);
             world.setBlockState(new BlockPos(midX + 4, y, deckZ1), blackstoneBrick, 3);
+            int stepOffset = platY - y;
+            world.setBlockState(new BlockPos(midX - 4 - stepOffset, y, deckZ0 + 1), quartz, 3);
+            world.setBlockState(new BlockPos(midX + 4 + stepOffset, y, deckZ0 + 1), quartz, 3);
         }
 
         for (ServerPlayerEntity player : world.getPlayers()) {
@@ -657,6 +665,9 @@ public final class PitArenaManager {
                         if (world.getBlockEntity(p) instanceof AvatarBlockEntity be) {
                             be.setAvatarData(effectiveUrl, ownerName);
                         }
+                        if (placed < 5) {
+                            world.spawnParticles(ParticleTypes.END_ROD, p.getX() + 0.5, p.getY() + 1.1, p.getZ() + 0.5, 1, 0.15, 0.1, 0.15, 0.01);
+                        }
                         placed++;
                         hadFillThisRound = true;
                     }
@@ -803,6 +814,9 @@ public final class PitArenaManager {
             boolean landedNow = grounded || tnt.getY() <= meta.pitFloorY() + 1.25 || tnt.age >= 120;
             int nextFuse = computeLandingFuse(grounded, tnt.getY(), meta.pitFloorY(), tnt.age, tnt.getFuse(), meta.impactFuseTicks(), false);
             tnt.setFuse(nextFuse);
+            if (!landedNow && (tnt.age & 1) == 0) {
+                world.spawnParticles(ParticleTypes.SMOKE, tnt.getX(), tnt.getY() + 0.85, tnt.getZ(), 1, 0.05, 0.05, 0.05, 0.01);
+            }
             if (landedNow) {
                 meta.landedTriggered().set(true);
             }

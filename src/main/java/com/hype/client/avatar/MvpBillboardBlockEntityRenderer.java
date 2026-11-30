@@ -150,10 +150,12 @@ public class MvpBillboardBlockEntityRenderer implements BlockEntityRenderer<MvpB
         MatrixStack.Entry entry = matrices.peek();
         VertexConsumer solidVc = vertexConsumers.getBuffer(RenderLayer.getEntitySolid(PURE_WHITE_TEX));
 
-        // Dark 3D marquee cabinet + crimson top bar & gold accent rails
+        // Dark 3D marquee cabinet + crimson top bar & gold accent rails + corner studs
         boxCabinet(solidVc, entry, fullLight, cabX0, cabY0, 0.0f, cabX1, cabY1, 0.92f);
         frontQuad(solidVc, entry, fullLight, 201, 64, 64, cabX0, cabY1 - 0.09f, cabX1, cabY1, 0.93f);
         frontQuad(solidVc, entry, fullLight, 212, 163, 56, cabX0 + 0.04f, cabY0 + 0.03f, cabX1 - 0.04f, cabY0 + 0.07f, 0.93f);
+        frontQuad(solidVc, entry, fullLight, 244, 244, 246, cabX0 + 0.06f, cabY1 - 0.22f, cabX0 + 0.14f, cabY1 - 0.14f, 0.94f);
+        frontQuad(solidVc, entry, fullLight, 244, 244, 246, cabX1 - 0.14f, cabY1 - 0.22f, cabX1 - 0.06f, cabY1 - 0.14f, 0.94f);
 
         // Divider bar between 'h' badge and ||hype wordmark
         float badgeSize = Math.min(1.36f, H - 0.56f);

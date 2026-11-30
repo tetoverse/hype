@@ -93,6 +93,28 @@ public final class TitleScreenStudioHelper {
         ctx.drawTexture(WORDMARK_TEX, x, y, w, h, 0, 0, 1024, 416, 1024, 416);
     }
 
+    public static void renderSplashProgressBar(DrawContext ctx, int minX, int minY, int maxX, int maxY, float progress, float opacity) {
+        int bw = Math.max(40, maxX - minX);
+        int bh = Math.max(6, maxY - minY);
+        float clamped = Math.max(0.0f, Math.min(1.0f, progress));
+        float a = Math.max(0.0f, Math.min(1.0f, opacity));
+
+        int trackBg = HypeUiTheme.withAlpha(0x16161C, a);
+        int border = HypeUiTheme.withAlpha(0x343440, a);
+        int fill = HypeUiTheme.withAlpha(0xC94040, a);
+        int cap = HypeUiTheme.withAlpha(0xF4F4F6, a);
+
+        HypeUiTheme.drawPanel(ctx, minX, minY, bw, bh, trackBg, border);
+        int innerW = Math.max(0, bw - 2);
+        int fillW = Math.round(innerW * clamped);
+        if (fillW > 0) {
+            ctx.fill(minX + 1, minY + 1, minX + 1 + fillW, minY + bh - 1, fill);
+            if (fillW >= 2) {
+                ctx.fill(minX + fillW, minY + 1, minX + fillW + 1, minY + bh - 1, cap);
+            }
+        }
+    }
+
     public static List<InputSupplier<InputStream>> getWindowIcons() {
         int[] sizes = {16, 32, 48, 128, 256};
         List<InputSupplier<InputStream>> out = new ArrayList<>(sizes.length);

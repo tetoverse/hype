@@ -24,6 +24,8 @@ public class SettingsForm {
 
     private record SwatchItem(int baseY, int x, Supplier<String> hexSupplier) {}
 
+    private record RowBand(int baseY, int height) {}
+
     private final TextRenderer tr;
     private final int x;
     private final int width;
@@ -34,6 +36,7 @@ public class SettingsForm {
     private final List<ScrollWidget> widgets = new ArrayList<>();
     private final List<LabelItem> labels = new ArrayList<>();
     private final List<SwatchItem> swatches = new ArrayList<>();
+    private final List<RowBand> rowBands = new ArrayList<>();
     private int cursorY;
     private int scrollY = 0;
 
@@ -110,9 +113,10 @@ public class SettingsForm {
     }
 
     public void toggleRow(String label, Supplier<Boolean> getter, Consumer<Boolean> setter) {
-        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 84), () -> label, HypeUiTheme::textSecondary, false));
+        rowBands.add(new RowBand(cursorY - 1, 20));
+        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 88), () -> label, HypeUiTheme::textSecondary, false));
         int bw = 72;
-        int bx = x + width - bw - 6;
+        int bx = x + width - bw - 8;
         FlatButton btn = new FlatButton(bx, cursorY, bw, 18, Text.literal(Boolean.TRUE.equals(getter.get()) ? "ON" : "OFF"), () -> {
             boolean next = !Boolean.TRUE.equals(getter.get());
             setter.accept(next);
@@ -130,9 +134,10 @@ public class SettingsForm {
     }
 
     public void cycleRow(String label, Supplier<String> valueLabel, Runnable onNext) {
-        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 164), () -> label, HypeUiTheme::textSecondary, false));
+        rowBands.add(new RowBand(cursorY - 1, 20));
+        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 166), () -> label, HypeUiTheme::textSecondary, false));
         int bw = 152;
-        int bx = x + width - bw - 6;
+        int bx = x + width - bw - 8;
         FlatButton btn = new FlatButton(bx, cursorY, bw, 18, Text.literal(valueLabel.get()), onNext) {
             @Override
             public void renderWidget(DrawContext ctx, int mouseX, int mouseY, float delta) {
@@ -145,9 +150,10 @@ public class SettingsForm {
     }
 
     public TextFieldWidget stringRow(String label, String initial, int maxLen, Consumer<String> onChange) {
-        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 164), () -> label, HypeUiTheme::textSecondary, false));
+        rowBands.add(new RowBand(cursorY - 1, 20));
+        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 166), () -> label, HypeUiTheme::textSecondary, false));
         int fw = 152;
-        int fx = x + width - fw - 6;
+        int fx = x + width - fw - 8;
         TextFieldWidget tf = new TextFieldWidget(tr, fx, cursorY, fw, 18, Text.empty());
         tf.setMaxLength(maxLen);
         tf.setText(initial == null ? "" : initial);
@@ -158,9 +164,10 @@ public class SettingsForm {
     }
 
     public void colorRow(String label, Supplier<String> getter, Consumer<String> setter) {
-        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 164), () -> label, HypeUiTheme::textSecondary, false));
+        rowBands.add(new RowBand(cursorY - 1, 20));
+        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 166), () -> label, HypeUiTheme::textSecondary, false));
         int totalW = 152;
-        int rx = x + width - totalW - 6;
+        int rx = x + width - totalW - 8;
         swatches.add(new SwatchItem(cursorY + 1, rx, getter));
 
         TextFieldWidget tf = new TextFieldWidget(tr, rx + 22, cursorY, totalW - 22, 18, Text.empty());
@@ -173,9 +180,10 @@ public class SettingsForm {
     }
 
     public void intRow(String label, Supplier<Integer> getter, int step, int min, int max, Consumer<Integer> setter) {
-        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 164), () -> label, HypeUiTheme::textSecondary, false));
+        rowBands.add(new RowBand(cursorY - 1, 20));
+        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 166), () -> label, HypeUiTheme::textSecondary, false));
         int totalW = 152;
-        int rx = x + width - totalW - 6;
+        int rx = x + width - totalW - 8;
         TextFieldWidget tf = new TextFieldWidget(tr, rx + 24, cursorY, totalW - 48, 18, Text.empty());
         tf.setMaxLength(16);
         tf.setText(String.valueOf(getter.get()));
@@ -203,9 +211,10 @@ public class SettingsForm {
     }
 
     public void doubleRow(String label, Supplier<Double> getter, double step, double min, double max, Consumer<Double> setter) {
-        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 164), () -> label, HypeUiTheme::textSecondary, false));
+        rowBands.add(new RowBand(cursorY - 1, 20));
+        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 166), () -> label, HypeUiTheme::textSecondary, false));
         int totalW = 152;
-        int rx = x + width - totalW - 6;
+        int rx = x + width - totalW - 8;
         TextFieldWidget tf = new TextFieldWidget(tr, rx + 24, cursorY, totalW - 48, 18, Text.empty());
         tf.setMaxLength(16);
         tf.setText(formatDouble(getter.get()));
@@ -247,18 +256,31 @@ public class SettingsForm {
     }
 
     public void renderLabels(DrawContext ctx) {
+        for (int i = 0; i < rowBands.size(); i++) {
+            RowBand rb = rowBands.get(i);
+            int y = rb.baseY() - scrollY;
+            if (y + rb.height() < viewTop || y > viewBottom) continue;
+            int bg = (i & 1) == 0 ? 0x2E1C1C23 : 0x1A18181E;
+            ctx.fill(x - 2, y, x + width - 6, y + rb.height(), bg);
+            ctx.fill(x - 2, y + rb.height() - 1, x + width - 6, y + rb.height(), 0x222E2E38);
+        }
         for (LabelItem item : labels) {
             int y = item.baseY() - scrollY;
             if (y < viewTop - 12 || y > viewBottom) continue;
             String txt = item.textSupplier().get();
             if (txt == null) txt = "";
-            if (tr.getWidth(txt) > item.maxWidth()) {
-                txt = tr.trimToWidth(txt, Math.max(12, item.maxWidth() - 6)) + "..";
-            }
-            ctx.drawText(tr, txt, x, y, item.colorSupplier().get(), false);
             if (item.isHeader()) {
-                ctx.fill(x, y + 11, x + width - 6, y + 12, HypeUiTheme.border());
+                int hdrW = Math.max(20, width - 6);
+                ctx.fill(x - 2, y - 3, x + hdrW, y + 12, HypeUiTheme.panel());
+                ctx.fill(x - 2, y - 3, x, y + 12, HypeUiTheme.accentLive());
+                ctx.fill(x - 2, y + 11, x + hdrW, y + 12, HypeUiTheme.border());
             }
+            int textX = item.isHeader() ? (x + 5) : (x + 2);
+            int maxW = item.isHeader() ? Math.max(20, item.maxWidth() - 8) : item.maxWidth();
+            if (tr.getWidth(txt) > maxW) {
+                txt = tr.trimToWidth(txt, Math.max(12, maxW - 6)) + "..";
+            }
+            ctx.drawText(tr, txt, textX, y, item.colorSupplier().get(), false);
         }
         for (SwatchItem sw : swatches) {
             int y = sw.baseY() - scrollY;
@@ -269,12 +291,13 @@ public class SettingsForm {
         int contentHeight = Math.max(1, cursorY - viewTop + 12);
         int viewHeight = Math.max(1, viewBottom - viewTop);
         if (contentHeight > viewHeight) {
-            int barX = x + width - 3;
-            ctx.fill(barX, viewTop, barX + 2, viewBottom, 0xFF1F1F24);
-            int thumbH = Math.max(16, (int) ((double) viewHeight * viewHeight / contentHeight));
+            int barX = x + width - 4;
+            ctx.fill(barX, viewTop, barX + 3, viewBottom, 0xFF18181E);
+            int thumbH = Math.max(18, (int) ((double) viewHeight * viewHeight / contentHeight));
             int maxScroll = contentHeight - viewHeight;
             int thumbY = viewTop + (int) ((double) scrollY / Math.max(1, maxScroll) * (viewHeight - thumbH));
-            ctx.fill(barX, thumbY, barX + 2, thumbY + thumbH, 0xFF565666);
+            ctx.fill(barX, thumbY, barX + 3, thumbY + thumbH, 0xFF666678);
+            ctx.fill(barX, thumbY, barX + 3, thumbY + 1, 0xFF9E9EA8);
         }
     }
 
