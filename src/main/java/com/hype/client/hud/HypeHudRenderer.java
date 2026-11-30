@@ -2,6 +2,7 @@ package com.hype.client.hud;
 
 import com.hype.client.avatar.AvatarTextureCache;
 import com.hype.client.ui.HypeUiTheme;
+import com.hype.client.ui.TitleScreenStudioHelper;
 import com.hype.config.ActionType;
 import com.hype.config.ConfigManager;
 import com.hype.config.GameModeType;
@@ -14,6 +15,7 @@ import com.hype.i18n.HypeText;
 import com.hype.license.LicenseManager;
 import com.hype.live.LiveService;
 import com.hype.live.LiveSessionState;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -172,6 +174,7 @@ public final class HypeHudRenderer implements HudRenderCallback {
                     : Math.max(1, Math.min(hud.leaderboardMaxRows, Math.max(1, count)));
                 yield new WidgetSize(182, 22 + rows * 15);
             }
+            case "brand_mark" -> new WidgetSize(92, 24);
             default -> new WidgetSize(128, 24);
         };
     }
@@ -210,8 +213,25 @@ public final class HypeHudRenderer implements HudRenderCallback {
                 HypeUiTheme.drawStudioCard(ctx, 0, 0, w, h, bg, border, 0, false);
                 renderLeaderboard(ctx, tr, w, h, live, cfg, previewMode);
             }
+            case "brand_mark" -> {
+                boolean isLive = previewMode || live.getStatus() == LiveSessionState.ConnectionStatus.CONNECTED;
+                HypeUiTheme.drawStudioCard(ctx, 0, 0, w, h, bg, border, isLive ? HypeUiTheme.accentLive() : HypeUiTheme.border(), true);
+                renderBrandMark(ctx, w, h, isLive);
+            }
             default -> HypeUiTheme.drawPanel(ctx, 0, 0, w, h, bg, border);
         }
+    }
+
+    private void renderBrandMark(DrawContext ctx, int w, int h, boolean isLive) {
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        ctx.drawTexture(TitleScreenStudioHelper.MARK_LIGHT_TEX, 7, 5, 14, 14, 0, 0, 256, 256, 256, 256);
+        ctx.drawTexture(TitleScreenStudioHelper.WORDMARK_TEX, 26, 4, 40, 16, 0, 0, 1024, 416, 1024, 416);
+        RenderSystem.disableBlend();
+
+        boolean pulse = isLive && ((System.currentTimeMillis() / 750L) & 1L) == 0L;
+        int dotCol = isLive ? (pulse ? HypeUiTheme.accentLive() : 0xFF9C3030) : 0xFF4E4E5A;
+        ctx.fill(w - 11, 9, w - 6, 14, dotCol);
     }
 
     private void renderLiveBar(DrawContext ctx, TextRenderer tr, int w, int h, LiveSessionState live, boolean previewMode) {
@@ -232,8 +252,8 @@ public final class HypeHudRenderer implements HudRenderCallback {
 
         String avUrl = live.getLatestAvatarUrl();
         if ((avUrl == null || avUrl.isBlank()) && previewMode) avUrl = "sim://Ahmet";
-        boolean hasAvatar = avUrl != null && !avUrl.isBlank();
-        int rightGuard = hasAvatar ? (w - 30) : (w - 6);
+        boolean hasCustomAvatar = avUrl != null && !avUrl.isBlank();
+        int rightGuard = w - 30;
 
         // Top row: stepped pulse LIVE pill + icon + streamer handle
         String pillTxt = isLive ? "LIVE" : (status == LiveSessionState.ConnectionStatus.CONNECTING ? "SYNC" : "OFF");
@@ -269,14 +289,12 @@ public final class HypeHudRenderer implements HudRenderCallback {
             ctx.drawText(tr, dStr, mx + 13, wellY + 2, HypeUiTheme.accentWarn(), false);
         }
 
-        if (hasAvatar) {
-            int ax = w - 26;
-            Identifier tex = AvatarTextureCache.getOrRequest(avUrl);
-            ctx.drawTexture(tex, ax, 4, 22, 22, 0, 0, 22, 22, 22, 22);
-            HypeUiTheme.drawBorder(ctx, ax, 4, 22, 22, HypeUiTheme.border());
-            ctx.fill(ax, 4, ax + 4, 5, railColor);
-            ctx.fill(ax, 4, ax + 1, 8, railColor);
-        }
+        int ax = w - 26;
+        Identifier tex = hasCustomAvatar ? AvatarTextureCache.getOrRequest(avUrl) : TitleScreenStudioHelper.BADGE_TEX;
+        ctx.drawTexture(tex, ax, 4, 22, 22, 0, 0, 22, 22, 22, 22);
+        HypeUiTheme.drawBorder(ctx, ax, 4, 22, 22, HypeUiTheme.border());
+        ctx.fill(ax, 4, ax + 4, 5, railColor);
+        ctx.fill(ax, 4, ax + 1, 8, railColor);
     }
 
     private void renderGameBar(DrawContext ctx, TextRenderer tr, int w, int h, HypeConfig cfg, boolean previewMode, boolean isTr) {
@@ -663,15 +681,22 @@ public final class HypeHudRenderer implements HudRenderCallback {
 
             int topY = drawY + 6;
             if (isMega || isGold) {
-                drawIcon(ctx, ICON_CROWN, tx, topY, 8);
+                RenderSystem.enableBlend();
+                RenderSystem.defaultBlendFunc();
+                ctx.drawTexture(TitleScreenStudioHelper.MARK_LIGHT_TEX, tx, topY - 1, 10, 10, 0, 0, 256, 256, 256, 256);
+                RenderSystem.disableBlend();
                 String tierTag = isMega ? "MEGA DESTEK" : "SPOTLIGHT";
-                int tw = HypeUiTheme.drawPill(ctx, tr, tx + 11, topY - 1, tierTag,
+                int tw = HypeUiTheme.drawPill(ctx, tr, tx + 13, topY - 1, tierTag,
                     isMega ? 0xFF3A181D : 0xFF2B2416, borderCol, borderCol);
-                ctx.drawText(tr, trim(tr, alert.viewerName().toUpperCase(Locale.ROOT), Math.max(36, rightX - (tx + 16 + tw))),
-                    tx + 15 + tw, topY + 1, HypeUiTheme.textPrimary(), false);
+                ctx.drawText(tr, trim(tr, alert.viewerName().toUpperCase(Locale.ROOT), Math.max(36, rightX - (tx + 18 + tw))),
+                    tx + 17 + tw, topY + 1, HypeUiTheme.textPrimary(), false);
             } else {
-                ctx.drawText(tr, trim(tr, alert.viewerName().toUpperCase(Locale.ROOT), Math.max(40, rightX - tx)),
-                    tx, topY, HypeUiTheme.accentWarn(), false);
+                RenderSystem.enableBlend();
+                RenderSystem.defaultBlendFunc();
+                ctx.drawTexture(TitleScreenStudioHelper.MARK_LIGHT_TEX, tx, topY, 9, 9, 0, 0, 256, 256, 256, 256);
+                RenderSystem.disableBlend();
+                ctx.drawText(tr, trim(tr, alert.viewerName().toUpperCase(Locale.ROOT), Math.max(40, rightX - (tx + 12))),
+                    tx + 12, topY + 1, HypeUiTheme.accentWarn(), false);
             }
 
             // Bottom line: gift label + triggered action badge

@@ -4,6 +4,7 @@
   "version": "${version}",
   "name": "hype",
   "description": "Interactive TikTok Live mod for Minecraft 1.21.1 with configurable rules, Pit & TNT, and Spiral Parkour.",
+  "icon": "assets/hype/icon.png",
   "authors": [
     "hype"
   ],

@@ -373,6 +373,7 @@ public class HypeConfig {
                 map.put("goal_bar", new WidgetLayout(true, 0.35, 0.47, 0.68f, 0.90f));
                 map.put("event_feed", new WidgetLayout(true, 0.35, 0.55, 0.68f, 0.88f));
                 map.put("leaderboard", new WidgetLayout(true, 0.35, 0.75, 0.68f, 0.88f));
+                map.put("brand_mark", new WidgetLayout(true, 0.56, 0.92, 0.78f, 0.92f));
             } else {
                 // Default 16:9 Horizontal layout (verified zero overlap at 640x360 and 960x540)
                 map.put("live_bar", new WidgetLayout(true, 0.015, 0.02, 0.85f, 0.92f));
@@ -382,6 +383,7 @@ public class HypeConfig {
                 map.put("goal_bar", new WidgetLayout(true, 0.015, 0.38, 0.85f, 0.90f));
                 map.put("event_feed", new WidgetLayout(true, 0.75, 0.02, 0.85f, 0.90f));
                 map.put("leaderboard", new WidgetLayout(true, 0.75, 0.27, 0.85f, 0.90f));
+                map.put("brand_mark", new WidgetLayout(true, 0.87, 0.91, 0.88f, 0.92f));
             }
             return map;
         }

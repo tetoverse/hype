@@ -894,10 +894,10 @@ public class HypeSettingsScreen extends Screen {
         ctx.fill(px + 3, py + 1, px + sideW, py + panelH - 1, HypeUiTheme.panel());
         ctx.fill(px + sideW, py + 1, px + sideW + 1, py + panelH - 1, HypeUiTheme.border());
 
-        // Sidebar header
-        ctx.drawText(this.textRenderer, "hype studio", px + 10, py + 14, HypeUiTheme.textPrimary(), false);
+        // Sidebar header with authentic hype logo
+        TitleScreenStudioHelper.drawBrandHeaderLogo(ctx, px + 10, py + 11, false);
         boolean live = LiveService.get().getState().getStatus() == LiveSessionState.ConnectionStatus.CONNECTED;
-        ctx.fill(px + sideW - 16, py + 15, px + sideW - 9, py + 22, live ? HypeUiTheme.accentLive() : 0xFF4E4E5A);
+        ctx.fill(px + sideW - 14, py + 14, px + sideW - 8, py + 20, live ? HypeUiTheme.accentLive() : 0xFF4E4E5A);
         ctx.fill(px + 8, py + 30, px + sideW - 8, py + 31, HypeUiTheme.border());
 
         // Right header + active mode pill + toast strip

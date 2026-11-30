@@ -310,7 +310,7 @@ public final class PitArenaManager {
             int maxCx = ox + w + 15;
             int minCz = oz - 16;
             int maxCz = oz + d + 15;
-            int maxClearY = topY + 24;
+            int maxClearY = topY + 26;
             for (int y = oy - 1; y <= maxClearY; y++) {
                 for (int x = minCx; x <= maxCx; x++) {
                     for (int z = minCz; z <= maxCz; z++) {
@@ -536,8 +536,8 @@ public final class PitArenaManager {
                 world.setBlockState(new BlockPos(x, y, podiumZ - 1), st, 3);
             }
         }
-        // Overhead crown gantry framing #1 MVP
-        for (int y = topY + 2; y <= topY + 10; y++) {
+        // Overhead crown gantry framing #1 MVP + Giant 6x2 ||hype Stadium Marquee above arch
+        for (int y = topY + 2; y <= topY + 13; y++) {
             world.setBlockState(new BlockPos(midX - 3, y, podiumZ - 1), y >= topY + 9 ? gold : brick, 3);
             world.setBlockState(new BlockPos(midX + 2, y, podiumZ - 1), y >= topY + 9 ? gold : brick, 3);
         }
@@ -545,8 +545,12 @@ public final class PitArenaManager {
             boolean centerLight = (x == midX - 1 || x == midX);
             world.setBlockState(new BlockPos(x, topY + 10, podiumZ - 1), centerLight ? froglight : gold, 3);
             world.setBlockState(new BlockPos(x, topY + 10, podiumZ), centerLight ? lantern : blackstone, 3);
+            world.setBlockState(new BlockPos(x, topY + 11, podiumZ - 1), darkConc, 3);
+            world.setBlockState(new BlockPos(x, topY + 12, podiumZ - 1), darkConc, 3);
+            world.setBlockState(new BlockPos(x, topY + 13, podiumZ - 1), brick, 3);
         }
         world.setBlockState(new BlockPos(midX - 2, topY + 4, podiumZ), ModBlocks.MVP_BILLBOARD.getDefaultState(), 3);
+        world.setBlockState(new BlockPos(midX - 3, topY + 11, podiumZ), ModBlocks.MVP_BILLBOARD.getDefaultState(), 3);
 
         // #3 Bronze Right Pedestal & Full Square Backing (x: midX+3 .. midX+5, billboard 3x3 at y=topY+2 -> cabY1=topY+5.84)
         for (int x = midX + 3; x <= midX + 5; x++) {
@@ -573,6 +577,7 @@ public final class PitArenaManager {
         DestroyerScore second = list != null && list.size() > 1 ? list.get(1) : null;
         DestroyerScore third = list != null && list.size() > 2 ? list.get(2) : null;
 
+        updateBillboardEntity(world, new BlockPos(midX - 3, topY + 11, podiumZ), 0, 6, 2, null);
         updateBillboardEntity(world, new BlockPos(midX - 2, topY + 4, podiumZ), 1, 4, 4, first);
         updateBillboardEntity(world, new BlockPos(midX - 6, topY + 3, podiumZ), 2, 3, 3, second);
         updateBillboardEntity(world, new BlockPos(midX + 3, topY + 2, podiumZ), 3, 3, 3, third);

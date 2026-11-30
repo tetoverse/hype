@@ -1,6 +1,7 @@
 package com.hype.client.avatar;
 
 import com.hype.block.MvpBillboardBlockEntity;
+import com.hype.client.ui.TitleScreenStudioHelper;
 import com.hype.i18n.HypeText;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.render.LightmapTextureManager;
@@ -41,6 +42,10 @@ public class MvpBillboardBlockEntityRenderer implements BlockEntityRenderer<MvpB
     public void render(MvpBillboardBlockEntity entity, float tickDelta, MatrixStack matrices, VertexConsumerProvider vertexConsumers, int light, int overlay) {
         int rank = entity.getRank();
         float W = entity.getWidthBlocks();
+        if (rank == 0) {
+            renderStadiumMarquee(W, entity.getHeightBlocks(), matrices, vertexConsumers);
+            return;
+        }
 
         // Strictly 1:1 square portrait inside cabinet
         float photoSize = W - 0.28f;
@@ -68,8 +73,10 @@ public class MvpBillboardBlockEntityRenderer implements BlockEntityRenderer<MvpB
         String url = entity.getAvatarUrl();
         String name = entity.getViewerName();
         boolean hasViewer = name != null && !name.isBlank();
-        String effectiveUrl = (url != null && !url.isBlank()) ? url : (hasViewer ? "sim://" + name : "sim://MVP" + rank);
-        Identifier avatarTex = AvatarTextureCache.getOrRequest(effectiveUrl);
+        String effectiveUrl = (url != null && !url.isBlank()) ? url : (hasViewer ? "sim://" + name : "");
+        Identifier avatarTex = effectiveUrl.isEmpty()
+            ? AvatarTextureCache.DEFAULT_TEXTURE
+            : AvatarTextureCache.getOrRequest(effectiveUrl);
 
         int fullLight = LightmapTextureManager.MAX_LIGHT_COORDINATE;
 
@@ -90,7 +97,6 @@ public class MvpBillboardBlockEntityRenderer implements BlockEntityRenderer<MvpB
         frontQuad(solidVc, entry, fullLight, 38, 38, 48,
             px0 - 0.06f, py0 - 0.06f, px1 + 0.06f, py1 + 0.06f, 0.93f);
         float brLen = 0.34f;
-        float brThk = 0.055f;
         // Top-left & Top-right brackets
         frontQuad(solidVc, entry, fullLight, rr, rg, rb, px0 - 0.06f, py1 + 0.01f, px0 - 0.06f + brLen, py1 + 0.065f, 0.942f);
         frontQuad(solidVc, entry, fullLight, rr, rg, rb, px0 - 0.06f, py1 - brLen + 0.065f, px0 - 0.005f, py1 + 0.065f, 0.942f);
@@ -106,7 +112,7 @@ public class MvpBillboardBlockEntityRenderer implements BlockEntityRenderer<MvpB
         frontQuad(solidVc, entry, fullLight, 15, 15, 20,
             cabX0 + 0.08f, cabY0 + 0.09f, cabX1 - 0.08f, py0 - 0.08f, 0.932f);
 
-        // 5. Giant crisp full-bright 1:1 square profile photo
+        // 5. Giant crisp full-bright 1:1 square profile photo (or crisp 'h' emblem while waiting)
         VertexConsumer avatarVc = vertexConsumers.getBuffer(RenderLayer.getEntitySolid(avatarTex));
         texturedFrontQuad(avatarVc, entry, fullLight, px0, py0, px1, py1, 0.952f);
 
@@ -124,11 +130,54 @@ public class MvpBillboardBlockEntityRenderer implements BlockEntityRenderer<MvpB
 
             String scoreShown = hasViewer
                 ? entity.getDestroyedBlocks() + " " + HypeText.tr("blok", "blk")
-                : "-";
+                : "hype";
             float subScale = bodyScale * 0.85f;
             drawShadowedWorldText(matrices, vertexConsumers, fullLight,
                 scoreShown, W * 0.5f, py0 - 0.36f, 0.968f, subScale, rankColor);
         }
+
+        matrices.pop();
+    }
+
+    private static void renderStadiumMarquee(float W, float H, MatrixStack matrices, VertexConsumerProvider vertexConsumers) {
+        int fullLight = LightmapTextureManager.MAX_LIGHT_COORDINATE;
+        float cabX0 = -0.12f;
+        float cabX1 = W + 0.12f;
+        float cabY0 = -0.06f;
+        float cabY1 = H + 0.08f;
+
+        matrices.push();
+        MatrixStack.Entry entry = matrices.peek();
+        VertexConsumer solidVc = vertexConsumers.getBuffer(RenderLayer.getEntitySolid(PURE_WHITE_TEX));
+
+        // Dark 3D marquee cabinet + crimson top bar & gold accent rails
+        boxCabinet(solidVc, entry, fullLight, cabX0, cabY0, 0.0f, cabX1, cabY1, 0.92f);
+        frontQuad(solidVc, entry, fullLight, 201, 64, 64, cabX0, cabY1 - 0.09f, cabX1, cabY1, 0.93f);
+        frontQuad(solidVc, entry, fullLight, 212, 163, 56, cabX0 + 0.04f, cabY0 + 0.03f, cabX1 - 0.04f, cabY0 + 0.07f, 0.93f);
+
+        // Divider bar between 'h' badge and ||hype wordmark
+        float badgeSize = Math.min(1.36f, H - 0.56f);
+        float bx0 = 0.36f;
+        float by0 = (H - badgeSize) * 0.5f;
+        float divX = bx0 + badgeSize + 0.22f;
+        frontQuad(solidVc, entry, fullLight, 54, 54, 68, divX, 0.34f, divX + 0.04f, H - 0.34f, 0.935f);
+
+        // Left square prism 'h' badge
+        VertexConsumer badgeVc = vertexConsumers.getBuffer(RenderLayer.getEntitySolid(TitleScreenStudioHelper.BADGE_TEX));
+        texturedFrontQuad(badgeVc, entry, fullLight, bx0, by0, bx0 + badgeSize, by0 + badgeSize, 0.95f);
+
+        // Right transparent crisp ||hype wordmark preserving 1024:416 aspect ratio
+        float wordX0 = divX + 0.24f;
+        float availW = Math.max(1.0f, W - wordX0 - 0.30f);
+        float maxH = Math.max(0.6f, H - 0.52f);
+        float aspect = 1024f / 416f;
+        float wordH = Math.min(maxH, availW / aspect);
+        float wordW = wordH * aspect;
+        float wy0 = (H - wordH) * 0.5f;
+        float wx0 = wordX0 + (availW - wordW) * 0.5f;
+
+        VertexConsumer wordVc = vertexConsumers.getBuffer(RenderLayer.getEntityTranslucent(TitleScreenStudioHelper.WORDMARK_TEX));
+        texturedFrontQuad(wordVc, entry, fullLight, wx0, wy0, wx0 + wordW, wy0 + wordH, 0.955f);
 
         matrices.pop();
     }

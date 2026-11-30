@@ -9,7 +9,10 @@
     "TitleScreenMixin",
     "TitleScreenUiMixin",
     "GameMenuScreenMixin",
-    "CreateWorldScreenMixin"
+    "CreateWorldScreenMixin",
+    "LogoDrawerMixin",
+    "SplashOverlayMixin",
+    "IconsMixin"
   ],
   "injectors": {
     "defaultRequire": 1

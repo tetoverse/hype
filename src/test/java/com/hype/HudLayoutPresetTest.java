@@ -18,7 +18,8 @@ class HudLayoutPresetTest {
         "gift_guide", new int[]{186, 106},
         "goal_bar", new int[]{186, 36},
         "event_feed", new int[]{182, 97},
-        "leaderboard", new int[]{182, 97}
+        "leaderboard", new int[]{182, 97},
+        "brand_mark", new int[]{92, 24}
     );
 
     @Test
@@ -91,6 +92,6 @@ class HudLayoutPresetTest {
         assertEquals("tnt_cukur_klasik", cfg.system.activeProfileId);
         assertFalse(cfg.system.ttsTemplate.isBlank());
         assertEquals("https://hype.iloveteto.com", cfg.system.licenseServerUrl);
-        assertEquals(7, cfg.hud.widgets.size());
+        assertEquals(8, cfg.hud.widgets.size());
     }
 }

@@ -97,23 +97,7 @@ def generate_hype_misc_and_block():
     # Pure 16x16 white for crisp 3D quad tinting
     white = Image.new("RGBA", (16, 16), (255, 255, 255, 255))
     white.save(MISC_DIR / "white.png")
-
-    # 64x64 studio obsidian monogram tile for unloaded avatar blocks
-    av = Image.new("RGBA", (64, 64), (22, 22, 28, 255))
-    d = ImageDraw.Draw(av)
-    d.rectangle([0, 0, 63, 63], outline=(46, 46, 56, 255), width=2)
-    d.rectangle([5, 5, 58, 58], outline=(34, 34, 42, 255), width=1)
-    # Crimson corner ticks
-    d.rectangle([2, 2, 10, 4], fill=C_CRIMSON)
-    d.rectangle([2, 2, 4, 10], fill=C_CRIMSON)
-    d.rectangle([53, 59, 61, 61], fill=C_BORDER_GOLD)
-    d.rectangle([59, 53, 61, 61], fill=C_BORDER_GOLD)
-    # Clean crisp geometric lowercase 'h' monogram centered
-    d.rectangle([22, 16, 27, 47], fill=C_TEXT)
-    d.rectangle([27, 29, 39, 33], fill=C_TEXT)
-    d.rectangle([37, 29, 42, 47], fill=C_TEXT)
-    d.rectangle([22, 16, 27, 19], fill=C_CRIMSON)
-    av.save(BLOCK_DIR / "avatar_default.png")
+    # Note: avatar_default.png is produced by extract_brand_logos.py from the master logo.
 
 
 def generate_widget_sprites():

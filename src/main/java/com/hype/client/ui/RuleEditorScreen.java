@@ -294,11 +294,12 @@ public class RuleEditorScreen extends Screen {
 
         HypeUiTheme.drawStudioCard(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentWarn(), true);
         ctx.fill(px + 3, py + 1, px + panelW - 1, py + 28, HypeUiTheme.panel());
-        String title = HypeText.tr("Kural Düzenleyici", "Rule Editor") + " - " + draft.name;
-        if (this.textRenderer.getWidth(title) > panelW - 28) {
-            title = this.textRenderer.trimToWidth(title, Math.max(40, panelW - 34)) + "..";
+        TitleScreenStudioHelper.drawBrandHeaderLogo(ctx, px + 12, py + 8, false);
+        String title = HypeText.tr("Kural Düzenleyici", "Rule Editor") + " • " + draft.name;
+        if (this.textRenderer.getWidth(title) > panelW - 80) {
+            title = this.textRenderer.trimToWidth(title, Math.max(40, panelW - 86)) + "..";
         }
-        ctx.drawText(this.textRenderer, title, px + 14, py + 12, HypeUiTheme.textPrimary(), false);
+        ctx.drawText(this.textRenderer, title, px + 70, py + 11, HypeUiTheme.textPrimary(), false);
         ctx.fill(px + 1, py + 28, px + panelW - 1, py + 29, HypeUiTheme.border());
         ctx.fill(px + 1, py + panelH - 34, px + panelW - 1, py + panelH - 33, HypeUiTheme.border());
 

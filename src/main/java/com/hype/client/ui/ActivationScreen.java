@@ -141,8 +141,8 @@ public class ActivationScreen extends Screen {
         ctx.fill(cx + 3, cy + 1, cx + cardW - 1, cy + 56, HypeUiTheme.panel());
         ctx.fill(cx + 3, cy + 56, cx + cardW - 1, cy + 57, HypeUiTheme.border());
 
-        ctx.drawText(this.textRenderer, HypeText.get("license.title"), cx + 20, cy + 18, HypeUiTheme.textPrimary(), false);
-        ctx.drawText(this.textRenderer, HypeText.get("license.subtitle"), cx + 20, cy + 36, HypeUiTheme.textSecondary(), false);
+        TitleScreenStudioHelper.drawBrandHeaderLogo(ctx, cx + 18, cy + 14, true);
+        ctx.drawText(this.textRenderer, HypeText.get("license.subtitle"), cx + 18, cy + 38, HypeUiTheme.textSecondary(), false);
 
         String statusMsg;
         int statusColor;

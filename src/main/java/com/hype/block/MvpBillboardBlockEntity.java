@@ -50,7 +50,7 @@ public class MvpBillboardBlockEntity extends BlockEntity {
     }
 
     public void setMvpData(int rank, int widthBlocks, int heightBlocks, String viewerName, String avatarUrl, int destroyedBlocks) {
-        this.rank = Math.max(1, Math.min(3, rank));
+        this.rank = Math.max(0, Math.min(3, rank));
         this.widthBlocks = Math.max(2, Math.min(8, widthBlocks));
         this.heightBlocks = Math.max(2, Math.min(8, heightBlocks));
         this.viewerName = viewerName == null ? "" : viewerName;
@@ -76,7 +76,7 @@ public class MvpBillboardBlockEntity extends BlockEntity {
     @Override
     protected void readNbt(NbtCompound nbt, RegistryWrapper.WrapperLookup registryLookup) {
         super.readNbt(nbt, registryLookup);
-        this.rank = nbt.contains("Rank") ? Math.max(1, Math.min(3, nbt.getInt("Rank"))) : 1;
+        this.rank = nbt.contains("Rank") ? Math.max(0, Math.min(3, nbt.getInt("Rank"))) : 1;
         this.widthBlocks = nbt.contains("WidthBlocks") ? Math.max(2, Math.min(8, nbt.getInt("WidthBlocks"))) : 4;
         this.heightBlocks = nbt.contains("HeightBlocks") ? Math.max(2, Math.min(8, nbt.getInt("HeightBlocks"))) : 4;
         this.viewerName = nbt.getString("ViewerName");

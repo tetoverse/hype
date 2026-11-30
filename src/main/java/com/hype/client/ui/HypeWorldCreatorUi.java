@@ -163,7 +163,7 @@ public class HypeWorldCreatorUi {
         ctx.fill(px + 3, py + 1, px + panelW - 1, py + 28, HypeUiTheme.panel());
         ctx.fill(px + 3, py + 28, px + panelW - 1, py + 29, HypeUiTheme.border());
 
-        ctx.drawText(tr, "hype studio", px + 10, py + 10, HypeUiTheme.textPrimary(), false);
+        TitleScreenStudioHelper.drawBrandHeaderLogo(ctx, px + 10, py + 8, true);
         String subtitle = HypeText.tr("Yeni Stüdyo Dünyası • Void", "New Studio World • Void");
         int subW = tr.getWidth(subtitle);
         ctx.drawText(tr, subtitle, px + panelW - subW - 10, py + 10, HypeUiTheme.textSecondary(), false);

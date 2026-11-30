@@ -7,21 +7,108 @@ import com.hype.i18n.HypeText;
 import com.hype.license.LicenseManager;
 import com.hype.live.LiveService;
 import com.hype.live.LiveSessionState;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.resource.InputSupplier;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
+
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
- * Helper holding all custom studio menu backdrop and header drawing outside com.hype.mixin.*.
+ * Helper holding custom studio branding textures, TitleScreen/SplashOverlay wordmarks,
+ * GLFW window icon streams, and pause header badges outside com.hype.mixin.*.
  */
 public final class TitleScreenStudioHelper {
+    public static final Identifier WORDMARK_TEX = Identifier.of(HypeMod.MOD_ID, "textures/gui/hype_wordmark.png");
+    public static final Identifier MARK_LIGHT_TEX = Identifier.of(HypeMod.MOD_ID, "textures/gui/hype_mark_light.png");
+    public static final Identifier BADGE_TEX = Identifier.of(HypeMod.MOD_ID, "textures/gui/hype_badge.png");
+
     private TitleScreenStudioHelper() {}
 
     public static boolean isCustomThemeEnabled() {
         return ConfigManager.get().config().system.customMenuThemeEnabled;
+    }
+
+    public static void drawBrandHeaderLogo(DrawContext ctx, int x, int y, boolean withTag) {
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        ctx.drawTexture(MARK_LIGHT_TEX, x, y, 12, 12, 0, 0, 256, 256, 256, 256);
+        ctx.drawTexture(WORDMARK_TEX, x + 16, y - 1, 35, 14, 0, 0, 1024, 416, 1024, 416);
+        RenderSystem.disableBlend();
+        if (withTag) {
+            TextRenderer tr = MinecraftClient.getInstance().textRenderer;
+            if (tr != null) {
+                ctx.drawText(tr, "STUDIO", x + 55, y + 3, HypeUiTheme.textSecondary(), false);
+            }
+        }
+    }
+
+    public static void renderTitleWordmarkLogo(DrawContext ctx, int screenWidth, float alpha, int y) {
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        ctx.setShaderColor(1.0f, 1.0f, 1.0f, alpha);
+
+        // Exact 1024:416 (2.4615:1) ratio sized to stay clear of Singleplayer button even at 427x240
+        int logoW = 148;
+        int logoH = 60;
+        int lx = (screenWidth - logoW) / 2;
+        int ly = Math.max(28, y - 2);
+        ctx.drawTexture(WORDMARK_TEX, lx, ly, logoW, logoH, 0, 0, 1024, 416, 1024, 416);
+
+        TextRenderer tr = MinecraftClient.getInstance().textRenderer;
+        if (tr != null && alpha > 0.25f) {
+            String sub = "STUDIO  •  TIKTOK LIVE";
+            int sw = tr.getWidth(sub) + 12;
+            int sx = (screenWidth - sw) / 2;
+            int sy = ly + logoH + 2;
+            ctx.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+            HypeUiTheme.drawPanel(ctx, sx, sy, sw, 12, HypeUiTheme.withAlpha(0x16161C, alpha), HypeUiTheme.withAlpha(0x2E2E36, alpha));
+            int textCol = HypeUiTheme.withAlpha(0xC9923A, alpha);
+            ctx.drawText(tr, sub, sx + 6, sy + 2, textCol, false);
+        }
+
+        ctx.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+        RenderSystem.disableBlend();
+    }
+
+    public static void renderSplashWordmark(DrawContext ctx) {
+        int sw = ctx.getScaledWindowWidth();
+        int sh = ctx.getScaledWindowHeight();
+        int w = Math.max(120, Math.min(230, sw - 48));
+        int h = Math.max(48, Math.round(w * 416f / 1024f));
+        int x = (sw - w) / 2;
+        int y = (sh - h) / 2 - 12;
+
+        // Preserve vanilla SplashOverlay fade alpha (already bound on ShaderColor), switch away from additive blend
+        RenderSystem.defaultBlendFunc();
+        ctx.drawTexture(WORDMARK_TEX, x, y, w, h, 0, 0, 1024, 416, 1024, 416);
+    }
+
+    public static List<InputSupplier<InputStream>> getWindowIcons() {
+        int[] sizes = {16, 32, 48, 128, 256};
+        List<InputSupplier<InputStream>> out = new ArrayList<>(sizes.length);
+        for (int sz : sizes) {
+            String resPath = "/assets/hype/textures/icons/icon_" + sz + "x" + sz + ".png";
+            try (InputStream is = TitleScreenStudioHelper.class.getResourceAsStream(resPath)) {
+                if (is == null) {
+                    return null;
+                }
+                byte[] bytes = is.readAllBytes();
+                out.add(() -> new ByteArrayInputStream(bytes));
+            } catch (IOException e) {
+                return null;
+            }
+        }
+        return out;
     }
 
     public static void renderBackdrop(DrawContext ctx, int width, int height, TextRenderer tr) {
@@ -48,18 +135,18 @@ public final class TitleScreenStudioHelper {
         ctx.fill(width - 28, height - 30, width - 12, height - 29, markCol);
         ctx.fill(width - 13, height - 45, width - 12, height - 29, markCol);
 
-        // Top studio header strip
+        // Top studio header strip with authentic brand mark + wordmark
         ctx.fill(0, 0, width, 28, 0xFF16161C);
         ctx.fill(0, 27, width, 28, HypeUiTheme.border());
         ctx.fill(0, 0, 3, 28, HypeUiTheme.accentLive());
+        drawBrandHeaderLogo(ctx, 10, 8, false);
 
         // Bottom studio status footer
         ctx.fill(0, height - 20, width, height, 0xFF141419);
         ctx.fill(0, height - 20, width, height - 19, HypeUiTheme.border());
 
         if (tr != null) {
-            ctx.drawText(tr, "hype studio", 10, 10, HypeUiTheme.textPrimary(), false);
-            int bx = 10 + tr.getWidth("hype studio") + 10;
+            int bx = 10 + 56;
             String badge = "TikTok LIVE";
             int bw = tr.getWidth(badge) + 8;
             if (bx + bw + 124 < width) {
@@ -78,13 +165,13 @@ public final class TitleScreenStudioHelper {
 
     public static void renderPauseHeader(DrawContext ctx, int width, TextRenderer tr) {
         if (!isCustomThemeEnabled() || tr == null) return;
-        String brand = "hype studio";
         boolean live = LiveService.get().getState().getStatus() == LiveSessionState.ConnectionStatus.CONNECTED;
         String status = live ? HypeText.get("status.connected") : HypeText.get("status.disconnected");
         GameModeType mode = ConfigManager.get().config().system.activeGameMode;
         String modeTxt = mode != null ? mode.label(HypeText.isTurkish()) : "";
 
-        int contentW = tr.getWidth(brand) + tr.getWidth(status) + (modeTxt.isEmpty() ? 0 : tr.getWidth(modeTxt) + 18) + 34;
+        int brandW = 54;
+        int contentW = brandW + tr.getWidth(status) + (modeTxt.isEmpty() ? 0 : tr.getWidth(modeTxt) + 18) + 32;
         int pillW = Math.min(width - 16, contentW);
         int x = 8;
         int y = 8;
@@ -95,8 +182,8 @@ public final class TitleScreenStudioHelper {
             live ? HypeUiTheme.accentLive() : HypeUiTheme.accentWarn(),
             false
         );
-        ctx.drawText(tr, brand, x + 8, y + 6, HypeUiTheme.textPrimary(), false);
-        int sx = x + 14 + tr.getWidth(brand);
+        drawBrandHeaderLogo(ctx, x + 7, y + 4, false);
+        int sx = x + 7 + brandW + 4;
         sx += HypeUiTheme.drawPill(
             ctx, tr, sx, y + 4, status,
             live ? 0xFF183022 : 0xFF1B1B22,
