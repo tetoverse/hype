@@ -165,7 +165,7 @@ public class RuleEngine {
         return copy;
     }
 
-    public int getLikeProgress(String ruleId) {
+    public synchronized int getLikeProgress(String ruleId) {
         return likeCounters.getOrDefault(ruleId, 0);
     }
 }

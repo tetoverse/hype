@@ -208,19 +208,27 @@ public class HypeConfig {
         public boolean avatarTriggerComment = false;
         public int avatarResolution = 64;
 
-        public TntProfile tntNormal = new TntProfile(50, 3.0f, 1, 14.0, 3.5, true, "{user}");
-        public TntProfile tntFast = new TntProfile(20, 2.8f, 1, 12.0, 3.5, true, "{user}");
-        public TntProfile tntMega = new TntProfile(60, 6.0f, 1, 16.0, 2.0, true, "{user} MEGA");
-        public TntProfile tntRain = new TntProfile(35, 3.2f, 10, 18.0, 4.5, true, "{user}");
+        public boolean fuseWaitsForLanding = true;
+        public int impactFuseTicks = 18;
+        public boolean dynamicSpawnHeight = true;
+        public boolean stadiumThemeEnabled = true;
+        public boolean mvpPodiumEnabled = true;
+        public boolean mvpLiveUpdate = false;
+
+        public TntProfile tntNormal = new TntProfile(50, 3.0f, 1, 8.0, 3.5, true, "{user}");
+        public TntProfile tntFast = new TntProfile(20, 2.8f, 1, 7.0, 3.5, true, "{user}");
+        public TntProfile tntMega = new TntProfile(60, 6.0f, 1, 9.0, 2.0, true, "{user} MEGA");
+        public TntProfile tntRain = new TntProfile(35, 3.2f, 10, 10.0, 4.5, true, "{user}");
 
         public void ensureDefaults() {
             if (arenaOrigin == null) arenaOrigin = new Pos3(0, 64, 0);
-            if (tntNormal == null) tntNormal = new TntProfile(50, 3.0f, 1, 14.0, 3.5, true, "{user}");
-            if (tntFast == null) tntFast = new TntProfile(20, 2.8f, 1, 12.0, 3.5, true, "{user}");
-            if (tntMega == null) tntMega = new TntProfile(60, 6.0f, 1, 16.0, 2.0, true, "{user} MEGA");
-            if (tntRain == null) tntRain = new TntProfile(35, 3.2f, 10, 18.0, 4.5, true, "{user}");
+            if (tntNormal == null) tntNormal = new TntProfile(50, 3.0f, 1, 8.0, 3.5, true, "{user}");
+            if (tntFast == null) tntFast = new TntProfile(20, 2.8f, 1, 7.0, 3.5, true, "{user}");
+            if (tntMega == null) tntMega = new TntProfile(60, 6.0f, 1, 9.0, 2.0, true, "{user} MEGA");
+            if (tntRain == null) tntRain = new TntProfile(35, 3.2f, 10, 10.0, 4.5, true, "{user}");
             if (avatarBlockMode == null) avatarBlockMode = AvatarBlockMode.PER_BLOCK;
             if (avatarResolution < 16) avatarResolution = 64;
+            if (impactFuseTicks < 4) impactFuseTicks = 18;
         }
     }
 
@@ -231,6 +239,8 @@ public class HypeConfig {
         public Pos3 finishPos = new Pos3(-21, 149, 3);
         public List<Pos3> checkpoints = new ArrayList<>();
         public int fallY = -28;
+        public int fallDropThreshold = 6;
+        public boolean fallOnGroundEnabled = true;
         public boolean autoRespawnOnFall = true;
         public boolean clearAreaBeforeBuild = true;
         public int blocksPerTickBuild = 4096;
@@ -261,6 +271,7 @@ public class HypeConfig {
             if (mapOrigin == null) mapOrigin = new Pos3(0, 0, 0);
             if (startPos == null) startPos = new Pos3(0, -11, 0);
             if (finishPos == null) finishPos = new Pos3(-21, 149, 3);
+            if (fallDropThreshold < 0) fallDropThreshold = 6;
             if (checkpoints == null || (useEmbeddedSpiralDefaults && checkpoints.isEmpty())) {
                 checkpoints = defaultSpiralCheckpoints();
             }
@@ -315,6 +326,11 @@ public class HypeConfig {
 
         public int bigAlertMinCoins = 50;
         public float bigAlertDurationSec = 3.5f;
+        public boolean giftToastEnabled = true;
+        public int giftToastMinCoins = 1;
+        public int giftAlertMaxCards = 3;
+        public boolean leaderboardShowMvpDestroyers = true;
+        public boolean showLikeTntProgress = true;
         public int giftGuideMaxRows = 6;
         public int eventFeedMaxRows = 5;
         public int leaderboardMaxRows = 5;
@@ -329,6 +345,8 @@ public class HypeConfig {
         public void ensureDefaults() {
             if (preset == null) preset = HudPreset.HORIZONTAL_16_9;
             if (goalType == null) goalType = GoalType.LIKES;
+            if (giftAlertMaxCards < 1) giftAlertMaxCards = 3;
+            if (giftToastMinCoins < 1) giftToastMinCoins = 1;
             if (widgets == null || widgets.isEmpty()) {
                 widgets = new LinkedHashMap<>();
                 applyPreset(preset);
@@ -348,22 +366,22 @@ public class HypeConfig {
         public static Map<String, WidgetLayout> buildPreset(HudPreset preset) {
             Map<String, WidgetLayout> map = new LinkedHashMap<>();
             if (preset == HudPreset.VERTICAL_9_16) {
-                map.put("live_bar", new WidgetLayout(true, 0.35, 0.015, 0.85f, 0.92f));
-                map.put("game_bar", new WidgetLayout(true, 0.35, 0.085, 0.85f, 0.92f));
-                map.put("queue_pill", new WidgetLayout(true, 0.40, 0.195, 0.85f, 0.92f));
-                map.put("gift_guide", new WidgetLayout(true, 0.35, 0.255, 0.80f, 0.88f));
-                map.put("goal_bar", new WidgetLayout(true, 0.35, 0.48, 0.80f, 0.90f));
-                map.put("event_feed", new WidgetLayout(true, 0.35, 0.57, 0.80f, 0.88f));
-                map.put("leaderboard", new WidgetLayout(true, 0.35, 0.77, 0.80f, 0.88f));
+                map.put("live_bar", new WidgetLayout(true, 0.35, 0.015, 0.72f, 0.92f));
+                map.put("game_bar", new WidgetLayout(true, 0.35, 0.085, 0.72f, 0.92f));
+                map.put("queue_pill", new WidgetLayout(true, 0.40, 0.21, 0.72f, 0.92f));
+                map.put("gift_guide", new WidgetLayout(true, 0.35, 0.26, 0.68f, 0.88f));
+                map.put("goal_bar", new WidgetLayout(true, 0.35, 0.47, 0.68f, 0.90f));
+                map.put("event_feed", new WidgetLayout(true, 0.35, 0.55, 0.68f, 0.88f));
+                map.put("leaderboard", new WidgetLayout(true, 0.35, 0.75, 0.68f, 0.88f));
             } else {
                 // Default 16:9 Horizontal layout (verified zero overlap at 640x360 and 960x540)
-                map.put("live_bar", new WidgetLayout(true, 0.015, 0.02, 0.95f, 0.92f));
-                map.put("game_bar", new WidgetLayout(true, 0.35, 0.02, 0.95f, 0.92f));
-                map.put("queue_pill", new WidgetLayout(true, 0.40, 0.145, 0.95f, 0.92f));
-                map.put("gift_guide", new WidgetLayout(true, 0.015, 0.13, 0.92f, 0.90f));
-                map.put("goal_bar", new WidgetLayout(true, 0.015, 0.42, 0.92f, 0.90f));
-                map.put("event_feed", new WidgetLayout(true, 0.75, 0.02, 0.92f, 0.90f));
-                map.put("leaderboard", new WidgetLayout(true, 0.75, 0.28, 0.92f, 0.90f));
+                map.put("live_bar", new WidgetLayout(true, 0.015, 0.02, 0.85f, 0.92f));
+                map.put("game_bar", new WidgetLayout(true, 0.35, 0.02, 0.88f, 0.92f));
+                map.put("queue_pill", new WidgetLayout(true, 0.40, 0.17, 0.88f, 0.92f));
+                map.put("gift_guide", new WidgetLayout(true, 0.015, 0.11, 0.85f, 0.90f));
+                map.put("goal_bar", new WidgetLayout(true, 0.015, 0.38, 0.85f, 0.90f));
+                map.put("event_feed", new WidgetLayout(true, 0.75, 0.02, 0.85f, 0.90f));
+                map.put("leaderboard", new WidgetLayout(true, 0.75, 0.27, 0.85f, 0.90f));
             }
             return map;
         }
@@ -371,6 +389,7 @@ public class HypeConfig {
 
     public static class SystemConfig {
         public String language = "tr";
+        public boolean customMenuThemeEnabled = true;
         public boolean soundsEnabled = true;
         public float soundVolume = 0.8f;
 

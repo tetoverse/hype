@@ -12,13 +12,13 @@ import static org.junit.jupiter.api.Assertions.*;
 class HudLayoutPresetTest {
 
     private static final Map<String, int[]> WORST_CASE_BASE_SIZES = Map.of(
-        "live_bar", new int[]{210, 24},
-        "game_bar", new int[]{200, 40},
-        "queue_pill", new int[]{128, 18},
-        "gift_guide", new int[]{172, 92},
-        "goal_bar", new int[]{172, 32},
-        "event_feed", new int[]{166, 80},
-        "leaderboard", new int[]{166, 80}
+        "live_bar", new int[]{236, 30},
+        "game_bar", new int[]{226, 56},
+        "queue_pill", new int[]{144, 20},
+        "gift_guide", new int[]{186, 106},
+        "goal_bar", new int[]{186, 36},
+        "event_feed", new int[]{182, 97},
+        "leaderboard", new int[]{182, 97}
     );
 
     @Test

@@ -9,7 +9,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Thread-safe snapshot of live stream metrics, feed entries, leaderboard, and latest avatar.
+ * Thread-safe snapshot of live stream metrics, feed entries (with avatars),
+ * leaderboard, and multi-card stacked gift alerts.
  */
 public class LiveSessionState {
     public enum ConnectionStatus {
@@ -18,11 +19,30 @@ public class LiveSessionState {
         CONNECTED
     }
 
-    public record FeedEntry(String text, long timestampMs, int accentType) {}
+    public record FeedEntry(String text, String avatarUrl, long timestampMs, int accentType) {}
 
     public record GifterScore(String name, String avatarUrl, long coins) {}
 
-    public record BigAlert(String title, String subtitle, String avatarUrl, long expiresAtMs) {}
+    public record BigAlert(
+        String viewerName,
+        String giftLabel,
+        String actionSummary,
+        int coins,
+        String avatarUrl,
+        boolean spotlight,
+        long createdAtMs,
+        long expiresAtMs
+    ) {
+        public String title() {
+            return viewerName;
+        }
+
+        public String subtitle() {
+            return actionSummary == null || actionSummary.isBlank()
+                ? giftLabel
+                : (giftLabel + " -> " + actionSummary);
+        }
+    }
 
     private volatile ConnectionStatus status = ConnectionStatus.DISCONNECTED;
     private volatile String statusDetail = "";
@@ -33,8 +53,8 @@ public class LiveSessionState {
 
     private volatile String latestAvatarUser = "";
     private volatile String latestAvatarUrl = "";
-    private volatile BigAlert activeBigAlert = null;
 
+    private final Deque<BigAlert> activeAlerts = new ArrayDeque<>();
     private final Deque<FeedEntry> feed = new ArrayDeque<>();
     private final Map<String, GifterScore> gifters = new LinkedHashMap<>();
 
@@ -102,22 +122,68 @@ public class LiveSessionState {
         this.latestAvatarUrl = url == null ? "" : url;
     }
 
-    public BigAlert getActiveBigAlert() {
-        BigAlert alert = this.activeBigAlert;
-        if (alert != null && System.currentTimeMillis() > alert.expiresAtMs()) {
-            this.activeBigAlert = null;
-            return null;
+    public synchronized BigAlert getActiveBigAlert() {
+        List<BigAlert> list = getActiveAlerts(1);
+        return list.isEmpty() ? null : list.get(0);
+    }
+
+    public synchronized List<BigAlert> getActiveAlerts(int maxCards) {
+        long now = System.currentTimeMillis();
+        activeAlerts.removeIf(a -> a == null || now > a.expiresAtMs());
+        List<BigAlert> out = new ArrayList<>(Math.max(1, maxCards));
+        for (BigAlert a : activeAlerts) {
+            out.add(a);
+            if (out.size() >= Math.max(1, maxCards)) {
+                break;
+            }
         }
-        return alert;
+        return out;
     }
 
     public void triggerBigAlert(String title, String subtitle, String avatarUrl, float durationSec) {
-        long ms = Math.max(1000L, (long) (durationSec * 1000f));
-        this.activeBigAlert = new BigAlert(title, subtitle, avatarUrl == null ? "" : avatarUrl, System.currentTimeMillis() + ms);
+        pushGiftAlert(title, subtitle, "", 0, avatarUrl, true, durationSec, 5);
+    }
+
+    public synchronized void pushGiftAlert(
+        String viewerName,
+        String giftLabel,
+        String actionSummary,
+        int coins,
+        String avatarUrl,
+        boolean spotlight,
+        float durationSec,
+        int maxRetained
+    ) {
+        long now = System.currentTimeMillis();
+        long durMs = Math.max(1000L, (long) (durationSec * 1000f));
+        activeAlerts.removeIf(a -> a == null || now > a.expiresAtMs());
+        activeAlerts.addFirst(new BigAlert(
+            viewerName == null ? "Viewer" : viewerName,
+            giftLabel == null ? "Gift" : giftLabel,
+            actionSummary == null ? "" : actionSummary,
+            Math.max(0, coins),
+            avatarUrl == null ? "" : avatarUrl,
+            spotlight,
+            now,
+            now + durMs
+        ));
+        int cap = Math.max(1, Math.min(8, maxRetained));
+        while (activeAlerts.size() > cap) {
+            activeAlerts.removeLast();
+        }
     }
 
     public synchronized void pushFeed(String text, int accentType) {
-        feed.addFirst(new FeedEntry(text, System.currentTimeMillis(), accentType));
+        pushFeed(text, "", accentType);
+    }
+
+    public synchronized void pushFeed(String text, String avatarUrl, int accentType) {
+        feed.addFirst(new FeedEntry(
+            text == null ? "" : text,
+            avatarUrl == null ? "" : avatarUrl,
+            System.currentTimeMillis(),
+            accentType
+        ));
         while (feed.size() > 30) {
             feed.removeLast();
         }
@@ -153,6 +219,6 @@ public class LiveSessionState {
         totalDiamonds = 0;
         feed.clear();
         gifters.clear();
-        activeBigAlert = null;
+        activeAlerts.clear();
     }
 }

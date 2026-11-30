@@ -27,18 +27,41 @@ import java.util.Locale;
 import java.util.Map;
 
 /**
- * Flat, zero-gradient, zero-neon live HUD for hype.
+ * Editorial / esports-telemetry broadcast HUD for hype.
+ * Strictly flat matte palette, zero gradients, zero neon glow, bundled 16x16 studio icons.
  */
 public final class HypeHudRenderer implements HudRenderCallback {
     private static final HypeHudRenderer INSTANCE = new HypeHudRenderer();
+
+    private static final Identifier ICON_LIVE = icon("live");
+    private static final Identifier ICON_VIEWERS = icon("viewers");
+    private static final Identifier ICON_LIKE = icon("like");
+    private static final Identifier ICON_DIAMOND = icon("diamond");
+    private static final Identifier ICON_TNT = icon("tnt");
+    private static final Identifier ICON_CROWN = icon("crown");
+    private static final Identifier ICON_CLOCK = icon("clock");
+    private static final Identifier ICON_FLAG = icon("flag");
+    private static final Identifier ICON_QUEUE = icon("queue");
+    private static final Identifier ICON_BOLT = icon("bolt");
+
     private double smoothedBar = 0.0;
 
     public record WidgetSize(int w, int h) {}
+
+    private record GuideEntry(String trigger, String action, boolean isTnt, boolean isPositive) {}
 
     private HypeHudRenderer() {}
 
     public static HypeHudRenderer get() {
         return INSTANCE;
+    }
+
+    private static Identifier icon(String name) {
+        return Identifier.of("hype", "textures/gui/icons/" + name + ".png");
+    }
+
+    private static void drawIcon(DrawContext ctx, Identifier tex, int x, int y, int size) {
+        ctx.drawTexture(tex, x, y, size, size, 0, 0, 16, 16, 16, 16);
     }
 
     @Override
@@ -51,8 +74,10 @@ public final class HypeHudRenderer implements HudRenderCallback {
         HypeConfig.HudConfig hud = ConfigManager.get().config().hud;
         if (!hud.enabled) return;
 
-        renderAllWidgets(ctx, mc.textRenderer, mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight(), false);
-        renderBigAlert(ctx, mc.textRenderer, mc.getWindow().getScaledWidth(), mc.getWindow().getScaledHeight());
+        int sw = mc.getWindow().getScaledWidth();
+        int sh = mc.getWindow().getScaledHeight();
+        renderAllWidgets(ctx, mc.textRenderer, sw, sh, false);
+        renderGiftAlerts(ctx, mc.textRenderer, sw, sh, hud);
     }
 
     public Map<String, int[]> renderAllWidgets(DrawContext ctx, TextRenderer tr, int sw, int sh, boolean previewMode) {
@@ -99,31 +124,35 @@ public final class HypeHudRenderer implements HudRenderCallback {
 
     private WidgetSize computeBaseSize(String id, HypeConfig cfg, boolean previewMode) {
         HypeConfig.HudConfig hud = cfg.hud;
+        GameModeType mode = cfg.system.activeGameMode;
         return switch (id) {
-            case "live_bar" -> new WidgetSize(210, 24);
-            case "game_bar" -> new WidgetSize(200, 40);
-            case "queue_pill" -> new WidgetSize(128, 18);
+            case "live_bar" -> new WidgetSize(236, 30);
+            case "game_bar" -> new WidgetSize(226, 56);
+            case "queue_pill" -> new WidgetSize(144, 20);
             case "gift_guide" -> {
-                int actual = countGuideRows(hud.giftGuideMaxRows);
-                int rows = previewMode ? Math.max(2, actual) : Math.max(1, actual);
-                yield new WidgetSize(172, 20 + rows * 12);
+                int actual = countGuideRows(hud.giftGuideMaxRows, mode);
+                int rows = previewMode ? Math.max(3, actual) : Math.max(1, actual);
+                yield new WidgetSize(186, 22 + rows * 14);
             }
             case "event_feed" -> {
                 int feedCount = LiveService.get().getState().getFeedSnapshot(hud.eventFeedMaxRows).size();
                 int rows = previewMode
                     ? Math.max(2, Math.min(hud.eventFeedMaxRows, feedCount == 0 ? 2 : feedCount))
                     : Math.max(1, Math.min(hud.eventFeedMaxRows, Math.max(1, feedCount)));
-                yield new WidgetSize(166, 20 + rows * 12);
+                yield new WidgetSize(182, 22 + rows * 15);
             }
-            case "goal_bar" -> new WidgetSize(172, 32);
+            case "goal_bar" -> new WidgetSize(186, 36);
             case "leaderboard" -> {
-                int topCount = LiveService.get().getState().getTopGifters(hud.leaderboardMaxRows).size();
+                int count = mode == GameModeType.PIT_TNT && hud.leaderboardShowMvpDestroyers
+                    ? Math.max(PitArenaManager.get().getRoundTopDestroyers(hud.leaderboardMaxRows).size(),
+                        LiveService.get().getState().getTopGifters(hud.leaderboardMaxRows).size())
+                    : LiveService.get().getState().getTopGifters(hud.leaderboardMaxRows).size();
                 int rows = previewMode
-                    ? Math.max(2, Math.min(hud.leaderboardMaxRows, topCount == 0 ? 2 : topCount))
-                    : Math.max(1, Math.min(hud.leaderboardMaxRows, Math.max(1, topCount)));
-                yield new WidgetSize(166, 20 + rows * 12);
+                    ? Math.max(2, Math.min(hud.leaderboardMaxRows, count == 0 ? 3 : count))
+                    : Math.max(1, Math.min(hud.leaderboardMaxRows, Math.max(1, count)));
+                yield new WidgetSize(182, 22 + rows * 15);
             }
-            default -> new WidgetSize(120, 24);
+            default -> new WidgetSize(128, 24);
         };
     }
 
@@ -133,212 +162,505 @@ public final class HypeHudRenderer implements HudRenderCallback {
         boolean isTr = HypeText.isTurkish();
 
         switch (id) {
-            case "live_bar" -> {
-                var connStatus = live.getStatus();
-                int dotColor = previewMode || connStatus == LiveSessionState.ConnectionStatus.CONNECTED
-                    ? HypeUiTheme.accentLive()
-                    : (connStatus == LiveSessionState.ConnectionStatus.CONNECTING ? HypeUiTheme.accentWarn() : 0xFF555562);
-                ctx.fill(6, 7, 13, 14, dotColor);
-
-                String user = live.getActiveUsername().isBlank()
-                    ? HypeText.tr("@yayinci", "@streamer")
-                    : "@" + live.getActiveUsername().replace("@", "");
-                int viewers = previewMode && live.getViewers() == 0 ? 142 : live.getViewers();
-                long likes = previewMode && live.getTotalLikes() == 0 ? 18400 : live.getTotalLikes();
-                long dia = previewMode && live.getTotalDiamonds() == 0 ? 320 : live.getTotalDiamonds();
-
-                String avUrl = live.getLatestAvatarUrl();
-                if ((avUrl == null || avUrl.isBlank()) && previewMode) avUrl = "sim://Ahmet";
-                boolean hasAvatar = avUrl != null && !avUrl.isBlank();
-
-                String line = trim(tr, user, 72) + " | " + viewers + "v | " + compactNum(likes) + "L | " + compactNum(dia) + "D";
-                ctx.drawText(tr, trim(tr, line, hasAvatar ? (w - 42) : (w - 24)), 18, 8, HypeUiTheme.textPrimary(), false);
-
-                if (hasAvatar) {
-                    Identifier tex = AvatarTextureCache.getOrRequest(avUrl);
-                    ctx.drawTexture(tex, w - 20, 4, 16, 16, 0, 0, 16, 16, 16, 16);
-                    HypeUiTheme.drawBorder(ctx, w - 20, 4, 16, 16, HypeUiTheme.border());
-                }
-            }
-            case "game_bar" -> {
-                if (cfg.system.activeGameMode == GameModeType.PARKOUR) {
-                    if (SpiralMapBuilder.get().isBuilding()) {
-                        float prog = SpiralMapBuilder.get().getProgress();
-                        String phaseTxt = SpiralMapBuilder.get().getBuildPhaseLabel() + " " + Math.round(prog * 100) + "%";
-                        ctx.drawText(tr, trim(tr, phaseTxt, w - 14), 7, 6, HypeUiTheme.textPrimary(), false);
-                        HypeUiTheme.drawFlatBar(ctx, 7, 20, w - 14, 10, prog, 0xFF101014, HypeUiTheme.accentWarn(), HypeUiTheme.border());
-                    } else {
-                        ParkourManager pk = ParkourManager.get();
-                        double pct = previewMode ? 48.0 : pk.getProgressPercent();
-                        if (Double.isNaN(smoothedBar) || Double.isInfinite(smoothedBar)) smoothedBar = 0.0;
-                        smoothedBar += (pct / 100.0 - smoothedBar) * 0.25;
-                        String extra = pk.getActiveEffectsSummary();
-                        String tail = !extra.isBlank()
-                            ? extra
-                            : (pk.getBestTimeSec() > 0
-                                ? HypeText.tr("Enİyi:", "Best:") + pk.getBestTimeSec() + "s"
-                                : HypeText.tr("Düşme:", "Falls:") + pk.getFalls());
-                        String header = "CP " + pk.getCurrentCheckpoint() + "/" + pk.getTotalCheckpoints()
-                            + " | " + pk.getElapsedSeconds() + "s | " + tail;
-                        ctx.drawText(tr, trim(tr, header, w - 14), 7, 6, HypeUiTheme.textPrimary(), false);
-                        HypeUiTheme.drawFlatBar(ctx, 7, 20, w - 14, 10, smoothedBar, 0xFF101014, HypeUiTheme.accentPositive(), HypeUiTheme.border());
-                    }
-                } else {
-                    PitArenaManager pit = PitArenaManager.get();
-                    double pct = previewMode && !pit.isArenaBuilt() ? 64.0 : pit.getFillPercent();
-                    if (Double.isNaN(smoothedBar) || Double.isInfinite(smoothedBar)) smoothedBar = 0.0;
-                    smoothedBar += (pct / 100.0 - smoothedBar) * 0.25;
-                    int secs = previewMode && !pit.isArenaBuilt() ? 134 : pit.getRemainingSeconds();
-                    String header = String.format("%s %d%%  |  %ds  |  W:%d L:%d",
-                        HypeText.tr("Çukur", "Pit"), Math.round(pct), secs, pit.getWins(), pit.getLosses());
-                    ctx.drawText(tr, trim(tr, header, w - 14), 7, 6, HypeUiTheme.textPrimary(), false);
-                    HypeUiTheme.drawFlatBar(ctx, 7, 20, w - 14, 10, smoothedBar, 0xFF101014, HypeUiTheme.accentPositive(), HypeUiTheme.border());
-                }
-            }
-            case "queue_pill" -> {
-                int q = previewMode ? 24 : LiveService.get().getActionQueue().getPendingCount();
-                int tnt = previewMode ? 42 : LiveService.get().getActionQueue().getPendingTntCount();
-                String txt = HypeText.tr("Kuyruk: ", "Queue: ") + q + (tnt > 0 ? " (" + tnt + " TNT)" : "");
-                ctx.drawText(tr, trim(tr, txt, w - 12), 7, 5, HypeUiTheme.accentWarn(), false);
-            }
-            case "gift_guide" -> {
-                ctx.drawText(tr, HypeText.tr("HEDİYE REHBERİ", "GIFT GUIDE"), 7, 5, HypeUiTheme.textSecondary(), false);
-                ctx.fill(6, 15, w - 6, 16, HypeUiTheme.border());
-                List<String> lines = buildGuideLines(cfg.hud.giftGuideMaxRows, isTr);
-                if (lines.isEmpty()) {
-                    if (previewMode) {
-                        lines = List.of("300 Like -> 2x TNT", "Rose -> 1x TNT");
-                    } else {
-                        ctx.drawText(tr, HypeText.tr("Bekleniyor...", "Waiting..."), 7, 19, HypeUiTheme.textSecondary(), false);
-                        break;
-                    }
-                }
-                int maxLines = Math.max(1, (h - 20) / 12);
-                int y = 19;
-                int drawn = 0;
-                for (String line : lines) {
-                    if (drawn >= maxLines) break;
-                    ctx.drawText(tr, trim(tr, line, w - 14), 7, y, HypeUiTheme.textPrimary(), false);
-                    y += 12;
-                    drawn++;
-                }
-            }
-            case "event_feed" -> {
-                ctx.drawText(tr, HypeText.tr("CANLI AKIŞ", "LIVE FEED"), 7, 5, HypeUiTheme.textSecondary(), false);
-                ctx.fill(6, 15, w - 6, 16, HypeUiTheme.border());
-                var entries = live.getFeedSnapshot(cfg.hud.eventFeedMaxRows);
-                int maxLines = Math.max(1, (h - 20) / 12);
-                int y = 19;
-                if (entries.isEmpty()) {
-                    if (previewMode) {
-                        ctx.drawText(tr, "Ali -> Rose x5", 7, y, HypeUiTheme.textPrimary(), false);
-                        ctx.drawText(tr, "Selin +300 like", 7, y + 12, HypeUiTheme.accentPositive(), false);
-                    } else {
-                        ctx.drawText(tr, HypeText.tr("Bekleniyor...", "Waiting..."), 7, y, HypeUiTheme.textSecondary(), false);
-                    }
-                } else {
-                    int drawn = 0;
-                    for (var fe : entries) {
-                        if (drawn >= maxLines) break;
-                        int col = fe.accentType() == 2 ? HypeUiTheme.accentWarn()
-                            : (fe.accentType() == 1 ? HypeUiTheme.accentPositive() : HypeUiTheme.textPrimary());
-                        ctx.drawText(tr, trim(tr, fe.text(), w - 14), 7, y, col, false);
-                        y += 12;
-                        drawn++;
-                    }
-                }
-            }
-            case "goal_bar" -> {
-                long cur = cfg.hud.goalType == HypeConfig.GoalType.DIAMONDS ? live.getTotalDiamonds() : live.getTotalLikes();
-                long target = LiveService.get().getCurrentGoalTarget();
-                if (previewMode && cur == 0) cur = Math.round(target * 0.72);
-                String label = (cfg.hud.goalLabel == null || cfg.hud.goalLabel.isBlank()) ? "Goal" : cfg.hud.goalLabel;
-                String txt = trim(tr, label, 74) + ": " + compactNum(cur) + " / " + compactNum(target);
-                ctx.drawText(tr, trim(tr, txt, w - 14), 7, 5, HypeUiTheme.textPrimary(), false);
-                HypeUiTheme.drawFlatBar(ctx, 7, 17, w - 14, 9, (double) cur / Math.max(1L, target), 0xFF101014, HypeUiTheme.accentLive(), HypeUiTheme.border());
-            }
-            case "leaderboard" -> {
-                ctx.drawText(tr, HypeText.tr("TOP GÖNDERENLER", "TOP GIFTERS"), 7, 5, HypeUiTheme.textSecondary(), false);
-                ctx.fill(6, 15, w - 6, 16, HypeUiTheme.border());
-                var top = live.getTopGifters(cfg.hud.leaderboardMaxRows);
-                int maxLines = Math.max(1, (h - 20) / 12);
-                int y = 19;
-                if (top.isEmpty()) {
-                    if (previewMode) {
-                        ctx.drawText(tr, "1. Ahmet", 7, y, HypeUiTheme.accentWarn(), false);
-                        int sw1 = tr.getWidth("450D");
-                        ctx.drawText(tr, "450D", w - 7 - sw1, y, HypeUiTheme.accentWarn(), false);
-                        ctx.drawText(tr, "2. Kerem", 7, y + 12, HypeUiTheme.textPrimary(), false);
-                        int sw2 = tr.getWidth("180D");
-                        ctx.drawText(tr, "180D", w - 7 - sw2, y + 12, HypeUiTheme.textSecondary(), false);
-                    } else {
-                        ctx.drawText(tr, HypeText.tr("Bekleniyor...", "Waiting..."), 7, y, HypeUiTheme.textSecondary(), false);
-                    }
-                } else {
-                    int rank = 1;
-                    int drawn = 0;
-                    for (var g : top) {
-                        if (drawn >= maxLines) break;
-                        int col = rank == 1 ? HypeUiTheme.accentWarn() : HypeUiTheme.textPrimary();
-                        String score = compactNum(g.coins()) + "D";
-                        int sw2 = tr.getWidth(score);
-                        String left = rank + ". " + g.name();
-                        ctx.drawText(tr, trim(tr, left, Math.max(20, w - 18 - sw2)), 7, y, col, false);
-                        ctx.drawText(tr, score, w - 7 - sw2, y, col, false);
-                        y += 12;
-                        rank++;
-                        drawn++;
-                    }
-                }
-            }
+            case "live_bar" -> renderLiveBar(ctx, tr, w, h, live, previewMode);
+            case "game_bar" -> renderGameBar(ctx, tr, w, h, cfg, previewMode, isTr);
+            case "queue_pill" -> renderQueuePill(ctx, tr, w, h, previewMode);
+            case "gift_guide" -> renderGiftGuide(ctx, tr, w, h, cfg, previewMode, isTr);
+            case "event_feed" -> renderEventFeed(ctx, tr, w, h, live, cfg, previewMode);
+            case "goal_bar" -> renderGoalBar(ctx, tr, w, h, live, cfg, previewMode);
+            case "leaderboard" -> renderLeaderboard(ctx, tr, w, h, live, cfg, previewMode);
         }
     }
 
-    private void renderBigAlert(DrawContext ctx, TextRenderer tr, int sw, int sh) {
-        LiveSessionState.BigAlert alert = LiveService.get().getState().getActiveBigAlert();
-        if (alert == null) return;
-        int w = 220;
-        int h = 42;
-        int x = (sw - w) / 2;
-        int y = Math.max(8, sh - 92);
+    private void renderLiveBar(DrawContext ctx, TextRenderer tr, int w, int h, LiveSessionState live, boolean previewMode) {
+        var status = live.getStatus();
+        boolean isLive = previewMode || status == LiveSessionState.ConnectionStatus.CONNECTED;
+        int railColor = isLive ? HypeUiTheme.accentLive()
+            : (status == LiveSessionState.ConnectionStatus.CONNECTING ? HypeUiTheme.accentWarn() : 0xFF4E4E5A);
+        ctx.fill(0, 0, 3, h, railColor);
 
-        HypeUiTheme.drawPanel(ctx, x, y, w, h, HypeUiTheme.bg(), HypeUiTheme.accentWarn());
-        ctx.fill(x, y, x + 3, y + h, HypeUiTheme.accentWarn());
+        String user = live.getActiveUsername().isBlank()
+            ? HypeText.tr("@yayinci", "@streamer")
+            : "@" + live.getActiveUsername().replace("@", "");
+        int viewers = previewMode && live.getViewers() == 0 ? 142 : live.getViewers();
+        long likes = previewMode && live.getTotalLikes() == 0 ? 18400 : live.getTotalLikes();
+        long dia = previewMode && live.getTotalDiamonds() == 0 ? 320 : live.getTotalDiamonds();
 
-        int textX = x + 10;
-        boolean hasAvatar = alert.avatarUrl() != null && !alert.avatarUrl().isBlank();
+        String avUrl = live.getLatestAvatarUrl();
+        if ((avUrl == null || avUrl.isBlank()) && previewMode) avUrl = "sim://Ahmet";
+        boolean hasAvatar = avUrl != null && !avUrl.isBlank();
+        int rightGuard = hasAvatar ? (w - 30) : (w - 6);
+
+        // Top row: LIVE pill + streamer name
+        String pillTxt = isLive ? "LIVE" : (status == LiveSessionState.ConnectionStatus.CONNECTING ? "SYNC" : "OFF");
+        int pillBg = isLive ? 0xFF3A181C : 0xFF222229;
+        int pw = HypeUiTheme.drawPill(ctx, tr, 6, 4, pillTxt, pillBg, railColor, isLive ? HypeUiTheme.textPrimary() : HypeUiTheme.textSecondary());
+        drawIcon(ctx, ICON_LIVE, 6 + pw + 4, 5, 8);
+        ctx.drawText(tr, trim(tr, user, Math.max(30, rightGuard - (6 + pw + 16))), 6 + pw + 14, 5, HypeUiTheme.textPrimary(), false);
+
+        // Bottom row: viewers + likes + diamonds with crisp icons
+        int mx = 7;
+        drawIcon(ctx, ICON_VIEWERS, mx, 18, 8);
+        String vStr = compactNum(viewers);
+        ctx.drawText(tr, vStr, mx + 10, 18, HypeUiTheme.textPrimary(), false);
+        mx += 14 + tr.getWidth(vStr) + 6;
+
+        drawIcon(ctx, ICON_LIKE, mx, 18, 8);
+        String lStr = compactNum(likes);
+        ctx.drawText(tr, lStr, mx + 10, 18, HypeUiTheme.textSecondary(), false);
+        mx += 14 + tr.getWidth(lStr) + 6;
+
+        if (mx + 22 < rightGuard) {
+            drawIcon(ctx, ICON_DIAMOND, mx, 18, 8);
+            ctx.drawText(tr, compactNum(dia), mx + 10, 18, HypeUiTheme.accentWarn(), false);
+        }
+
         if (hasAvatar) {
-            Identifier tex = AvatarTextureCache.getOrRequest(alert.avatarUrl());
-            ctx.drawTexture(tex, x + 8, y + 7, 28, 28, 0, 0, 28, 28, 28, 28);
-            HypeUiTheme.drawBorder(ctx, x + 8, y + 7, 28, 28, HypeUiTheme.border());
-            textX = x + 42;
+            int ax = w - 26;
+            Identifier tex = AvatarTextureCache.getOrRequest(avUrl);
+            ctx.drawTexture(tex, ax, 4, 22, 22, 0, 0, 22, 22, 22, 22);
+            HypeUiTheme.drawBorder(ctx, ax, 4, 22, 22, HypeUiTheme.border());
         }
-        int maxTextW = hasAvatar ? (w - 50) : (w - 20);
-        ctx.drawText(tr, trim(tr, alert.title(), maxTextW), textX, y + 9, HypeUiTheme.accentWarn(), false);
-        ctx.drawText(tr, trim(tr, alert.subtitle(), maxTextW), textX, y + 23, HypeUiTheme.textPrimary(), false);
     }
 
-    private static List<String> buildGuideLines(int maxRows, boolean isTr) {
+    private void renderGameBar(DrawContext ctx, TextRenderer tr, int w, int h, HypeConfig cfg, boolean previewMode, boolean isTr) {
+        if (cfg.system.activeGameMode == GameModeType.PARKOUR) {
+            ctx.fill(0, 0, 3, h, HypeUiTheme.accentPositive());
+            if (SpiralMapBuilder.get().isBuilding()) {
+                float prog = SpiralMapBuilder.get().getProgress();
+                drawIcon(ctx, ICON_FLAG, 7, 5, 8);
+                String phaseTxt = SpiralMapBuilder.get().getBuildPhaseLabel() + " " + Math.round(prog * 100) + "%";
+                ctx.drawText(tr, trim(tr, phaseTxt, w - 24), 18, 5, HypeUiTheme.accentWarn(), false);
+                HypeUiTheme.drawSegmentedBar(ctx, 7, 21, w - 14, 12, prog, 0xFF101014, HypeUiTheme.accentWarn(), HypeUiTheme.border());
+                return;
+            }
+
+            ParkourManager pk = ParkourManager.get();
+            int cp = previewMode ? 4 : pk.getCurrentCheckpoint();
+            int totalCp = Math.max(1, pk.getTotalCheckpoints());
+            int secs = previewMode ? 87 : pk.getElapsedSeconds();
+            int alt = previewMode ? 52 : pk.getPlayerAltitude();
+            double pct = previewMode ? 58.0 : pk.getProgressPercent();
+            if (Double.isNaN(smoothedBar) || Double.isInfinite(smoothedBar)) smoothedBar = 0.0;
+            smoothedBar += (pct / 100.0 - smoothedBar) * 0.25;
+
+            // Top strip: icon + mode + altitude + clock
+            drawIcon(ctx, ICON_FLAG, 7, 5, 8);
+            ctx.drawText(tr, isTr ? "SPİRAL PARKUR" : "SPIRAL PARKOUR", 18, 5, HypeUiTheme.textPrimary(), false);
+
+            String clk = formatClock(secs);
+            int cw = tr.getWidth(clk);
+            drawIcon(ctx, ICON_CLOCK, w - cw - 17, 5, 8);
+            ctx.drawText(tr, clk, w - cw - 6, 5, HypeUiTheme.accentWarn(), false);
+
+            // Middle: 8-node Checkpoint stepper track
+            int trackY = 18;
+            int nodes = Math.min(8, totalCp);
+            int trackX = 7;
+            int trackW = w - 14;
+            int slotW = trackW / (nodes + 2); // S + nodes + F
+            for (int n = 0; n <= nodes + 1; n++) {
+                int nx = trackX + n * slotW;
+                int nw = Math.max(6, slotW - 2);
+                boolean passed = (n == 0) || (n <= cp) || (n == nodes + 1 && pct >= 99.5);
+                boolean current = (n == cp && cp <= nodes);
+                int nBg = passed ? HypeUiTheme.accentPositive() : (current ? HypeUiTheme.accentWarn() : 0xFF141419);
+                int nBd = current ? HypeUiTheme.textPrimary() : HypeUiTheme.border();
+                HypeUiTheme.drawPanel(ctx, nx, trackY, nw, 10, nBg, nBd);
+                String lbl = n == 0 ? "S" : (n == nodes + 1 ? "F" : Integer.toString(n));
+                int lw = tr.getWidth(lbl);
+                ctx.drawText(tr, lbl, nx + (nw - lw) / 2, trackY + 1, passed ? 0xFF101014 : HypeUiTheme.textSecondary(), false);
+            }
+
+            HypeUiTheme.drawSegmentedBar(ctx, 7, 31, w - 14, 7, smoothedBar, 0xFF101014, HypeUiTheme.accentPositive(), HypeUiTheme.border());
+
+            // Bottom telemetry chips: Best | Falls | Alt | Effects
+            String best = pk.getBestTimeSec() > 0 ? ("Best " + formatClock(pk.getBestTimeSec())) : "Best -";
+            String falls = (isTr ? "Düşme:" : "Falls:") + (previewMode ? 2 : pk.getFalls());
+            String eff = pk.getActiveEffectsSummary();
+            String foot = best + "  •  " + falls + "  •  Y:" + alt + (eff.isBlank() ? "" : "  •  " + eff);
+            ctx.drawText(tr, trim(tr, foot, w - 14), 7, 42, eff.isBlank() ? HypeUiTheme.textSecondary() : HypeUiTheme.accentWarn(), false);
+            return;
+        }
+
+        // PIT & TNT Mode (3-zone studio telemetry)
+        ctx.fill(0, 0, 3, h, HypeUiTheme.accentLive());
+        PitArenaManager pit = PitArenaManager.get();
+        double pct = previewMode && !pit.isArenaBuilt() ? 64.0 : pit.getFillPercent();
+        if (Double.isNaN(smoothedBar) || Double.isInfinite(smoothedBar)) smoothedBar = 0.0;
+        smoothedBar += (pct / 100.0 - smoothedBar) * 0.25;
+        int secs = previewMode && !pit.isArenaBuilt() ? 134 : pit.getRemainingSeconds();
+        int filled = previewMode && !pit.isArenaBuilt() ? 1240 : pit.getFilledBlocks();
+        int total = previewMode && !pit.isArenaBuilt() ? 1936 : pit.getTotalVolume();
+
+        // Top row: TNT icon + title + W/L pill + countdown
+        drawIcon(ctx, ICON_TNT, 7, 5, 8);
+        ctx.drawText(tr, isTr ? "TNT ÇUKURU" : "TNT PIT", 18, 5, HypeUiTheme.textPrimary(), false);
+
+        int wlX = 18 + tr.getWidth(isTr ? "TNT ÇUKURU" : "TNT PIT") + 6;
+        String wl = "W:" + pit.getWins() + " L:" + pit.getLosses();
+        HypeUiTheme.drawPill(ctx, tr, wlX, 3, wl, 0xFF1E1E26, HypeUiTheme.border(), HypeUiTheme.textSecondary());
+
+        String clk = formatClock(secs);
+        int clkColor = secs <= 20 ? HypeUiTheme.accentLive() : (secs <= 45 ? HypeUiTheme.accentWarn() : HypeUiTheme.textPrimary());
+        int cw = tr.getWidth(clk);
+        drawIcon(ctx, ICON_CLOCK, w - cw - 17, 5, 8);
+        ctx.drawText(tr, clk, w - cw - 6, 5, clkColor, false);
+
+        // Middle: Segmented pit progress bar + numeric readout
+        int fillColor = pct >= 85 ? HypeUiTheme.accentPositive() : (pct >= 40 ? HypeUiTheme.accentWarn() : HypeUiTheme.accentLive());
+        HypeUiTheme.drawSegmentedBar(ctx, 7, 17, w - 58, 10, smoothedBar, 0xFF101014, fillColor, HypeUiTheme.border());
+        String pctStr = Math.round(pct) + "%";
+        int pw = tr.getWidth(pctStr);
+        ctx.drawText(tr, pctStr, w - 6 - pw, 18, HypeUiTheme.textPrimary(), false);
+        ctx.drawText(tr, filled + "/" + total, 7, 29, 0xFF7D7D8C, false);
+
+        // Right middle: Round MVP chip
+        var roundMvp = pit.getCurrentRoundMvp();
+        if (roundMvp != null || previewMode) {
+            String mvpName = roundMvp != null ? roundMvp.name() : "Ahmet";
+            int mvpBlk = roundMvp != null ? roundMvp.blocks() : 284;
+            String mvpTxt = trim(tr, mvpName, 62) + " " + mvpBlk + "b";
+            int mw = tr.getWidth(mvpTxt);
+            drawIcon(ctx, ICON_CROWN, w - mw - 17, 29, 8);
+            ctx.drawText(tr, mvpTxt, w - mw - 6, 29, HypeUiTheme.accentWarn(), false);
+        }
+
+        // Footer: Live Like-to-TNT progress mini-bar
+        if (cfg.hud.showLikeTntProgress) {
+            LiveService.LikeRuleProgress lp = LiveService.get().getActiveLikeRuleProgress();
+            int curL = lp != null ? lp.currentLikes() : (previewMode ? 185 : 0);
+            int maxL = lp != null ? lp.threshold() : 300;
+            if (previewMode && curL == 0) curL = Math.round(maxL * 0.62f);
+            String act = lp != null && !lp.actionLabel().isBlank() ? lp.actionLabel() : "2x TNT";
+
+            ctx.fill(6, 39, w - 6, 40, HypeUiTheme.border());
+            drawIcon(ctx, ICON_LIKE, 7, 43, 8);
+            String label = curL + "/" + maxL + " -> " + act;
+            ctx.drawText(tr, trim(tr, label, w - 76), 17, 43, HypeUiTheme.textSecondary(), false);
+            HypeUiTheme.drawFlatBar(ctx, w - 58, 43, 52, 8, (double) curL / Math.max(1, maxL), 0xFF101014, HypeUiTheme.accentLive(), HypeUiTheme.border());
+        }
+    }
+
+    private void renderQueuePill(DrawContext ctx, TextRenderer tr, int w, int h, boolean previewMode) {
+        ctx.fill(0, 0, 2, h, HypeUiTheme.accentWarn());
+        int q = previewMode ? 24 : LiveService.get().getActionQueue().getPendingCount();
+        int tnt = previewMode ? 42 : LiveService.get().getActionQueue().getPendingTntCount();
+        drawIcon(ctx, ICON_QUEUE, 6, 6, 8);
+        String txt = HypeText.tr("Kuyruk ", "Queue ") + q;
+        ctx.drawText(tr, txt, 17, 6, HypeUiTheme.textPrimary(), false);
+        if (tnt > 0) {
+            String tStr = tnt + " TNT";
+            int pw = tr.getWidth(tStr) + 8;
+            HypeUiTheme.drawPill(ctx, tr, w - pw - 5, 4, tStr, 0xFF33181C, HypeUiTheme.accentLive(), HypeUiTheme.textPrimary());
+        }
+    }
+
+    private void renderGiftGuide(DrawContext ctx, TextRenderer tr, int w, int h, HypeConfig cfg, boolean previewMode, boolean isTr) {
+        GameModeType mode = cfg.system.activeGameMode;
+        boolean parkour = mode == GameModeType.PARKOUR;
+        ctx.fill(0, 0, w, 17, HypeUiTheme.panel());
+        ctx.fill(0, 0, 3, 17, parkour ? HypeUiTheme.accentPositive() : HypeUiTheme.accentLive());
+        drawIcon(ctx, parkour ? ICON_FLAG : ICON_TNT, 7, 4, 8);
+        String header = parkour
+            ? (isTr ? "HEDİYE • PARKUR" : "GIFTS • PARKOUR")
+            : (mode == GameModeType.PIT_TNT
+                ? (isTr ? "HEDİYE • ÇUKUR" : "GIFTS • PIT")
+                : (isTr ? "HEDİYE REHBERİ" : "GIFT GUIDE"));
+        ctx.drawText(tr, header, 18, 5, HypeUiTheme.textPrimary(), false);
+        ctx.fill(0, 17, w, 18, HypeUiTheme.border());
+
+        List<GuideEntry> entries = buildGuideEntries(cfg.hud.giftGuideMaxRows, mode, isTr);
+        if (entries.isEmpty()) {
+            if (previewMode) {
+                entries = parkour
+                    ? List.of(
+                        new GuideEntry("Rose", "İtme", false, false),
+                        new GuideEntry("Doughnut", "Blok Sil", false, false),
+                        new GuideEntry("200 Like", "Hız 6s", false, true)
+                    )
+                    : List.of(
+                        new GuideEntry("300 Like", "2x TNT", true, false),
+                        new GuideEntry("Rose", "1x TNT", true, false),
+                        new GuideEntry("Doughnut", "MEGA TNT", true, false)
+                    );
+            } else {
+                ctx.drawText(tr, HypeText.tr("Bekleniyor...", "Waiting..."), 7, 22, HypeUiTheme.textSecondary(), false);
+                return;
+            }
+        }
+
+        int maxLines = Math.max(1, (h - 22) / 14);
+        int y = 20;
+        for (int i = 0; i < Math.min(entries.size(), maxLines); i++) {
+            GuideEntry ge = entries.get(i);
+            if ((i & 1) == 1) {
+                ctx.fill(2, y, w - 2, y + 13, 0x33262632);
+            }
+            int pillBg = ge.isTnt() ? 0xFF33181C : (ge.isPositive() ? 0xFF183022 : 0xFF28241A);
+            int pillBd = ge.isTnt() ? HypeUiTheme.accentLive() : (ge.isPositive() ? HypeUiTheme.accentPositive() : HypeUiTheme.accentWarn());
+            String act = trim(tr, ge.action(), 76);
+            int aw = tr.getWidth(act) + 8;
+            HypeUiTheme.drawPill(ctx, tr, w - aw - 5, y + 1, act, pillBg, pillBd, HypeUiTheme.textPrimary());
+            ctx.drawText(tr, trim(tr, ge.trigger(), Math.max(24, w - aw - 14)), 6, y + 3, HypeUiTheme.textPrimary(), false);
+            y += 14;
+        }
+    }
+
+    private void renderEventFeed(DrawContext ctx, TextRenderer tr, int w, int h, LiveSessionState live, HypeConfig cfg, boolean previewMode) {
+        ctx.fill(0, 0, w, 17, HypeUiTheme.panel());
+        ctx.fill(0, 0, 3, 17, HypeUiTheme.accentWarn());
+        drawIcon(ctx, ICON_BOLT, 7, 4, 8);
+        ctx.drawText(tr, HypeText.tr("CANLI AKIŞ", "LIVE FEED"), 18, 5, HypeUiTheme.textPrimary(), false);
+        ctx.fill(0, 17, w, 18, HypeUiTheme.border());
+
+        var entries = live.getFeedSnapshot(cfg.hud.eventFeedMaxRows);
+        int maxLines = Math.max(1, (h - 22) / 15);
+        int y = 20;
+        if (entries.isEmpty()) {
+            if (previewMode) {
+                entries = List.of(
+                    new LiveSessionState.FeedEntry("Ali -> Rose x5 (5x TNT)", "sim://Ali", 0L, 2),
+                    new LiveSessionState.FeedEntry("Selin +300 like", "sim://Selin", 0L, 1)
+                );
+            } else {
+                ctx.drawText(tr, HypeText.tr("Bekleniyor...", "Waiting..."), 7, 22, HypeUiTheme.textSecondary(), false);
+                return;
+            }
+        }
+        for (int i = 0; i < Math.min(entries.size(), maxLines); i++) {
+            var fe = entries.get(i);
+            if ((i & 1) == 1) {
+                ctx.fill(2, y, w - 2, y + 14, 0x33262632);
+            }
+            int rail = fe.accentType() == 2 ? HypeUiTheme.accentWarn()
+                : (fe.accentType() == 1 ? HypeUiTheme.accentPositive() : HypeUiTheme.border());
+            ctx.fill(2, y + 1, 4, y + 13, rail);
+
+            int textX = 7;
+            if (fe.avatarUrl() != null && !fe.avatarUrl().isBlank()) {
+                Identifier tex = AvatarTextureCache.getOrRequest(fe.avatarUrl());
+                ctx.drawTexture(tex, 6, y + 2, 11, 11, 0, 0, 11, 11, 11, 11);
+                textX = 20;
+            }
+            int col = fe.accentType() == 2 ? HypeUiTheme.accentWarn()
+                : (fe.accentType() == 1 ? HypeUiTheme.accentPositive() : HypeUiTheme.textPrimary());
+            ctx.drawText(tr, trim(tr, fe.text(), w - textX - 5), textX, y + 3, col, false);
+            y += 15;
+        }
+    }
+
+    private void renderGoalBar(DrawContext ctx, TextRenderer tr, int w, int h, LiveSessionState live, HypeConfig cfg, boolean previewMode) {
+        ctx.fill(0, 0, 3, h, HypeUiTheme.accentLive());
+        boolean isDia = cfg.hud.goalType == HypeConfig.GoalType.DIAMONDS;
+        long cur = isDia ? live.getTotalDiamonds() : live.getTotalLikes();
+        long target = LiveService.get().getCurrentGoalTarget();
+        if (previewMode && cur == 0) cur = Math.round(target * 0.72);
+        double pct = Math.min(1.0, (double) cur / Math.max(1L, target));
+        String label = (cfg.hud.goalLabel == null || cfg.hud.goalLabel.isBlank()) ? "Goal" : cfg.hud.goalLabel;
+
+        drawIcon(ctx, isDia ? ICON_DIAMOND : ICON_LIKE, 7, 5, 8);
+        ctx.drawText(tr, trim(tr, label, 74), 18, 5, HypeUiTheme.textPrimary(), false);
+
+        String nums = compactNum(cur) + "/" + compactNum(target) + " (" + Math.round(pct * 100) + "%)";
+        int nw = tr.getWidth(nums);
+        ctx.drawText(tr, nums, w - nw - 6, 5, HypeUiTheme.textSecondary(), false);
+        HypeUiTheme.drawSegmentedBar(ctx, 7, 19, w - 13, 10, pct, 0xFF101014, HypeUiTheme.accentLive(), HypeUiTheme.border());
+    }
+
+    private void renderLeaderboard(DrawContext ctx, TextRenderer tr, int w, int h, LiveSessionState live, HypeConfig cfg, boolean previewMode) {
+        boolean pitMode = cfg.system.activeGameMode == GameModeType.PIT_TNT && cfg.hud.leaderboardShowMvpDestroyers;
+        List<PitArenaManager.DestroyerScore> destroyers = pitMode
+            ? PitArenaManager.get().getRoundTopDestroyers(cfg.hud.leaderboardMaxRows)
+            : List.of();
+        boolean showMvp = pitMode && (!destroyers.isEmpty() || previewMode);
+
+        ctx.fill(0, 0, w, 17, HypeUiTheme.panel());
+        ctx.fill(0, 0, 3, 17, HypeUiTheme.accentWarn());
+        drawIcon(ctx, ICON_CROWN, 7, 4, 8);
+        String title = showMvp
+            ? HypeText.tr("TUR MVP • BLOK", "ROUND MVP • BLK")
+            : HypeText.tr("TOP DESTEKÇİLER", "TOP GIFTERS");
+        ctx.drawText(tr, title, 18, 5, HypeUiTheme.textPrimary(), false);
+        ctx.fill(0, 17, w, 18, HypeUiTheme.border());
+
+        int maxLines = Math.max(1, (h - 22) / 15);
+        int y = 20;
+
+        if (showMvp) {
+            if (destroyers.isEmpty() && previewMode) {
+                destroyers = List.of(
+                    new PitArenaManager.DestroyerScore("Ahmet", "sim://Ahmet", 284),
+                    new PitArenaManager.DestroyerScore("Kerem", "sim://Kerem", 190),
+                    new PitArenaManager.DestroyerScore("Selin", "sim://Selin", 115)
+                );
+            }
+            for (int i = 0; i < Math.min(destroyers.size(), maxLines); i++) {
+                var d = destroyers.get(i);
+                drawLeaderboardRow(ctx, tr, w, y, i + 1, d.name(), d.avatarUrl(), d.blocks() + "b");
+                y += 15;
+            }
+            return;
+        }
+
+        var top = live.getTopGifters(cfg.hud.leaderboardMaxRows);
+        if (top.isEmpty()) {
+            if (previewMode) {
+                top = List.of(
+                    new LiveSessionState.GifterScore("Ahmet", "sim://Ahmet", 450),
+                    new LiveSessionState.GifterScore("Kerem", "sim://Kerem", 180)
+                );
+            } else {
+                ctx.drawText(tr, HypeText.tr("Bekleniyor...", "Waiting..."), 7, 22, HypeUiTheme.textSecondary(), false);
+                return;
+            }
+        }
+        for (int i = 0; i < Math.min(top.size(), maxLines); i++) {
+            var g = top.get(i);
+            drawLeaderboardRow(ctx, tr, w, y, i + 1, g.name(), g.avatarUrl(), compactNum(g.coins()) + "D");
+            y += 15;
+        }
+    }
+
+    private static void drawLeaderboardRow(DrawContext ctx, TextRenderer tr, int w, int y, int rank, String name, String avatarUrl, String scoreText) {
+        if ((rank & 1) == 0) {
+            ctx.fill(2, y, w - 2, y + 14, 0x33262632);
+        }
+        int rankCol = switch (rank) {
+            case 1 -> 0xFFD4A338;
+            case 2 -> 0xFFB8BEC8;
+            case 3 -> 0xFFC27D48;
+            default -> HypeUiTheme.textSecondary();
+        };
+        String badge = "#" + rank;
+        HypeUiTheme.drawPill(ctx, tr, 5, y + 2, badge, 0xFF1A1A22, rankCol, rankCol);
+
+        int nameX = 28;
+        if (avatarUrl != null && !avatarUrl.isBlank()) {
+            Identifier tex = AvatarTextureCache.getOrRequest(avatarUrl);
+            ctx.drawTexture(tex, 27, y + 2, 11, 11, 0, 0, 11, 11, 11, 11);
+            nameX = 41;
+        }
+        int sw = tr.getWidth(scoreText);
+        ctx.drawText(tr, trim(tr, name, Math.max(24, w - nameX - sw - 10)), nameX, y + 3, rank == 1 ? HypeUiTheme.textPrimary() : HypeUiTheme.textSecondary(), false);
+        ctx.drawText(tr, scoreText, w - sw - 6, y + 3, rankCol, false);
+    }
+
+    private void renderGiftAlerts(DrawContext ctx, TextRenderer tr, int sw, int sh, HypeConfig.HudConfig hud) {
+        List<LiveSessionState.BigAlert> alerts = LiveService.get().getState().getActiveAlerts(Math.max(1, hud.giftAlertMaxCards));
+        if (alerts.isEmpty()) return;
+
+        long now = System.currentTimeMillis();
+        int cardW = Math.min(242, sw - 20);
+        int cardH = 42;
+        int baseX = (sw - cardW) / 2;
+
+        for (int i = 0; i < alerts.size(); i++) {
+            LiveSessionState.BigAlert alert = alerts.get(i);
+            int y = sh - 66 - i * (cardH + 5);
+            if (y < 6) break;
+
+            int railCol = alert.spotlight() ? HypeUiTheme.accentWarn() : HypeUiTheme.accentLive();
+            int cardBg = HypeUiTheme.withAlpha(HypeUiTheme.bg(), 0.94f);
+            HypeUiTheme.drawPanel(ctx, baseX, y, cardW, cardH, cardBg, railCol);
+            ctx.fill(baseX, y, baseX + 3, y + cardH, railCol);
+
+            int tx = baseX + 10;
+            boolean hasAvatar = alert.avatarUrl() != null && !alert.avatarUrl().isBlank();
+            if (hasAvatar) {
+                Identifier tex = AvatarTextureCache.getOrRequest(alert.avatarUrl());
+                ctx.drawTexture(tex, baseX + 7, y + 5, 30, 30, 0, 0, 30, 30, 30, 30);
+                HypeUiTheme.drawBorder(ctx, baseX + 7, y + 5, 30, 30, railCol);
+                tx = baseX + 43;
+            }
+
+            // Right coin badge
+            int coinBadgeW = 0;
+            if (alert.coins() > 0) {
+                String cStr = "+" + compactNum(alert.coins()) + "D";
+                coinBadgeW = tr.getWidth(cStr) + 8;
+                HypeUiTheme.drawPill(ctx, tr, baseX + cardW - coinBadgeW - 6, y + 6, cStr, 0xFF282218, HypeUiTheme.accentWarn(), HypeUiTheme.accentWarn());
+            }
+
+            int maxNameW = Math.max(40, (baseX + cardW - coinBadgeW - 10) - tx);
+            ctx.drawText(tr, trim(tr, alert.viewerName().toUpperCase(Locale.ROOT), maxNameW), tx, y + 7, railCol, false);
+
+            // Second line: Gift label + triggered action pill
+            String act = alert.actionSummary();
+            int actW = 0;
+            if (act != null && !act.isBlank()) {
+                String trimmedAct = trim(tr, act, 92);
+                actW = tr.getWidth(trimmedAct) + 8;
+                HypeUiTheme.drawPill(ctx, tr, baseX + cardW - actW - 6, y + 21, trimmedAct, 0xFF32181C, HypeUiTheme.accentLive(), HypeUiTheme.textPrimary());
+            }
+            int maxGiftW = Math.max(40, (baseX + cardW - actW - 10) - tx);
+            ctx.drawText(tr, trim(tr, alert.giftLabel(), maxGiftW), tx, y + 22, HypeUiTheme.textPrimary(), false);
+
+            // Bottom countdown hairline
+            long span = Math.max(1L, alert.expiresAtMs() - alert.createdAtMs());
+            double rem = Math.max(0.0, Math.min(1.0, (double) (alert.expiresAtMs() - now) / span));
+            int barW = (int) Math.round((cardW - 6) * rem);
+            if (barW > 0) {
+                ctx.fill(baseX + 3, y + cardH - 2, baseX + 3 + barW, y + cardH - 1, railCol);
+            }
+        }
+    }
+
+    private static List<GuideEntry> buildGuideEntries(int maxRows, GameModeType activeMode, boolean isTr) {
         var profile = ConfigManager.get().getActiveProfile();
-        List<String> out = new ArrayList<>();
+        List<GuideEntry> out = new ArrayList<>();
         if (profile == null || profile.rules == null) return out;
         for (HypeRule r : profile.rules) {
-            if (!r.enabled || !r.showInGuide) continue;
-            String label = (r.guideLabel != null && !r.guideLabel.isBlank()) ? r.guideLabel : (r.triggerSummary(isTr) + " -> " + r.name);
-            out.add(label);
+            if (r == null || !r.enabled || !r.showInGuide) continue;
+            if (r.gameModeFilter != null
+                && r.gameModeFilter != GameModeType.ALL
+                && activeMode != null
+                && activeMode != GameModeType.ALL
+                && r.gameModeFilter != activeMode) {
+                continue;
+            }
+            String trigger = r.triggerSummary(isTr);
+            String action = LiveService.summarizeActions(r.actions);
+            if (action.isBlank() && r.guideLabel != null && !r.guideLabel.isBlank()) {
+                action = r.guideLabel;
+            }
+            if (action.isBlank()) {
+                action = r.name;
+            }
+            boolean isTnt = r.actions != null && r.actions.stream().anyMatch(a -> a != null && a.type != null && a.type.isTntAction());
+            boolean isPos = !isTnt && r.actions != null && r.actions.stream().anyMatch(a -> a != null && a.type != null && (
+                a.type == com.hype.config.ActionType.PIT_FILL_BLOCKS
+                    || ("speed".equalsIgnoreCase(a.stringValue) || "slow_falling".equalsIgnoreCase(a.stringValue))
+            ));
+            out.add(new GuideEntry(trigger, action, isTnt, isPos));
             if (out.size() >= Math.max(1, maxRows)) break;
         }
         return out;
     }
 
-    private static int countGuideRows(int maxRows) {
+    private static int countGuideRows(int maxRows, GameModeType activeMode) {
         var profile = ConfigManager.get().getActiveProfile();
         if (profile == null || profile.rules == null) return 1;
         int c = 0;
         for (HypeRule r : profile.rules) {
-            if (r.enabled && r.showInGuide) c++;
+            if (r == null || !r.enabled || !r.showInGuide) continue;
+            if (r.gameModeFilter != null
+                && r.gameModeFilter != GameModeType.ALL
+                && activeMode != null
+                && activeMode != GameModeType.ALL
+                && r.gameModeFilter != activeMode) {
+                continue;
+            }
+            c++;
         }
         return Math.min(Math.max(1, maxRows), Math.max(1, c));
+    }
+
+    private static String formatClock(int totalSec) {
+        int s = Math.max(0, totalSec);
+        int m = s / 60;
+        int rem = s % 60;
+        return String.format(Locale.ROOT, "%02d:%02d", m, rem);
     }
 
     private static String compactNum(long v) {

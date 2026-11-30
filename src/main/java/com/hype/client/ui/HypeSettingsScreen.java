@@ -465,10 +465,20 @@ public class HypeSettingsScreen extends Screen {
                 new SettingsForm.ButtonDef(HypeText.tr("Skoru Sıfırla (W/L)", "Reset Score (W/L)"), HypeUiTheme.accentWarn(), () -> {
                     PitArenaManager.get().resetScore();
                     showToast(HypeText.tr("W/L sıfırlandı", "Score reset"), HypeUiTheme.accentWarn());
-                })
+                }),
+                new SettingsForm.ButtonDef(HypeText.tr("Podyumu Güncelle", "Refresh MVP Podium"), HypeUiTheme.accentPositive(), () ->
+                    runOnServer((world, player) -> PitArenaManager.get().refreshMvpPodiumFromRound(world),
+                        HypeText.tr("MVP podyumu güncellendi", "MVP podium refreshed"))
+                )
             ));
 
             f.sectionHeader(HypeText.tr("Arena Ölçü & Kuralları", "Arena Dimensions & Rules"));
+            f.toggleRow(HypeText.tr("Stadyum Teması", "Stadium Theme"), () -> p.stadiumThemeEnabled, v -> { p.stadiumThemeEnabled = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("Dev MVP Podyumu", "Giant MVP Podium"), () -> p.mvpPodiumEnabled, v -> { p.mvpPodiumEnabled = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("MVP Canlı Güncelle", "Live MVP Updates"), () -> p.mvpLiveUpdate, v -> { p.mvpLiveUpdate = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("İnince Patla (Hava Koruması)", "Fuse Waits For Landing"), () -> p.fuseWaitsForLanding, v -> { p.fuseWaitsForLanding = v; ConfigManager.get().saveConfig(); });
+            f.intRow(HypeText.tr("İniş Fitili (tick)", "Impact Fuse (ticks)"), () -> p.impactFuseTicks, 2, 4, 60, v -> { p.impactFuseTicks = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("Dinamik Düşüş Yüksekliği", "Dynamic Spawn Height"), () -> p.dynamicSpawnHeight, v -> { p.dynamicSpawnHeight = v; ConfigManager.get().saveConfig(); });
             f.intRow(HypeText.tr("Genişlik (X)", "Width (X)"), () -> p.width, 1, 3, 31, v -> { p.width = v; ConfigManager.get().saveConfig(); });
             f.intRow(HypeText.tr("Derinlik (Z)", "Depth (Z)"), () -> p.depth, 1, 3, 31, v -> { p.depth = v; ConfigManager.get().saveConfig(); });
             f.intRow(HypeText.tr("Yükseklik (Y)", "Height (Y)"), () -> p.height, 1, 3, 48, v -> { p.height = v; ConfigManager.get().saveConfig(); });
@@ -615,6 +625,8 @@ public class HypeSettingsScreen extends Screen {
 
         f.sectionHeader(HypeText.tr("Genel & Trol Parametreleri", "Parkour & Troll Tuning"));
         f.toggleRow(HypeText.tr("Kurmadan Önce Alanı Temizle", "Clear Area Before Build"), () -> pk.clearAreaBeforeBuild, v -> { pk.clearAreaBeforeBuild = v; ConfigManager.get().saveConfig(); });
+        f.toggleRow(HypeText.tr("Yere Düşünce Say", "Count Floor Touch Fall"), () -> pk.fallOnGroundEnabled, v -> { pk.fallOnGroundEnabled = v; ConfigManager.get().saveConfig(); });
+        f.intRow(HypeText.tr("Düşme Eşiği (blok)", "Fall Drop Threshold"), () -> pk.fallDropThreshold, 1, 0, 40, v -> { pk.fallDropThreshold = v; ConfigManager.get().saveConfig(); });
         f.intRow(HypeText.tr("Düşme Sınırı (Y)", "Fall Y"), () -> pk.fallY, 1, -256, 320, v -> { pk.fallY = v; ConfigManager.get().saveConfig(); });
         f.toggleRow(HypeText.tr("Düşünce Otomatik Dön", "Auto Respawn on Fall"), () -> pk.autoRespawnOnFall, v -> { pk.autoRespawnOnFall = v; ConfigManager.get().saveConfig(); });
         f.intRow(HypeText.tr("Kurulum Hızı (blok/tick)", "Build Speed (blk/tick)"), () -> pk.blocksPerTickBuild, 512, 256, 16384, v -> { pk.blocksPerTickBuild = v; ConfigManager.get().saveConfig(); });
@@ -682,6 +694,11 @@ public class HypeSettingsScreen extends Screen {
             f.doubleRow(HypeText.tr("Genel Ölçek", "Global Scale"), () -> (double) h.scaleGlobal, 0.05, 0.5, 2.0, v -> { h.scaleGlobal = v.floatValue(); ConfigManager.get().saveConfig(); });
             f.intRow(HypeText.tr("Büyük Hediye Min Coin", "Big Alert Min Coins"), () -> h.bigAlertMinCoins, 10, 1, 100000, v -> { h.bigAlertMinCoins = v; ConfigManager.get().saveConfig(); });
             f.doubleRow(HypeText.tr("Büyük Hediye Süresi (sn)", "Big Alert Dur (s)"), () -> (double) h.bigAlertDurationSec, 0.5, 1.0, 15.0, v -> { h.bigAlertDurationSec = v.floatValue(); ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("Hediye Kartı Göster", "Show Gift Cards"), () -> h.giftToastEnabled, v -> { h.giftToastEnabled = v; ConfigManager.get().saveConfig(); });
+            f.intRow(HypeText.tr("Hediye Kartı Min Coin", "Gift Card Min Coins"), () -> h.giftToastMinCoins, 1, 1, 100000, v -> { h.giftToastMinCoins = v; ConfigManager.get().saveConfig(); });
+            f.intRow(HypeText.tr("Max Eşzamanlı Kart", "Max Stacked Cards"), () -> h.giftAlertMaxCards, 1, 1, 5, v -> { h.giftAlertMaxCards = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("Liderlikte Tur MVP Göster", "Leaderboard Round MVP"), () -> h.leaderboardShowMvpDestroyers, v -> { h.leaderboardShowMvpDestroyers = v; ConfigManager.get().saveConfig(); });
+            f.toggleRow(HypeText.tr("Beğeni-TNT Çubuğu", "Like-to-TNT Bar"), () -> h.showLikeTntProgress, v -> { h.showLikeTntProgress = v; ConfigManager.get().saveConfig(); });
             f.cycleRow(HypeText.tr("Hedef Türü", "Goal Type"), () -> h.goalType.label(tr), () -> {
                 h.goalType = h.goalType == HypeConfig.GoalType.LIKES ? HypeConfig.GoalType.DIAMONDS : HypeConfig.GoalType.LIKES;
                 LiveService.get().resetGoalCycle();
@@ -749,7 +766,11 @@ public class HypeSettingsScreen extends Screen {
             GameModeType[] modes = {GameModeType.PIT_TNT, GameModeType.PARKOUR, GameModeType.NONE};
             int idx = 0;
             for (int i = 0; i < modes.length; i++) if (modes[i] == s.activeGameMode) idx = i;
-            s.activeGameMode = modes[(idx + 1) % modes.length];
+            ConfigManager.get().switchGameMode(modes[(idx + 1) % modes.length]);
+            clearAndInit();
+        });
+        f.toggleRow(HypeText.tr("Özel Menü Teması", "Custom Studio Menus"), () -> s.customMenuThemeEnabled, v -> {
+            s.customMenuThemeEnabled = v;
             ConfigManager.get().saveConfig();
         });
 

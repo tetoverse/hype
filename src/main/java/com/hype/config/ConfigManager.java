@@ -237,4 +237,26 @@ public final class ConfigManager {
             saveConfig();
         }
     }
+
+    public synchronized void switchGameMode(GameModeType mode) {
+        GameModeType target = mode == null ? GameModeType.PIT_TNT : mode;
+        config.system.activeGameMode = target;
+        if (target == GameModeType.PIT_TNT || target == GameModeType.PARKOUR) {
+            RuleProfile current = getActiveProfile();
+            if (current == null || current.gameMode != target) {
+                String preferredId = target == GameModeType.PIT_TNT ? "tnt_cukur_klasik" : "parkur_kaos";
+                if (profiles.containsKey(preferredId) && profiles.get(preferredId).gameMode == target) {
+                    config.system.activeProfileId = preferredId;
+                } else {
+                    for (RuleProfile p : profiles.values()) {
+                        if (p.gameMode == target) {
+                            config.system.activeProfileId = p.id;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        saveConfig();
+    }
 }

@@ -2,6 +2,7 @@ package com.hype.client.ui;
 
 import com.hype.config.ConfigManager;
 import com.hype.config.HypeConfig;
+import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 
 /**
@@ -92,5 +93,37 @@ public final class HypeUiTheme {
             ctx.fill(x + 1, y + 1, x + 1 + fillW, y + h - 1, fillColor);
         }
         drawBorder(ctx, x, y, w, h, borderColor);
+    }
+
+    /**
+     * Segmented broadcast telemetry bar with crisp 25/50/75% tick marks and 1px leading cap (zero gradients).
+     */
+    public static void drawSegmentedBar(DrawContext ctx, int x, int y, int w, int h, double progress, int trackColor, int fillColor, int borderColor) {
+        ctx.fill(x, y, x + w, y + h, trackColor);
+        double clamped = Math.max(0.0, Math.min(1.0, progress));
+        int innerW = Math.max(0, w - 2);
+        int fillW = (int) Math.round(innerW * clamped);
+        if (fillW > 0) {
+            ctx.fill(x + 1, y + 1, x + 1 + fillW, y + h - 1, fillColor);
+            if (fillW >= 2 && h >= 5) {
+                int capX = x + fillW;
+                ctx.fill(capX, y + 1, capX + 1, y + h - 1, 0xFFF0F0F2);
+            }
+        }
+        if (innerW >= 32 && h >= 6) {
+            for (int q = 1; q <= 3; q++) {
+                int tx = x + 1 + (innerW * q) / 4;
+                ctx.fill(tx, y + 1, tx + 1, y + h - 1, 0x55101014);
+            }
+        }
+        drawBorder(ctx, x, y, w, h, borderColor);
+    }
+
+    public static int drawPill(DrawContext ctx, TextRenderer tr, int x, int y, String text, int bgColor, int borderColor, int textColor) {
+        String s = text == null ? "" : text;
+        int pw = tr.getWidth(s) + 8;
+        drawPanel(ctx, x, y, pw, 11, bgColor, borderColor);
+        ctx.drawText(tr, s, x + 4, y + 2, textColor, false);
+        return pw;
     }
 }

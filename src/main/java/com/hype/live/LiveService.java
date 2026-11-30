@@ -3,8 +3,12 @@ package com.hype.live;
 import com.hype.config.ActionSpec;
 import com.hype.config.ActionType;
 import com.hype.config.ConfigManager;
+import com.hype.config.GameModeType;
 import com.hype.config.HypeConfig;
 import com.hype.config.HypeRule;
+import com.hype.config.RuleProfile;
+import com.hype.config.TriggerType;
+import com.hype.i18n.HypeText;
 
 import java.util.List;
 import java.util.Locale;
@@ -159,13 +163,33 @@ public final class LiveService {
         }
     }
 
+    public record LikeRuleProgress(int currentLikes, int threshold, String actionLabel) {}
+
+    public LikeRuleProgress getActiveLikeRuleProgress() {
+        RuleProfile profile = ConfigManager.get().getActiveProfile();
+        if (profile == null || profile.rules == null) return null;
+        GameModeType mode = ConfigManager.get().config().system.activeGameMode;
+        for (HypeRule r : profile.rules) {
+            if (r == null || !r.enabled || r.triggerType != TriggerType.LIKE_THRESHOLD) continue;
+            if (r.gameModeFilter != null && r.gameModeFilter != GameModeType.ALL
+                && mode != null && mode != GameModeType.ALL && r.gameModeFilter != mode) {
+                continue;
+            }
+            int threshold = Math.max(1, r.likeThreshold);
+            int cur = Math.min(threshold, Math.max(0, ruleEngine.getLikeProgress(r.id)));
+            String act = summarizeActions(r.actions);
+            return new LikeRuleProgress(cur, threshold, act);
+        }
+        return null;
+    }
+
     public void handleIncomingEvent(LiveEvent event) {
         if (event == null) return;
         HypeConfig cfg = ConfigManager.get().config();
 
-        updateStatsAndFeed(event, cfg);
         updateLatestAvatarIfConfigured(event, cfg.pit);
         List<QueuedAction> matched = enqueueMatches(event, cfg);
+        updateStatsAndFeed(event, matched, cfg);
         if (event.type() == LiveEventType.GIFT
             && cfg.system.ttsEnabled
             && event.totalCoins() >= cfg.system.ttsMinCoins
@@ -175,33 +199,82 @@ public final class LiveService {
         evaluateGoalAndViewers(state.getViewers());
     }
 
-    private void updateStatsAndFeed(LiveEvent event, HypeConfig cfg) {
+    private void updateStatsAndFeed(LiveEvent event, List<QueuedAction> matched, HypeConfig cfg) {
+        String av = (event.avatarUrl() != null && !event.avatarUrl().isBlank())
+            ? event.avatarUrl()
+            : ("sim://" + event.effectiveName());
         switch (event.type()) {
             case GIFT -> {
                 int total = event.totalCoins();
                 state.addDiamonds(total);
-                state.recordGifter(event.effectiveName(), event.avatarUrl(), total);
-                state.pushFeed(event.effectiveName() + " -> " + event.giftName() + " x" + event.count(), 2);
-                if (total >= cfg.hud.bigAlertMinCoins) {
-                    state.triggerBigAlert(
-                        event.effectiveName().toUpperCase(Locale.ROOT),
-                        event.giftName() + " x" + event.count() + " (" + total + ")",
-                        event.avatarUrl(),
-                        cfg.hud.bigAlertDurationSec
+                state.recordGifter(event.effectiveName(), av, total);
+                String actionSummary = summarizeQueuedActions(matched);
+                String giftDesc = event.giftName() + (event.count() > 1 ? " x" + event.count() : "");
+                state.pushFeed(
+                    event.effectiveName() + " -> " + giftDesc + (actionSummary.isBlank() ? "" : " (" + actionSummary + ")"),
+                    av, 2
+                );
+                boolean isSpotlight = total >= cfg.hud.bigAlertMinCoins;
+                if (isSpotlight || (cfg.hud.giftToastEnabled && total >= cfg.hud.giftToastMinCoins)) {
+                    float dur = isSpotlight ? cfg.hud.bigAlertDurationSec : Math.min(3.0f, cfg.hud.bigAlertDurationSec);
+                    state.pushGiftAlert(
+                        event.effectiveName(),
+                        giftDesc,
+                        actionSummary,
+                        total,
+                        av,
+                        isSpotlight,
+                        dur,
+                        Math.max(1, cfg.hud.giftAlertMaxCards)
                     );
                 }
             }
             case LIKE -> {
                 state.addLikes(event.count());
-                state.pushFeed(event.effectiveName() + " +" + event.count() + " like", 1);
+                state.pushFeed(event.effectiveName() + " +" + event.count() + " like", av, 1);
             }
-            case FOLLOW -> state.pushFeed(event.effectiveName() + " +follow", 1);
-            case SHARE -> state.pushFeed(event.effectiveName() + " +share", 1);
-            case COMMENT -> state.pushFeed(event.effectiveName() + ": " + trimText(event.commentText(), 28), 0);
-            case JOIN -> state.pushFeed(event.effectiveName() + " joined", 0);
+            case FOLLOW -> state.pushFeed(event.effectiveName() + " +follow", av, 1);
+            case SHARE -> state.pushFeed(event.effectiveName() + " +share", av, 1);
+            case COMMENT -> state.pushFeed(event.effectiveName() + ": " + trimText(event.commentText(), 24), av, 0);
+            case JOIN -> state.pushFeed(event.effectiveName() + " joined", av, 0);
             default -> {
             }
         }
+    }
+
+    private static String summarizeQueuedActions(List<QueuedAction> matched) {
+        if (matched == null || matched.isEmpty()) return "";
+        List<ActionSpec> specs = matched.stream().map(QueuedAction::spec).toList();
+        return summarizeActions(specs);
+    }
+
+    public static String summarizeActions(List<ActionSpec> specs) {
+        if (specs == null || specs.isEmpty()) return "";
+        boolean tr = HypeText.isTurkish();
+        for (ActionSpec spec : specs) {
+            if (spec == null || spec.type == null) continue;
+            if (spec.type == ActionType.PLAY_SOUND || spec.type == ActionType.TTS_SPEAK || spec.type == ActionType.TITLE_ANNOUNCE) {
+                continue;
+            }
+            int cnt = Math.max(1, spec.intValue);
+            return switch (spec.type) {
+                case SPAWN_TNT_NORMAL -> cnt + "x TNT";
+                case SPAWN_TNT_FAST -> cnt + "x " + (tr ? "Hızlı TNT" : "Fast TNT");
+                case SPAWN_TNT_MEGA -> (cnt > 1 ? cnt + "x " : "") + "MEGA TNT";
+                case SPAWN_TNT_RAIN -> (cnt > 1 ? cnt + "x " : "") + (tr ? "TNT Yağmuru" : "TNT Rain");
+                case PIT_FILL_BLOCKS -> "+" + cnt + " " + (tr ? "Blok" : "Blocks");
+                case PIT_REMOVE_BLOCKS -> "-" + cnt + " " + (tr ? "Blok" : "Blocks");
+                case PARKOUR_KNOCKBACK -> tr ? "İtme" : "Knockback";
+                case PARKOUR_GLASS_WALL -> tr ? "Cam Duvar" : "Glass Wall";
+                case PARKOUR_VANISH_UNDER -> tr ? "Blok Sil" : "Vanish";
+                case PARKOUR_ICE_FLOOR -> tr ? "Buz Zemin" : "Ice Floor";
+                case PARKOUR_EFFECT -> (spec.stringValue == null || spec.stringValue.isBlank()) ? "Efekt" : spec.stringValue.toUpperCase(Locale.ROOT);
+                case PARKOUR_SAFE_TNT -> cnt + "x Safe TNT";
+                case FIREWORK -> tr ? "Havai Fişek" : "Firework";
+                default -> spec.type.label(tr);
+            };
+        }
+        return "";
     }
 
     private void updateLatestAvatarIfConfigured(LiveEvent event, HypeConfig.PitConfig pit) {
