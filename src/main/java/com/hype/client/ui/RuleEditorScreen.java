@@ -292,7 +292,8 @@ public class RuleEditorScreen extends Screen {
         int px = (this.width - panelW) / 2;
         int py = (this.height - panelH) / 2;
 
-        HypeUiTheme.drawPanel(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border());
+        HypeUiTheme.drawStudioCard(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentWarn(), true);
+        ctx.fill(px + 3, py + 1, px + panelW - 1, py + 28, HypeUiTheme.panel());
         String title = HypeText.tr("Kural Düzenleyici", "Rule Editor") + " - " + draft.name;
         if (this.textRenderer.getWidth(title) > panelW - 28) {
             title = this.textRenderer.trimToWidth(title, Math.max(40, panelW - 34)) + "..";

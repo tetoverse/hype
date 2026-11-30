@@ -287,6 +287,14 @@ public final class PitArenaManager {
         BlockState blackstoneBrick = Blocks.POLISHED_BLACKSTONE_BRICKS.getDefaultState();
         BlockState grayConc = Blocks.GRAY_CONCRETE.getDefaultState();
         BlockState darkConc = Blocks.BLACK_CONCRETE.getDefaultState();
+        BlockState redConc = Blocks.RED_CONCRETE.getDefaultState();
+        BlockState orangeConc = Blocks.ORANGE_CONCRETE.getDefaultState();
+        BlockState limeConc = Blocks.LIME_CONCRETE.getDefaultState();
+        BlockState goldBlock = Blocks.GOLD_BLOCK.getDefaultState();
+        BlockState quartz = Blocks.SMOOTH_QUARTZ.getDefaultState();
+        BlockState grayGlass = Blocks.GRAY_STAINED_GLASS.getDefaultState();
+        BlockState darkPane = Blocks.BLACK_STAINED_GLASS_PANE.getDefaultState();
+        BlockState ironBars = Blocks.IRON_BARS.getDefaultState();
         BlockState lantern = Blocks.SEA_LANTERN.getDefaultState();
         BlockState froglight = Blocks.OCHRE_FROGLIGHT.getDefaultState();
 
@@ -296,14 +304,14 @@ public final class PitArenaManager {
         int topY = oy + h;
         int midX = ox + (w + 2) / 2;
 
-        // 1. Clear studio stadium sky envelope if stadium theme enabled
+        // 1. Clear generous studio stadium sky envelope
         if (pit.stadiumThemeEnabled) {
-            int minCx = ox - 12;
-            int maxCx = ox + w + 13;
-            int minCz = oz - 14;
-            int maxCz = oz + d + 13;
-            int maxClearY = topY + 22;
-            for (int y = oy; y <= maxClearY; y++) {
+            int minCx = ox - 14;
+            int maxCx = ox + w + 15;
+            int minCz = oz - 16;
+            int maxCz = oz + d + 15;
+            int maxClearY = topY + 24;
+            for (int y = oy - 1; y <= maxClearY; y++) {
                 for (int x = minCx; x <= maxCx; x++) {
                     for (int z = minCz; z <= maxCz; z++) {
                         BlockPos p = new BlockPos(x, y, z);
@@ -315,7 +323,10 @@ public final class PitArenaManager {
             }
         }
 
-        // 2. Pit tank: bedrock safety base, checkered pit floor, framed glass walls & corner pillars
+        // 2. Illuminated pit tank with 25/50/75/100% corner depth gauges and broadcast lip
+        int q25 = Math.max(1, h / 4);
+        int q50 = Math.max(2, h / 2);
+        int q75 = Math.max(3, (h * 3) / 4);
         for (int y = -1; y <= h + 2; y++) {
             for (int x = 0; x <= w + 1; x++) {
                 for (int z = 0; z <= d + 1; z++) {
@@ -336,10 +347,21 @@ public final class PitArenaManager {
                         }
                     } else if (y <= h) {
                         if (isCorner) {
-                            world.setBlockState(p, (y % 4 == 0) ? lantern : blackstone, 3);
+                            BlockState colSt;
+                            if (y == h) colSt = goldBlock;
+                            else if (y == q75) colSt = limeConc;
+                            else if (y == q50) colSt = orangeConc;
+                            else if (y == q25) colSt = redConc;
+                            else if (y % 4 == 0) colSt = lantern;
+                            else colSt = blackstone;
+                            world.setBlockState(p, colSt, 3);
                         } else if (isEdge) {
-                            boolean topRim = (y == h);
-                            world.setBlockState(p, topRim ? blackstoneBrick : wall, 3);
+                            if (y == h) {
+                                boolean redTick = ((x + z) % 3 == 0);
+                                world.setBlockState(p, redTick ? redConc : blackstoneBrick, 3);
+                            } else {
+                                world.setBlockState(p, wall, 3);
+                            }
                         } else {
                             world.setBlockState(p, air, 3);
                         }
@@ -348,12 +370,12 @@ public final class PitArenaManager {
             }
         }
 
-        // 3. Courtyard deck, acoustic stadium walls & corner floodlight pylons
+        // 3. Monumental broadcast studio floor, axis runway, recessed floor lamps, 2-tier walls & cantilevered truss gantries
         if (pit.stadiumThemeEnabled) {
-            int cxMin = ox - 10;
-            int cxMax = ox + w + 11;
-            int czMin = oz - 12;
-            int czMax = oz + d + 11;
+            int cxMin = ox - 12;
+            int cxMax = ox + w + 13;
+            int czMin = oz - 14;
+            int czMax = oz + d + 12;
 
             for (int x = cxMin; x <= cxMax; x++) {
                 for (int z = czMin; z <= czMax; z++) {
@@ -361,60 +383,100 @@ public final class PitArenaManager {
                     if (insidePitFootprint) continue;
 
                     boolean outerBorder = (x == cxMin || x == cxMax || z == czMin || z == czMax);
-                    boolean innerLane = (x == ox - 1 || x == ox + w + 2 || z == oz - 1 || z == oz + d + 2);
-                    boolean lightSpot = ((Math.abs(x - midX) == 6 || Math.abs(x - midX) == 0) && (z == oz - 3 || z == oz + d + 3));
+                    boolean innerRim = (x == ox - 1 || x == ox + w + 2 || z == oz - 1 || z == oz + d + 2);
+                    boolean quartzFrame = (x == cxMin + 2 || x == cxMax - 2 || z == czMin + 2 || z == czMax - 2);
+                    boolean centerAxis = (x == midX);
+                    boolean floorLight = ((Math.abs(x - midX) == 6 || Math.abs(x - midX) == 3) && (z == oz - 2 || z == oz + d + 3))
+                        || ((z == oz + (d + 2) / 2) && (x == ox - 4 || x == ox + w + 5));
 
-                    BlockState floorSt = outerBorder ? blackstoneBrick : (lightSpot ? lantern : (innerLane ? blackstone : deepTile));
-                    world.setBlockState(new BlockPos(x, topY, z), floorSt, 3);
-                    world.setBlockState(new BlockPos(x, topY - 1, z), grayConc, 3);
+                    if (floorLight) {
+                        world.setBlockState(new BlockPos(x, topY - 1, z), lantern, 3);
+                        world.setBlockState(new BlockPos(x, topY, z), grayGlass, 3);
+                    } else {
+                        BlockState floorSt = outerBorder ? blackstoneBrick
+                            : (innerRim ? blackstone
+                            : (centerAxis ? redConc
+                            : (quartzFrame ? quartz : (((x + z) & 1) == 0 ? deepTile : grayConc))));
+                        world.setBlockState(new BlockPos(x, topY, z), floorSt, 3);
+                        world.setBlockState(new BlockPos(x, topY - 1, z), darkConc, 3);
+                    }
 
+                    // 2-tier stepped acoustic walls with crimson broadcast stripe & recessed light band
                     if (outerBorder) {
-                        for (int wy = 1; wy <= 4; wy++) {
-                            BlockState ws = wy == 4 ? blackstone : (wy == 2 ? blackstoneBrick : grayConc);
+                        boolean midAccent = (Math.abs(x - midX) <= 2 || Math.abs(z - (oz + d / 2)) <= 2);
+                        for (int wy = 1; wy <= 5; wy++) {
+                            BlockState ws = switch (wy) {
+                                case 5 -> blackstone;
+                                case 4 -> midAccent ? lantern : blackstoneBrick;
+                                case 3 -> redConc;
+                                case 1 -> blackstoneBrick;
+                                default -> grayConc;
+                            };
                             world.setBlockState(new BlockPos(x, topY + wy, z), ws, 3);
                         }
                     }
                 }
             }
 
-            // 4 corner floodlight pylons
-            int[][] pylons = {{cxMin, czMin}, {cxMax, czMin}, {cxMin, czMax}, {cxMax, czMax}};
+            // 4 cantilevered corner studio truss lighting gantries
+            int[][] pylons = {
+                {cxMin, czMin, 1, 1},
+                {cxMax, czMin, -1, 1},
+                {cxMin, czMax, 1, -1},
+                {cxMax, czMax, -1, -1}
+            };
             for (int[] py : pylons) {
-                for (int dy = 1; dy <= 9; dy++) {
-                    BlockState ps = dy >= 8 ? (dy == 9 ? froglight : lantern) : blackstone;
-                    world.setBlockState(new BlockPos(py[0], topY + dy, py[1]), ps, 3);
+                int px = py[0], pz = py[1], sx = py[2], sz = py[3];
+                for (int dy = 1; dy <= 11; dy++) {
+                    BlockState ps = dy >= 10 ? blackstone : (dy % 2 == 0 ? ironBars : blackstone);
+                    world.setBlockState(new BlockPos(px, topY + dy, pz), ps, 3);
+                }
+                for (int step = 1; step <= 3; step++) {
+                    int gx = px + sx * step;
+                    int gz = pz + sz * step;
+                    world.setBlockState(new BlockPos(gx, topY + 11, gz), blackstone, 3);
+                    if (step >= 2) {
+                        world.setBlockState(new BlockPos(gx, topY + 10, gz), step == 3 ? froglight : lantern, 3);
+                    }
                 }
             }
         }
 
-        // 4. Giant 3-Tier MVP Podium on North side facing South (+Z) toward streamer
+        // 4. Grand 3-Tier MVP Podium on North side facing South (+Z) toward streamer
         if (pit.mvpPodiumEnabled) {
-            buildMvpPodiumStructure(world, midX, topY, oz - 6, blackstone, darkConc, lantern);
+            buildMvpPodiumStructure(world, midX, topY, oz - 6, blackstone, darkConc, lantern, froglight);
             syncPodiumBillboards(world, this.podiumMvp);
         }
 
-        // 5. Elevated panoramic streamer viewing deck on South side
+        // 5. Panoramic 9x5 broadcast viewing deck on South side with glass floor window & modern glass railings
         int platY = topY + Math.max(2, pit.platformOffsetY);
         int deckZ0 = oz + d + 3;
-        int deckZ1 = oz + d + 6;
-        for (int dx = -3; dx <= 3; dx++) {
+        int deckZ1 = oz + d + 7;
+        for (int dx = -4; dx <= 4; dx++) {
             for (int z = deckZ0; z <= deckZ1; z++) {
-                boolean isRail = (Math.abs(dx) == 3 || z == deckZ1);
-                BlockState deckSt = (Math.abs(dx) <= 1 && z == deckZ0) ? wall : blackstone;
+                boolean isSideWall = Math.abs(dx) == 4;
+                boolean isBackWall = z == deckZ1;
+                boolean isCornerPost = isSideWall && (z == deckZ0 || z == deckZ1);
+                boolean isFrontWindow = Math.abs(dx) <= 2 && z == deckZ0;
+                BlockState deckSt = isFrontWindow ? wall : (dx == 0 ? redConc : (isSideWall || isBackWall ? blackstoneBrick : blackstone));
                 world.setBlockState(new BlockPos(midX + dx, platY, z), deckSt, 3);
-                if (isRail) {
-                    world.setBlockState(new BlockPos(midX + dx, platY + 1, z), Blocks.IRON_BARS.getDefaultState(), 3);
+
+                if (isCornerPost) {
+                    world.setBlockState(new BlockPos(midX + dx, platY + 1, z), blackstone, 3);
+                    world.setBlockState(new BlockPos(midX + dx, platY + 2, z), lantern, 3);
+                } else if (isSideWall || isBackWall) {
+                    world.setBlockState(new BlockPos(midX + dx, platY + 1, z), darkPane, 3);
                 }
             }
         }
-        // Support pillars under viewing deck
+        // Support columns under viewing deck
         for (int y = topY + 1; y < platY; y++) {
-            world.setBlockState(new BlockPos(midX - 3, y, deckZ1), blackstone, 3);
-            world.setBlockState(new BlockPos(midX + 3, y, deckZ1), blackstone, 3);
+            world.setBlockState(new BlockPos(midX - 4, y, deckZ1), blackstoneBrick, 3);
+            world.setBlockState(new BlockPos(midX + 4, y, deckZ1), blackstoneBrick, 3);
         }
 
         for (ServerPlayerEntity player : world.getPlayers()) {
-            player.teleport(world, midX + 0.5, platY + 1.1, oz + d + 4.5, 180f, 18f);
+            player.teleport(world, midX + 0.5, platY + 1.1, oz + d + 5.0, 180f, 19f);
             if (!player.getInventory().contains(new ItemStack(ModBlocks.AVATAR_BLOCK_ITEM))) {
                 player.getInventory().offerOrDrop(new ItemStack(ModBlocks.AVATAR_BLOCK_ITEM, 64));
             }
@@ -428,48 +490,70 @@ public final class PitArenaManager {
 
     private static void buildMvpPodiumStructure(
         ServerWorld world, int midX, int topY, int podiumZ,
-        BlockState blackstone, BlockState darkConc, BlockState lantern
+        BlockState blackstone, BlockState darkConc, BlockState lantern, BlockState froglight
     ) {
         BlockState gold = Blocks.GOLD_BLOCK.getDefaultState();
         BlockState iron = Blocks.IRON_BLOCK.getDefaultState();
         BlockState copper = Blocks.WAXED_COPPER_BLOCK.getDefaultState();
+        BlockState quartz = Blocks.SMOOTH_QUARTZ.getDefaultState();
+        BlockState redConc = Blocks.RED_CONCRETE.getDefaultState();
+        BlockState brick = Blocks.POLISHED_BLACKSTONE_BRICKS.getDefaultState();
 
-        // Stepped base plinth
-        for (int x = midX - 7; x <= midX + 6; x++) {
-            for (int z = podiumZ - 2; z <= podiumZ + 1; z++) {
-                world.setBlockState(new BlockPos(x, topY + 1, z), blackstone, 3);
+        // Grand 17-wide stepped studio stage with quartz lip & red axis carpet
+        for (int x = midX - 8; x <= midX + 7; x++) {
+            for (int z = podiumZ - 2; z <= podiumZ + 2; z++) {
+                boolean frontStep = z == podiumZ + 2;
+                boolean axis = (x == midX - 1 || x == midX) && z >= podiumZ;
+                world.setBlockState(new BlockPos(x, topY + 1, z), frontStep ? quartz : (axis ? redConc : blackstone), 3);
             }
         }
 
-        // #2 Silver Left Pedestal & Backing (x: midX-6 .. midX-4, billboard 3x3 at y=topY+3)
+        // Flanking illuminated stage wing pillars
+        for (int sx : new int[]{midX - 8, midX + 7}) {
+            for (int y = topY + 2; y <= topY + 8; y++) {
+                world.setBlockState(new BlockPos(sx, y, podiumZ), y >= topY + 7 ? froglight : (y % 2 == 0 ? lantern : brick), 3);
+            }
+        }
+
+        // #2 Silver Left Pedestal & Full Square Backing (x: midX-6 .. midX-4, billboard 3x3 at y=topY+3 -> cabY1=topY+6.84)
         for (int x = midX - 6; x <= midX - 4; x++) {
             world.setBlockState(new BlockPos(x, topY + 2, podiumZ), iron, 3);
-            world.setBlockState(new BlockPos(x, topY + 2, podiumZ - 1), iron, 3);
-            for (int y = topY + 3; y <= topY + 6; y++) {
-                world.setBlockState(new BlockPos(x, y, podiumZ - 1), y == topY + 6 ? iron : darkConc, 3);
+            world.setBlockState(new BlockPos(x, topY + 2, podiumZ - 1), brick, 3);
+            for (int y = topY + 3; y <= topY + 7; y++) {
+                world.setBlockState(new BlockPos(x, y, podiumZ - 1), y == topY + 7 ? iron : darkConc, 3);
             }
         }
         world.setBlockState(new BlockPos(midX - 6, topY + 3, podiumZ), ModBlocks.MVP_BILLBOARD.getDefaultState(), 3);
 
-        // #1 MVP Gold Center Pedestal & Backing (x: midX-2 .. midX+1, billboard 4x4 at y=topY+4)
+        // #1 MVP Gold Center Pedestal, Full Square Backing & Overhead Crown Gantry Arch (x: midX-2 .. midX+1, billboard 4x4 at y=topY+4 -> cabY1=topY+8.84)
         for (int x = midX - 2; x <= midX + 1; x++) {
-            world.setBlockState(new BlockPos(x, topY + 2, podiumZ), gold, 3);
+            world.setBlockState(new BlockPos(x, topY + 2, podiumZ), brick, 3);
             world.setBlockState(new BlockPos(x, topY + 3, podiumZ), gold, 3);
-            world.setBlockState(new BlockPos(x, topY + 2, podiumZ - 1), gold, 3);
+            world.setBlockState(new BlockPos(x, topY + 2, podiumZ - 1), brick, 3);
             world.setBlockState(new BlockPos(x, topY + 3, podiumZ - 1), gold, 3);
-            for (int y = topY + 4; y <= topY + 8; y++) {
-                BlockState st = (y == topY + 8) ? (x == midX - 1 || x == midX ? lantern : gold) : darkConc;
+            for (int y = topY + 4; y <= topY + 9; y++) {
+                BlockState st = (y == topY + 9) ? (x == midX - 1 || x == midX ? lantern : gold) : darkConc;
                 world.setBlockState(new BlockPos(x, y, podiumZ - 1), st, 3);
             }
         }
+        // Overhead crown gantry framing #1 MVP
+        for (int y = topY + 2; y <= topY + 10; y++) {
+            world.setBlockState(new BlockPos(midX - 3, y, podiumZ - 1), y >= topY + 9 ? gold : brick, 3);
+            world.setBlockState(new BlockPos(midX + 2, y, podiumZ - 1), y >= topY + 9 ? gold : brick, 3);
+        }
+        for (int x = midX - 3; x <= midX + 2; x++) {
+            boolean centerLight = (x == midX - 1 || x == midX);
+            world.setBlockState(new BlockPos(x, topY + 10, podiumZ - 1), centerLight ? froglight : gold, 3);
+            world.setBlockState(new BlockPos(x, topY + 10, podiumZ), centerLight ? lantern : blackstone, 3);
+        }
         world.setBlockState(new BlockPos(midX - 2, topY + 4, podiumZ), ModBlocks.MVP_BILLBOARD.getDefaultState(), 3);
 
-        // #3 Bronze Right Pedestal & Backing (x: midX+3 .. midX+5, billboard 3x3 at y=topY+2)
+        // #3 Bronze Right Pedestal & Full Square Backing (x: midX+3 .. midX+5, billboard 3x3 at y=topY+2 -> cabY1=topY+5.84)
         for (int x = midX + 3; x <= midX + 5; x++) {
             world.setBlockState(new BlockPos(x, topY + 1, podiumZ), copper, 3);
-            world.setBlockState(new BlockPos(x, topY + 1, podiumZ - 1), copper, 3);
-            for (int y = topY + 2; y <= topY + 5; y++) {
-                world.setBlockState(new BlockPos(x, y, podiumZ - 1), y == topY + 5 ? copper : darkConc, 3);
+            world.setBlockState(new BlockPos(x, topY + 1, podiumZ - 1), brick, 3);
+            for (int y = topY + 2; y <= topY + 6; y++) {
+                world.setBlockState(new BlockPos(x, y, podiumZ - 1), y == topY + 6 ? copper : darkConc, 3);
             }
         }
         world.setBlockState(new BlockPos(midX + 3, topY + 2, podiumZ), ModBlocks.MVP_BILLBOARD.getDefaultState(), 3);

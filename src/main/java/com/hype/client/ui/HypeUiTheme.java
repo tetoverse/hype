@@ -78,6 +78,37 @@ public final class HypeUiTheme {
         drawBorder(ctx, x, y, w, h, borderArgb);
     }
 
+    /**
+     * Studio telemetry card: obsidian outer shadow edge, matte panel fill, 1px border,
+     * subtle top inner highlight, optional left accent rail and corner L-brackets (zero gradients).
+     */
+    public static void drawStudioCard(
+        DrawContext ctx, int x, int y, int w, int h,
+        int bgArgb, int borderArgb, int accentRailArgb, boolean cornerBrackets
+    ) {
+        ctx.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xCC08080B);
+        ctx.fill(x, y, x + w, y + h, bgArgb);
+        drawBorder(ctx, x, y, w, h, borderArgb);
+        if (w > 4 && h > 3) {
+            ctx.fill(x + 1, y + 1, x + w - 1, y + 2, 0x1EFFFFFF);
+        }
+        if (accentRailArgb != 0 && w >= 4 && h >= 4) {
+            ctx.fill(x, y, x + 3, y + h, accentRailArgb);
+        }
+        if (cornerBrackets && w >= 16 && h >= 14) {
+            int bCol = accentRailArgb != 0 ? accentRailArgb : borderArgb;
+            ctx.fill(x + w - 5, y, x + w, y + 1, bCol);
+            ctx.fill(x + w - 1, y, x + w, y + 5, bCol);
+            ctx.fill(x + w - 5, y + h - 1, x + w, y + h, bCol);
+            ctx.fill(x + w - 1, y + h - 5, x + w, y + h, bCol);
+        }
+    }
+
+    public static void drawMetricWell(DrawContext ctx, int x, int y, int w, int h) {
+        ctx.fill(x, y, x + w, y + h, 0xFF0E0E13);
+        drawBorder(ctx, x, y, w, h, 0xFF23232C);
+    }
+
     public static void drawBorder(DrawContext ctx, int x, int y, int w, int h, int borderArgb) {
         ctx.fill(x, y, x + w, y + 1, borderArgb);
         ctx.fill(x, y + h - 1, x + w, y + h, borderArgb);
@@ -122,7 +153,7 @@ public final class HypeUiTheme {
     public static int drawPill(DrawContext ctx, TextRenderer tr, int x, int y, String text, int bgColor, int borderColor, int textColor) {
         String s = text == null ? "" : text;
         int pw = tr.getWidth(s) + 8;
-        drawPanel(ctx, x, y, pw, 11, bgColor, borderColor);
+        drawPanel(ctx, x, y, pw, 12, bgColor, borderColor);
         ctx.drawText(tr, s, x + 4, y + 2, textColor, false);
         return pw;
     }

@@ -3,16 +3,20 @@ package com.hype.client.ui;
 import com.hype.config.GameModeType;
 import com.hype.game.world.HypeWorldManager;
 import com.hype.i18n.HypeText;
+import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.Drawable;
 import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.Selectable;
+import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
 import net.minecraft.client.gui.screen.world.CreateWorldScreen;
 import net.minecraft.client.gui.screen.world.WorldCreator;
+import net.minecraft.client.gui.widget.PressableWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.registry.RegistryKeys;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.GameRules;
 import net.minecraft.world.gen.FlatLevelGeneratorPresets;
@@ -22,7 +26,7 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * Custom anti-AI-slop Void Studio World Creation UI replacing vanilla CreateWorldScreen tabs.
- * Lives outside com.hype.mixin.* so CreateWorldScreenMixin stays completely free of inner classes.
+ * Full-card clickable mode schematics live outside com.hype.mixin.* so CreateWorldScreenMixin stays clean.
  */
 public class HypeWorldCreatorUi {
     public interface Host {
@@ -33,6 +37,10 @@ public class HypeWorldCreatorUi {
         void hype$invokeCreateLevel();
         void hype$invokeOnCloseScreen();
     }
+
+    private static final Identifier ICON_TNT = Identifier.of("hype", "textures/gui/icons/tnt.png");
+    private static final Identifier ICON_FLAG = Identifier.of("hype", "textures/gui/icons/flag.png");
+    private static final Identifier ICON_BOLT = Identifier.of("hype", "textures/gui/icons/bolt.png");
 
     private final Host host;
     private final WorldCreator worldCreator;
@@ -56,36 +64,31 @@ public class HypeWorldCreatorUi {
     public void init(int width, int height, TextRenderer tr) {
         host.hype$clearWidgets();
 
-        int panelW = Math.min(540, width - 20);
-        int panelH = Math.min(310, height - 16);
+        int panelW = Math.min(560, width - 16);
+        int panelH = Math.min(324, height - 12);
         int px = (width - panelW) / 2;
         int py = (height - panelH) / 2;
 
         this.cardGap = 8;
         this.cardW = Math.max(100, (panelW - 32 - cardGap * 2) / 3);
-        this.cardH = Math.max(76, Math.min(104, panelH - 178));
+        this.cardH = Math.max(76, Math.min(118, panelH - 178));
         this.cardStartX = px + 16;
-        this.cardY = py + 44;
+        this.cardY = py + 40;
 
         GameModeType[] modes = {GameModeType.PIT_TNT, GameModeType.PARKOUR, GameModeType.NONE};
         for (int i = 0; i < modes.length; i++) {
             final GameModeType mode = modes[i];
             int cx = cardStartX + i * (cardW + cardGap);
-            host.hype$addWidget(new FlatButton(
-                cx + 6, cardY + cardH - 22, cardW - 12, 16,
-                Text.literal(selectedMode == mode ? HypeText.tr("SEÇİLİ", "SELECTED") : HypeText.tr("Seç", "Select")),
-                () -> {
-                    selectedMode = mode;
-                    if (!customWorldName) {
-                        worldName = defaultNameFor(mode);
-                        if (nameField != null) {
-                            nameField.setText(worldName);
-                        }
+            host.hype$addWidget(new ModeCardWidget(cx, cardY, cardW, cardH, mode, () -> {
+                selectedMode = mode;
+                if (!customWorldName) {
+                    worldName = defaultNameFor(mode);
+                    if (nameField != null) {
+                        nameField.setText(worldName);
                     }
-                    init(width, height, tr);
-                },
-                () -> selectedMode == mode
-            ).accent(selectedMode == mode ? modeAccent(mode) : 0));
+                }
+                init(width, height, tr);
+            }));
         }
 
         int controlsY = cardY + cardH + 22;
@@ -109,7 +112,7 @@ public class HypeWorldCreatorUi {
             }
         ));
 
-        int btnY = py + panelH - 32;
+        int btnY = py + panelH - 30;
         int btnW = (panelW - 44) / 2;
         host.hype$addWidget(new FlatButton(
             px + 16, btnY, btnW, 22,
@@ -142,58 +145,140 @@ public class HypeWorldCreatorUi {
     }
 
     public void render(DrawContext ctx, TextRenderer tr, int width, int height, int mouseX, int mouseY, float delta) {
-        ctx.fill(0, 0, width, height, 0xFF101014);
-        int panelW = Math.min(540, width - 20);
-        int panelH = Math.min(310, height - 16);
+        ctx.fill(0, 0, width, height, 0xFF0E0E12);
+        // Subtle matte studio architectural grid
+        for (int x = 0; x < width; x += 32) {
+            ctx.fill(x, 0, x + 1, height, 0xFF14141A);
+        }
+        for (int y = 0; y < height; y += 32) {
+            ctx.fill(0, y, width, y + 1, 0xFF14141A);
+        }
+
+        int panelW = Math.min(560, width - 16);
+        int panelH = Math.min(324, height - 12);
         int px = (width - panelW) / 2;
         int py = (height - panelH) / 2;
 
-        HypeUiTheme.drawPanel(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border());
-        ctx.fill(px, py, px + panelW, py + 28, HypeUiTheme.panel());
-        ctx.fill(px, py, px + 3, py + 28, HypeUiTheme.accentLive());
-        ctx.fill(px, py + 28, px + panelW, py + 29, HypeUiTheme.border());
+        HypeUiTheme.drawStudioCard(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentLive(), true);
+        ctx.fill(px + 3, py + 1, px + panelW - 1, py + 28, HypeUiTheme.panel());
+        ctx.fill(px + 3, py + 28, px + panelW - 1, py + 29, HypeUiTheme.border());
 
         ctx.drawText(tr, "hype studio", px + 10, py + 10, HypeUiTheme.textPrimary(), false);
-        String subtitle = HypeText.tr("Yeni Stüdyo Dünyası (Temiz Boşluk)", "New Studio World (Clean Void)");
+        String subtitle = HypeText.tr("Yeni Stüdyo Dünyası • Void", "New Studio World • Void");
         int subW = tr.getWidth(subtitle);
         ctx.drawText(tr, subtitle, px + panelW - subW - 10, py + 10, HypeUiTheme.textSecondary(), false);
-
-        GameModeType[] modes = {GameModeType.PIT_TNT, GameModeType.PARKOUR, GameModeType.NONE};
-        for (int i = 0; i < modes.length; i++) {
-            GameModeType mode = modes[i];
-            int cx = cardStartX + i * (cardW + cardGap);
-            boolean sel = selectedMode == mode;
-            int accent = modeAccent(mode);
-            int cBg = sel ? 0xFF1F1F27 : HypeUiTheme.panel();
-            int cBorder = sel ? accent : HypeUiTheme.border();
-            HypeUiTheme.drawPanel(ctx, cx, cardY, cardW, cardH, cBg, cBorder);
-            ctx.fill(cx, cardY, cx + cardW, cardY + 2, sel ? accent : HypeUiTheme.border());
-
-            String title = cardTitle(mode);
-            ctx.drawText(tr, trim(tr, title, cardW - 12), cx + 7, cardY + 8, HypeUiTheme.textPrimary(), false);
-
-            String desc1 = cardDesc1(mode);
-            String desc2 = cardDesc2(mode);
-            ctx.drawText(tr, trim(tr, desc1, cardW - 12), cx + 7, cardY + 24, HypeUiTheme.textSecondary(), false);
-            if (cardH >= 84) {
-                ctx.drawText(tr, trim(tr, desc2, cardW - 12), cx + 7, cardY + 36, HypeUiTheme.textSecondary(), false);
-            }
-        }
 
         int controlsY = cardY + cardH + 22;
         ctx.drawText(tr, HypeText.tr("Dünya Adı", "World Name"), px + 16, controlsY - 12, HypeUiTheme.textSecondary(), false);
         ctx.drawText(tr, HypeText.tr("Oyun Modu", "Game Mode"), px + 24 + Math.max(120, panelW - 180), controlsY - 12, HypeUiTheme.textSecondary(), false);
 
         String info = HypeText.tr(
-            "Otomatik: Boşluk haritası, öğlen güneşli hava, mob spawn kapalı, eşya koruma açık.",
+            "Otomatik: Temiz Void haritası, öğlen güneşli hava, doğal mob kapalı, eşya koruma açık.",
             "Auto setup: Clean Void world, noon clear sky, natural mob spawn off, keepInventory on."
         );
-        ctx.drawText(tr, trim(tr, info, panelW - 32), px + 16, controlsY + 26, 0xFF787886, false);
+        ctx.drawText(tr, trim(tr, info, panelW - 32), px + 16, controlsY + 26, 0xFF828292, false);
 
         for (Element child : host.hype$asScreen().children()) {
             if (child instanceof Drawable drawable) {
                 drawable.render(ctx, mouseX, mouseY, delta);
             }
+        }
+    }
+
+    private class ModeCardWidget extends PressableWidget {
+        private final GameModeType mode;
+        private final Runnable onSelect;
+
+        ModeCardWidget(int x, int y, int width, int height, GameModeType mode, Runnable onSelect) {
+            super(x, y, width, height, Text.literal(cardTitle(mode)));
+            this.mode = mode;
+            this.onSelect = onSelect;
+        }
+
+        @Override
+        public void onPress() {
+            if (onSelect != null) {
+                onSelect.run();
+            }
+        }
+
+        @Override
+        protected void renderWidget(DrawContext ctx, int mouseX, int mouseY, float delta) {
+            TextRenderer tr = MinecraftClient.getInstance().textRenderer;
+            int x = getX(), y = getY(), w = getWidth(), h = getHeight();
+            boolean sel = selectedMode == mode;
+            int accent = modeAccent(mode);
+            int cBg = sel ? 0xFF1D1D25 : (isHovered() ? 0xFF21212A : HypeUiTheme.panel());
+            int cBorder = sel ? accent : (isHovered() ? 0xFF4C4C5A : HypeUiTheme.border());
+            HypeUiTheme.drawStudioCard(ctx, x, y, w, h, cBg, cBorder, sel ? accent : 0, sel);
+
+            // Top header bar inside card
+            Identifier icon = mode == GameModeType.PIT_TNT ? ICON_TNT : (mode == GameModeType.PARKOUR ? ICON_FLAG : ICON_BOLT);
+            ctx.drawTexture(icon, x + 7, y + 6, 8, 8, 0, 0, 16, 16, 16, 16);
+            ctx.drawText(tr, trim(tr, cardTitle(mode), w - 24), x + 19, y + 6, HypeUiTheme.textPrimary(), false);
+
+            // Mini schematic preview area (shown when card has height >= 84)
+            int bodyY = y + 20;
+            if (h >= 86) {
+                int schH = Math.min(34, h - 54);
+                HypeUiTheme.drawMetricWell(ctx, x + 6, bodyY, w - 12, schH);
+                drawSchematic(ctx, x + 6, bodyY, w - 12, schH, mode);
+                bodyY += schH + 5;
+            }
+
+            ctx.drawText(tr, trim(tr, cardDesc1(mode), w - 12), x + 7, bodyY, HypeUiTheme.textSecondary(), false);
+            if (bodyY + 22 <= y + h - 14) {
+                ctx.drawText(tr, trim(tr, cardDesc2(mode), w - 12), x + 7, bodyY + 11, 0xFF7A7A8A, false);
+            }
+
+            // Bottom tag / active badge strip
+            String badge = sel ? HypeText.tr("SEÇİLİ", "SELECTED") : modeTag(mode);
+            int pillBg = sel ? 0xFF24242F : 0xFF141419;
+            HypeUiTheme.drawPill(ctx, tr, x + 6, y + h - 16, badge, pillBg, sel ? accent : HypeUiTheme.border(), sel ? accent : HypeUiTheme.textSecondary());
+        }
+
+        @Override
+        protected void appendClickableNarrations(NarrationMessageBuilder builder) {
+            this.appendDefaultNarrations(builder);
+        }
+    }
+
+    private static void drawSchematic(DrawContext ctx, int x, int y, int w, int h, GameModeType mode) {
+        int midX = x + w / 2;
+        if (mode == GameModeType.PIT_TNT) {
+            // Left: mini glass pit tank + red falling TNT; Right: 3-tier MVP podium bars
+            int tankX = x + Math.max(8, w / 5);
+            int tankW = Math.min(26, w / 3);
+            int tankY = y + 6;
+            int tankH = h - 9;
+            HypeUiTheme.drawBorder(ctx, tankX, tankY, tankW, tankH, 0xFF567890);
+            ctx.fill(tankX + 2, tankY + tankH - 5, tankX + tankW - 2, tankY + tankH - 2, 0xFF4F6B7A);
+            ctx.fill(tankX + tankW / 2 - 2, y + 3, tankX + tankW / 2 + 2, y + 7, HypeUiTheme.accentLive());
+
+            int podX = x + w - Math.max(30, w / 3) - 6;
+            int base = y + h - 4;
+            ctx.fill(podX, base - 10, podX + 6, base, 0xFFB8BEC8);      // #2
+            ctx.fill(podX + 8, base - 16, podX + 16, base, 0xFFD4A338); // #1
+            ctx.fill(podX + 18, base - 7, podX + 24, base, 0xFFC27D48); // #3
+        } else if (mode == GameModeType.PARKOUR) {
+            // Rising spiral staircase blocks + gold finish node
+            int steps = 5;
+            int stepW = Math.max(8, (w - 20) / steps);
+            for (int s = 0; s < steps; s++) {
+                int sx = x + 10 + s * stepW;
+                int sy = y + h - 6 - s * Math.max(3, (h - 12) / steps);
+                int col = (s == steps - 1) ? 0xFFD4A338 : ((s & 1) == 0 ? HypeUiTheme.accentPositive() : 0xFF34748A);
+                ctx.fill(sx, sy, sx + stepW - 2, sy + 3, col);
+            }
+        } else {
+            // Clean architectural grid platform + corner lights
+            int pw = Math.min(54, w - 16);
+            int px0 = midX - pw / 2;
+            int py0 = y + h / 2 - 4;
+            ctx.fill(px0, py0, px0 + pw, py0 + 8, 0xFF2B2B36);
+            HypeUiTheme.drawBorder(ctx, px0, py0, pw, 8, 0xFF444454);
+            ctx.fill(px0, py0, px0 + 3, py0 + 3, 0xFF7CC0D8);
+            ctx.fill(px0 + pw - 3, py0, px0 + pw, py0 + 3, 0xFF7CC0D8);
         }
     }
 
@@ -254,9 +339,17 @@ public class HypeWorldCreatorUi {
         };
     }
 
+    private static String modeTag(GameModeType mode) {
+        return switch (mode) {
+            case PIT_TNT -> "MVP 1/2/3";
+            case PARKOUR -> "8 CP";
+            default -> "Void Pad";
+        };
+    }
+
     private static String cardTitle(GameModeType mode) {
         return switch (mode) {
-            case PIT_TNT -> HypeText.tr("TNT Çukuru Stadyumu", "TNT Pit Stadium");
+            case PIT_TNT -> HypeText.tr("TNT Stadyum", "TNT Stadium");
             case PARKOUR -> HypeText.tr("Spiral Parkur", "Spiral Parkour");
             default -> HypeText.tr("Boş Stüdyo", "Empty Studio");
         };
@@ -264,7 +357,7 @@ public class HypeWorldCreatorUi {
 
     private static String cardDesc1(GameModeType mode) {
         return switch (mode) {
-            case PIT_TNT -> HypeText.tr("Stadyum + Dev 1/2/3", "Stadium + Giant 1/2/3");
+            case PIT_TNT -> HypeText.tr("Stadyum + Dev Podyum", "Stadium + MVP Stage");
             case PARKOUR -> HypeText.tr("281K Spiral Kule", "281K Spiral Tower");
             default -> HypeText.tr("Temiz Boşluk Dünyası", "Clean Void World");
         };
@@ -272,8 +365,8 @@ public class HypeWorldCreatorUi {
 
     private static String cardDesc2(GameModeType mode) {
         return switch (mode) {
-            case PIT_TNT -> HypeText.tr("MVP Podyum + Canlı TNT", "MVP Podium + Live TNT");
-            case PARKOUR -> HypeText.tr("8 Checkpoint + Trol/Destek", "8 Checkpoints + Effects");
+            case PIT_TNT -> HypeText.tr("İnişe Duyarlı TNT", "Landing-Aware TNT");
+            case PARKOUR -> HypeText.tr("8 Checkpoint + Trol", "8 Checkpoints + Chaos");
             default -> HypeText.tr("Başlangıç Platformu", "Studio Spawn Pad");
         };
     }

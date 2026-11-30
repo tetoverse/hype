@@ -27,6 +27,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 
 import java.time.Instant;
 import java.time.ZoneId;
@@ -42,17 +43,19 @@ import java.util.UUID;
  */
 public class HypeSettingsScreen extends Screen {
     public enum Tab {
-        CONNECTION("tab.connection"),
-        RULES("tab.rules"),
-        PIT("tab.pit"),
-        PARKOUR("tab.parkour"),
-        HUD("tab.hud"),
-        SYSTEM("tab.system");
+        CONNECTION("tab.connection", "live"),
+        RULES("tab.rules", "bolt"),
+        PIT("tab.pit", "tnt"),
+        PARKOUR("tab.parkour", "flag"),
+        HUD("tab.hud", "viewers"),
+        SYSTEM("tab.system", "crown");
 
         final String key;
+        final Identifier icon;
 
-        Tab(String key) {
+        Tab(String key, String iconName) {
             this.key = key;
+            this.icon = Identifier.of("hype", "textures/gui/icons/" + iconName + ".png");
         }
     }
 
@@ -125,7 +128,7 @@ public class HypeSettingsScreen extends Screen {
                     clearAndInit();
                 },
                 () -> activeTab == tab
-            );
+            ).icon(tab.icon);
             addDrawableChild(tb);
             chromeButtons.add(tb);
             ty += tabStep;
@@ -886,20 +889,27 @@ public class HypeSettingsScreen extends Screen {
         int py = (this.height - panelH) / 2;
         int sideW = panelW < 460 ? 104 : 126;
 
-        // Outer shell + sidebar
-        HypeUiTheme.drawPanel(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border());
-        ctx.fill(px + 1, py + 1, px + sideW, py + panelH - 1, HypeUiTheme.panel());
+        // Outer studio shell + sidebar
+        HypeUiTheme.drawStudioCard(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentLive(), true);
+        ctx.fill(px + 3, py + 1, px + sideW, py + panelH - 1, HypeUiTheme.panel());
         ctx.fill(px + sideW, py + 1, px + sideW + 1, py + panelH - 1, HypeUiTheme.border());
 
         // Sidebar header
-        ctx.drawText(this.textRenderer, "hype", px + 12, py + 14, HypeUiTheme.textPrimary(), false);
+        ctx.drawText(this.textRenderer, "hype studio", px + 10, py + 14, HypeUiTheme.textPrimary(), false);
         boolean live = LiveService.get().getState().getStatus() == LiveSessionState.ConnectionStatus.CONNECTED;
-        ctx.fill(px + sideW - 18, py + 15, px + sideW - 11, py + 22, live ? HypeUiTheme.accentLive() : 0xFF4E4E5A);
+        ctx.fill(px + sideW - 16, py + 15, px + sideW - 9, py + 22, live ? HypeUiTheme.accentLive() : 0xFF4E4E5A);
         ctx.fill(px + 8, py + 30, px + sideW - 8, py + 31, HypeUiTheme.border());
 
-        // Right header + toast strip
-        ctx.drawText(this.textRenderer, HypeText.get(activeTab.key), px + sideW + 12, py + 12, HypeUiTheme.textPrimary(), false);
-        if (System.currentTimeMillis() < toastUntilMs && !toastMsg.isBlank()) {
+        // Right header + active mode pill + toast strip
+        String tabTitle = HypeText.get(activeTab.key);
+        ctx.drawText(this.textRenderer, tabTitle, px + sideW + 12, py + 12, HypeUiTheme.textPrimary(), false);
+        String modeLabel = ConfigManager.get().config().system.activeGameMode.label(HypeText.isTurkish());
+        int pillX = px + sideW + 18 + this.textRenderer.getWidth(tabTitle);
+        boolean hasToast = System.currentTimeMillis() < toastUntilMs && !toastMsg.isBlank();
+        if (!hasToast && pillX + this.textRenderer.getWidth(modeLabel) + 20 < px + panelW) {
+            HypeUiTheme.drawPill(ctx, this.textRenderer, pillX, py + 10, modeLabel, 0xFF1F1F27, HypeUiTheme.border(), HypeUiTheme.textSecondary());
+        }
+        if (hasToast) {
             int maxToastW = Math.max(40, panelW - sideW - 110);
             String shownToast = this.textRenderer.getWidth(toastMsg) <= maxToastW
                 ? toastMsg

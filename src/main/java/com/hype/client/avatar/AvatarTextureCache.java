@@ -218,12 +218,12 @@ public final class AvatarTextureCache {
         String clean = (name == null || name.isBlank()) ? "?" : name.trim();
         int hash = clean.toLowerCase(Locale.ROOT).hashCode();
         int[][] palette = {
-            {0x3A, 0x5A, 0x7A},
-            {0x7A, 0x3D, 0x47},
-            {0x3A, 0x6B, 0x52},
-            {0x6E, 0x57, 0x38},
-            {0x54, 0x48, 0x73},
-            {0x44, 0x63, 0x69}
+            {0x2F, 0x4E, 0x6E},
+            {0x73, 0x34, 0x3E},
+            {0x2E, 0x61, 0x49},
+            {0x6A, 0x50, 0x30},
+            {0x4D, 0x40, 0x6C},
+            {0x38, 0x5B, 0x63}
         };
         int[] rgb = palette[Math.floorMod(hash, palette.length)];
 
@@ -232,17 +232,28 @@ public final class AvatarTextureCache {
         g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g.setColor(new Color(rgb[0], rgb[1], rgb[2]));
         g.fillRect(0, 0, size, size);
-        g.setColor(new Color(0x2E, 0x2E, 0x36));
+
+        // Sleek studio inner frame + top-left corner tick
+        int inset = Math.max(2, size / 16);
+        g.setColor(new Color(0x16, 0x16, 0x1B));
         g.drawRect(0, 0, size - 1, size - 1);
-        g.drawRect(1, 1, size - 3, size - 3);
+        g.setColor(new Color(0xFF, 0xFF, 0xFF, 38));
+        g.drawRect(inset, inset, size - 1 - inset * 2, size - 1 - inset * 2);
+        int tick = Math.max(4, size / 6);
+        g.setColor(new Color(0xC9, 0x40, 0x40));
+        g.fillRect(0, 0, tick, Math.max(2, inset / 2));
+        g.fillRect(0, 0, Math.max(2, inset / 2), tick);
 
         try {
             String letter = clean.substring(0, 1).toUpperCase(Locale.ROOT);
-            g.setColor(new Color(0xF0, 0xF0, 0xF2));
-            g.setFont(new Font("SansSerif", Font.BOLD, Math.max(12, size / 2)));
+            g.setFont(new Font("SansSerif", Font.BOLD, Math.max(12, Math.round(size * 0.54f))));
             FontMetrics fm = g.getFontMetrics();
             int tx = (size - fm.stringWidth(letter)) / 2;
             int ty = (size - fm.getHeight()) / 2 + fm.getAscent();
+            int sh = Math.max(1, size / 32);
+            g.setColor(new Color(0x10, 0x10, 0x14, 180));
+            g.drawString(letter, tx + sh, ty + sh);
+            g.setColor(new Color(0xF4, 0xF4, 0xF6));
             g.drawString(letter, tx, ty);
         } catch (Throwable ignored) {
         }

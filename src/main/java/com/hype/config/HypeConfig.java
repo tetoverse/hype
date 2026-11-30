@@ -206,7 +206,7 @@ public class HypeConfig {
         public boolean avatarTriggerFollow = true;
         public boolean avatarTriggerShare = false;
         public boolean avatarTriggerComment = false;
-        public int avatarResolution = 64;
+        public int avatarResolution = 128;
 
         public boolean fuseWaitsForLanding = true;
         public int impactFuseTicks = 18;
@@ -227,7 +227,7 @@ public class HypeConfig {
             if (tntMega == null) tntMega = new TntProfile(60, 6.0f, 1, 9.0, 2.0, true, "{user} MEGA");
             if (tntRain == null) tntRain = new TntProfile(35, 3.2f, 10, 10.0, 4.5, true, "{user}");
             if (avatarBlockMode == null) avatarBlockMode = AvatarBlockMode.PER_BLOCK;
-            if (avatarResolution < 16) avatarResolution = 64;
+            if (avatarResolution < 16) avatarResolution = 128;
             if (impactFuseTicks < 4) impactFuseTicks = 18;
         }
     }

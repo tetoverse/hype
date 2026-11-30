@@ -137,8 +137,9 @@ public class ActivationScreen extends Screen {
         int cx = (this.width - cardW) / 2;
         int cy = (this.height - cardH) / 2;
 
-        HypeUiTheme.drawPanel(ctx, cx, cy, cardW, cardH, HypeUiTheme.bg(), HypeUiTheme.border());
-        ctx.fill(cx, cy, cx + cardW, cy + 2, HypeUiTheme.accentLive());
+        HypeUiTheme.drawStudioCard(ctx, cx, cy, cardW, cardH, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentLive(), true);
+        ctx.fill(cx + 3, cy + 1, cx + cardW - 1, cy + 56, HypeUiTheme.panel());
+        ctx.fill(cx + 3, cy + 56, cx + cardW - 1, cy + 57, HypeUiTheme.border());
 
         ctx.drawText(this.textRenderer, HypeText.get("license.title"), cx + 20, cy + 18, HypeUiTheme.textPrimary(), false);
         ctx.drawText(this.textRenderer, HypeText.get("license.subtitle"), cx + 20, cy + 36, HypeUiTheme.textSecondary(), false);

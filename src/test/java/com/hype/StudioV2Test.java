@@ -1,5 +1,6 @@
 package com.hype;
 
+import com.hype.client.hud.HypeHudRenderer;
 import com.hype.config.ConfigManager;
 import com.hype.config.GameModeType;
 import com.hype.game.parkour.ParkourManager;
@@ -119,5 +120,18 @@ class StudioV2Test {
         var feed = state.getFeedSnapshot(5);
         assertEquals(1, feed.size());
         assertEquals("sim://Zeynep", feed.get(0).avatarUrl());
+    }
+
+    @Test
+    void sharpAvatarDefaultResolutionAndGuideLabelSplitWork() {
+        assertEquals(128, new com.hype.config.HypeConfig().pit.avatarResolution);
+
+        String[] split = HypeHudRenderer.splitCustomGuideLabel("50+ Coin -> Buz + TNT", "50+ Coin", "Fallback");
+        assertEquals("50+ Coin", split[0]);
+        assertEquals("Buz + TNT", split[1]);
+
+        String[] fallback = HypeHudRenderer.splitCustomGuideLabel("", "Rose", "1x TNT");
+        assertEquals("Rose", fallback[0]);
+        assertEquals("1x TNT", fallback[1]);
     }
 }
