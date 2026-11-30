@@ -89,6 +89,10 @@ public final class SpiralMapBuilder {
     }
 
     public synchronized void startBuild(ServerWorld world, HypeConfig.Pos3 customOrigin) {
+        startBuild(world, customOrigin, false);
+    }
+
+    public synchronized void startBuild(ServerWorld world, HypeConfig.Pos3 customOrigin, boolean skipClear) {
         try {
             SpiralMapLoader.SpiralMapData map = SpiralMapLoader.loadEmbedded();
             this.activeMap = map;
@@ -114,7 +118,7 @@ public final class SpiralMapBuilder {
             this.clearCursor = 0;
             this.clearTotal = Math.max(1, map.sizeX() * map.sizeY() * map.sizeZ());
             this.progress = 0f;
-            boolean shouldClear = ConfigManager.get().config().parkour.clearAreaBeforeBuild;
+            boolean shouldClear = !skipClear && ConfigManager.get().config().parkour.clearAreaBeforeBuild;
             this.phase = shouldClear ? BuildPhase.CLEARING : BuildPhase.PLACING;
 
             applyMapMetadata(map, this.origin);
@@ -137,8 +141,7 @@ public final class SpiralMapBuilder {
         for (HypeConfig.Pos3 cp : map.checkpoints()) {
             cfg.parkour.checkpoints.add(cp.offset(o));
         }
-        cfg.system.activeGameMode = GameModeType.PARKOUR;
-        ConfigManager.get().saveConfig();
+        ConfigManager.get().switchGameMode(GameModeType.PARKOUR);
     }
 
     public synchronized void tick(MinecraftServer server) {

@@ -1,11 +1,9 @@
 package com.hype.mixin;
 
-import com.hype.client.ui.HypeSettingsScreen;
-import com.hype.i18n.HypeText;
-import net.minecraft.client.MinecraftClient;
+import com.hype.client.ui.TitleScreenStudioHelper;
+import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.GameMenuScreen;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.text.Text;
 import org.spongepowered.asm.mixin.Mixin;
@@ -14,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Adds a clean `hype settings` button to the ESC pause menu.
+ * Adds a clean `hype settings` button and studio status badge to the ESC pause menu.
  */
 @Mixin(GameMenuScreen.class)
 public abstract class GameMenuScreenMixin extends Screen {
@@ -57,10 +55,11 @@ public abstract class GameMenuScreenMixin extends Screen {
             by = 8;
         }
 
-        this.addDrawableChild(
-            ButtonWidget.builder(Text.literal(HypeText.get("settings.button")), btn ->
-                MinecraftClient.getInstance().setScreen(new HypeSettingsScreen(this, true))
-            ).dimensions(bx, by, bw, bh).build()
-        );
+        this.addDrawableChild(TitleScreenStudioHelper.createPauseSettingsButton(this, bx, by, bw, bh));
+    }
+
+    @Inject(method = "render", at = @At("TAIL"))
+    private void hype$renderPauseStudioHeader(DrawContext ctx, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        TitleScreenStudioHelper.renderPauseHeader(ctx, this.width, this.textRenderer);
     }
 }

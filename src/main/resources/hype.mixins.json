@@ -7,7 +7,9 @@
   ],
   "client": [
     "TitleScreenMixin",
-    "GameMenuScreenMixin"
+    "TitleScreenUiMixin",
+    "GameMenuScreenMixin",
+    "CreateWorldScreenMixin"
   ],
   "injectors": {
     "defaultRequire": 1
