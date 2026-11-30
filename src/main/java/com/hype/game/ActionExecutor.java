@@ -1,11 +1,14 @@
 package com.hype.game;
 
 import com.hype.config.ActionSpec;
+import com.hype.config.ActionType;
 import com.hype.config.ConfigManager;
 import com.hype.config.HypeConfig;
 import com.hype.game.parkour.ParkourManager;
 import com.hype.game.pit.PitArenaManager;
+import com.hype.i18n.HypeText;
 import com.hype.live.LiveEvent;
+import com.hype.live.LiveEventType;
 import com.hype.live.LiveService;
 import com.hype.live.QueuedAction;
 import com.hype.media.SoundService;
@@ -62,13 +65,14 @@ public final class ActionExecutor {
         if (spec == null || spec.type == null) return;
         String sender = event != null ? event.effectiveName() : "Viewer";
         String avatarUrl = event != null ? event.avatarUrl() : "";
+        String giftLabel = event != null && !event.giftName().isBlank() ? event.giftName() : "";
         int count = Math.max(1, spec.intValue);
 
         switch (spec.type) {
-            case SPAWN_TNT_NORMAL -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.NORMAL, count, sender);
-            case SPAWN_TNT_FAST -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.FAST, count, sender);
-            case SPAWN_TNT_MEGA -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.MEGA, count, sender);
-            case SPAWN_TNT_RAIN -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.RAIN, count, sender);
+            case SPAWN_TNT_NORMAL -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.NORMAL, count, sender, avatarUrl, giftLabel);
+            case SPAWN_TNT_FAST -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.FAST, count, sender, avatarUrl, giftLabel);
+            case SPAWN_TNT_MEGA -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.MEGA, count, sender, avatarUrl, giftLabel);
+            case SPAWN_TNT_RAIN -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.RAIN, count, sender, avatarUrl, giftLabel);
             case PIT_FILL_BLOCKS -> PitArenaManager.get().fillBlocks(world, count, avatarUrl, sender);
             case PIT_REMOVE_BLOCKS -> PitArenaManager.get().removeBlocks(world, count);
             case PIT_CLEAR -> PitArenaManager.get().clearPit(world);
@@ -115,6 +119,15 @@ public final class ActionExecutor {
                     server.getCommandManager().executeWithPrefix(src, cmd);
                 }
             }
+        }
+
+        if (player != null && event != null && event.type() == LiveEventType.GIFT
+            && spec.type != ActionType.TITLE_ANNOUNCE
+            && spec.type != ActionType.PLAY_SOUND
+            && spec.type != ActionType.TTS_SPEAK) {
+            String actionTxt = spec.type.label(HypeText.isTurkish()) + (count > 1 ? " x" + count : "");
+            String msg = sender + " (" + event.giftName() + ") -> " + actionTxt;
+            player.sendMessage(Text.literal(msg), true);
         }
     }
 

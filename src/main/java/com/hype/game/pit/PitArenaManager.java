@@ -2,6 +2,7 @@ package com.hype.game.pit;
 
 import com.hype.block.AvatarBlockEntity;
 import com.hype.block.ModBlocks;
+import com.hype.block.MvpBillboardBlockEntity;
 import com.hype.config.ConfigManager;
 import com.hype.config.GameModeType;
 import com.hype.config.HypeConfig;
@@ -10,12 +11,14 @@ import com.hype.live.LiveService;
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
+import net.minecraft.entity.Entity;
 import net.minecraft.entity.ItemEntity;
 import net.minecraft.entity.TntEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
 import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
+import net.minecraft.particle.ParticleTypes;
 import net.minecraft.registry.Registries;
 import net.minecraft.registry.RegistryKey;
 import net.minecraft.server.MinecraftServer;
@@ -29,12 +32,16 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.util.math.Box;
 import net.minecraft.world.World;
 
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Manages the TNT / Pit Fill minigame: arena generation, persistence,
- * single-pass interior scanning, Win/Lose loop, avatar block filling, and 4 TNT profiles.
+ * Manages the TNT / Pit Fill minigame: Studio Stadium generation, Giant 1/2/3 MVP Podium,
+ * block-destroyer ranking, impact-aware TNT fuse, Win/Lose loop, and avatar block filling.
  */
 public final class PitArenaManager {
     private static final PitArenaManager INSTANCE = new PitArenaManager();
@@ -46,10 +53,13 @@ public final class PitArenaManager {
         RAIN
     }
 
+    public record DestroyerScore(String name, String avatarUrl, int blocks) {}
+
     private volatile boolean arenaBuilt = false;
     private volatile int wins = 0;
     private volatile int losses = 0;
     private volatile int filledBlocks = 0;
+    private volatile int highestFilledY = 65;
     private volatile int totalVolume = 1;
     private volatile double fillPercent = 0.0;
     private volatile int remainingTicks = 0;
@@ -59,6 +69,9 @@ public final class PitArenaManager {
     private double autoFillAccumulator = 0.0;
     private int scanTickCounter = 0;
     private volatile RegistryKey<World> arenaWorldKey = World.OVERWORLD;
+
+    private final Map<String, DestroyerScore> roundDestroyers = new LinkedHashMap<>();
+    private volatile List<DestroyerScore> podiumMvp = List.of();
 
     private PitArenaManager() {}
 
@@ -72,12 +85,14 @@ public final class PitArenaManager {
         this.wins = Math.max(0, pit.savedWins);
         this.losses = Math.max(0, pit.savedLosses);
         this.totalVolume = Math.max(1, Math.max(3, pit.width) * Math.max(3, pit.depth) * Math.max(3, pit.height));
+        this.highestFilledY = pit.arenaOrigin.y + 1;
         if (this.remainingTicks <= 0) {
             this.remainingTicks = Math.max(20, pit.roundDurationSec * 20);
         }
         if (this.arenaBuilt && world != null) {
             scanPitInterior(world, pit, false);
             this.hadFillThisRound = this.filledBlocks > 0;
+            syncPodiumBillboards(world, this.podiumMvp);
         }
     }
 
@@ -121,6 +136,10 @@ public final class PitArenaManager {
         return filledBlocks;
     }
 
+    public int getHighestFilledY() {
+        return highestFilledY;
+    }
+
     public int getTotalVolume() {
         return totalVolume;
     }
@@ -131,6 +150,52 @@ public final class PitArenaManager {
 
     public int getRemainingSeconds() {
         return Math.max(0, remainingTicks / 20);
+    }
+
+    public synchronized void recordBlocksDestroyed(ServerWorld world, String senderName, String avatarUrl, int count) {
+        if (senderName == null || senderName.isBlank() || count <= 0) return;
+        DestroyerScore prev = roundDestroyers.get(senderName);
+        int total = (prev == null ? 0 : prev.blocks()) + count;
+        String effectiveUrl = (avatarUrl != null && !avatarUrl.isBlank())
+            ? avatarUrl
+            : (prev != null && !prev.avatarUrl().isBlank() ? prev.avatarUrl() : "sim://" + senderName);
+        roundDestroyers.put(senderName, new DestroyerScore(senderName, effectiveUrl, total));
+
+        if (world != null && ConfigManager.get().config().pit.mvpLiveUpdate) {
+            this.podiumMvp = computeTopDestroyersLocked(3);
+            syncPodiumBillboards(world, this.podiumMvp);
+        }
+    }
+
+    public synchronized List<DestroyerScore> getRoundTopDestroyers(int maxRows) {
+        return computeTopDestroyersLocked(maxRows);
+    }
+
+    public synchronized DestroyerScore getCurrentRoundMvp() {
+        List<DestroyerScore> top = computeTopDestroyersLocked(1);
+        return top.isEmpty() ? null : top.get(0);
+    }
+
+    public List<DestroyerScore> getPodiumMvp() {
+        return podiumMvp;
+    }
+
+    public synchronized void resetRoundDestroyers() {
+        roundDestroyers.clear();
+    }
+
+    public synchronized void refreshMvpPodiumFromRound(ServerWorld world) {
+        this.podiumMvp = computeTopDestroyersLocked(3);
+        if (world != null && arenaBuilt) {
+            syncPodiumBillboards(world, this.podiumMvp);
+        }
+    }
+
+    private List<DestroyerScore> computeTopDestroyersLocked(int maxRows) {
+        return roundDestroyers.values().stream()
+            .sorted(Comparator.comparingInt(DestroyerScore::blocks).reversed().thenComparing(DestroyerScore::name))
+            .limit(Math.max(1, maxRows))
+            .toList();
     }
 
     public boolean isInsidePitInterior(BlockPos pos) {
@@ -179,8 +244,7 @@ public final class PitArenaManager {
         HypeConfig cfg = ConfigManager.get().config();
         cfg.pit.arenaOrigin = new HypeConfig.Pos3(pos.getX(), pos.getY(), pos.getZ());
         cfg.pit.arenaBuilt = true;
-        cfg.system.activeGameMode = GameModeType.PIT_TNT;
-        ConfigManager.get().saveConfig();
+        ConfigManager.get().switchGameMode(GameModeType.PIT_TNT);
         this.arenaBuilt = true;
         this.roundEnded = false;
         this.remainingTicks = Math.max(20, cfg.pit.roundDurationSec * 20);
@@ -202,8 +266,8 @@ public final class PitArenaManager {
         if (centerAroundPlayer != null) {
             int oyClamped = centerAroundPlayer.getY() - h - Math.max(2, pit.platformOffsetY);
             if (world != null) {
-                int minAllowedY = world.getBottomY() + 1;
-                int maxAllowedY = world.getTopY() - h - Math.max(1, pit.platformOffsetY) - 4;
+                int minAllowedY = world.getBottomY() + 2;
+                int maxAllowedY = world.getTopY() - h - Math.max(2, pit.platformOffsetY) - 10;
                 oyClamped = Math.max(minAllowedY, Math.min(maxAllowedY, oyClamped));
             }
             pit.arenaOrigin = new HypeConfig.Pos3(
@@ -218,50 +282,230 @@ public final class PitArenaManager {
         BlockState wall = wallBlock.getDefaultState();
         BlockState floor = floorBlock.getDefaultState();
         BlockState air = Blocks.AIR.getDefaultState();
+        BlockState deepTile = Blocks.DEEPSLATE_TILES.getDefaultState();
+        BlockState blackstone = Blocks.POLISHED_BLACKSTONE.getDefaultState();
+        BlockState blackstoneBrick = Blocks.POLISHED_BLACKSTONE_BRICKS.getDefaultState();
+        BlockState grayConc = Blocks.GRAY_CONCRETE.getDefaultState();
+        BlockState darkConc = Blocks.BLACK_CONCRETE.getDefaultState();
+        BlockState lantern = Blocks.SEA_LANTERN.getDefaultState();
+        BlockState froglight = Blocks.OCHRE_FROGLIGHT.getDefaultState();
 
         int ox = pit.arenaOrigin.x;
         int oy = pit.arenaOrigin.y;
         int oz = pit.arenaOrigin.z;
+        int topY = oy + h;
+        int midX = ox + (w + 2) / 2;
 
-        for (int y = 0; y <= h + pit.platformOffsetY + 3; y++) {
-            for (int x = 0; x <= w + 1; x++) {
-                for (int z = 0; z <= d + 1; z++) {
-                    BlockPos p = new BlockPos(ox + x, oy + y, oz + z);
-                    boolean isEdge = (x == 0 || x == w + 1 || z == 0 || z == d + 1);
-                    if (y == 0) {
-                        world.setBlockState(p, floor, 3);
-                    } else if (y <= h) {
-                        world.setBlockState(p, isEdge ? wall : air, 3);
-                    } else {
-                        world.setBlockState(p, air, 3);
+        // 1. Clear studio stadium sky envelope if stadium theme enabled
+        if (pit.stadiumThemeEnabled) {
+            int minCx = ox - 12;
+            int maxCx = ox + w + 13;
+            int minCz = oz - 14;
+            int maxCz = oz + d + 13;
+            int maxClearY = topY + 22;
+            for (int y = oy; y <= maxClearY; y++) {
+                for (int x = minCx; x <= maxCx; x++) {
+                    for (int z = minCz; z <= maxCz; z++) {
+                        BlockPos p = new BlockPos(x, y, z);
+                        if (!world.getBlockState(p).isAir()) {
+                            world.setBlockState(p, air, 2);
+                        }
                     }
                 }
             }
         }
 
-        int platY = oy + h + Math.max(1, pit.platformOffsetY);
-        int midX = ox + (w + 2) / 2;
-        for (int dx = -1; dx <= 1; dx++) {
-            for (int dz = 0; dz <= 2; dz++) {
-                world.setBlockState(new BlockPos(midX + dx, platY, oz + d + 2 + dz), wall, 3);
+        // 2. Pit tank: bedrock safety base, checkered pit floor, framed glass walls & corner pillars
+        for (int y = -1; y <= h + 2; y++) {
+            for (int x = 0; x <= w + 1; x++) {
+                for (int z = 0; z <= d + 1; z++) {
+                    BlockPos p = new BlockPos(ox + x, oy + y, oz + z);
+                    boolean isXEdge = (x == 0 || x == w + 1);
+                    boolean isZEdge = (z == 0 || z == d + 1);
+                    boolean isCorner = isXEdge && isZEdge;
+                    boolean isEdge = isXEdge || isZEdge;
+
+                    if (y == -1) {
+                        world.setBlockState(p, floor, 3);
+                    } else if (y == 0) {
+                        if (isEdge) {
+                            world.setBlockState(p, blackstone, 3);
+                        } else {
+                            boolean checker = ((x + z) & 1) == 0;
+                            world.setBlockState(p, checker ? deepTile : blackstone, 3);
+                        }
+                    } else if (y <= h) {
+                        if (isCorner) {
+                            world.setBlockState(p, (y % 4 == 0) ? lantern : blackstone, 3);
+                        } else if (isEdge) {
+                            boolean topRim = (y == h);
+                            world.setBlockState(p, topRim ? blackstoneBrick : wall, 3);
+                        } else {
+                            world.setBlockState(p, air, 3);
+                        }
+                    }
+                }
             }
         }
 
+        // 3. Courtyard deck, acoustic stadium walls & corner floodlight pylons
+        if (pit.stadiumThemeEnabled) {
+            int cxMin = ox - 10;
+            int cxMax = ox + w + 11;
+            int czMin = oz - 12;
+            int czMax = oz + d + 11;
+
+            for (int x = cxMin; x <= cxMax; x++) {
+                for (int z = czMin; z <= czMax; z++) {
+                    boolean insidePitFootprint = x >= ox && x <= ox + w + 1 && z >= oz && z <= oz + d + 1;
+                    if (insidePitFootprint) continue;
+
+                    boolean outerBorder = (x == cxMin || x == cxMax || z == czMin || z == czMax);
+                    boolean innerLane = (x == ox - 1 || x == ox + w + 2 || z == oz - 1 || z == oz + d + 2);
+                    boolean lightSpot = ((Math.abs(x - midX) == 6 || Math.abs(x - midX) == 0) && (z == oz - 3 || z == oz + d + 3));
+
+                    BlockState floorSt = outerBorder ? blackstoneBrick : (lightSpot ? lantern : (innerLane ? blackstone : deepTile));
+                    world.setBlockState(new BlockPos(x, topY, z), floorSt, 3);
+                    world.setBlockState(new BlockPos(x, topY - 1, z), grayConc, 3);
+
+                    if (outerBorder) {
+                        for (int wy = 1; wy <= 4; wy++) {
+                            BlockState ws = wy == 4 ? blackstone : (wy == 2 ? blackstoneBrick : grayConc);
+                            world.setBlockState(new BlockPos(x, topY + wy, z), ws, 3);
+                        }
+                    }
+                }
+            }
+
+            // 4 corner floodlight pylons
+            int[][] pylons = {{cxMin, czMin}, {cxMax, czMin}, {cxMin, czMax}, {cxMax, czMax}};
+            for (int[] py : pylons) {
+                for (int dy = 1; dy <= 9; dy++) {
+                    BlockState ps = dy >= 8 ? (dy == 9 ? froglight : lantern) : blackstone;
+                    world.setBlockState(new BlockPos(py[0], topY + dy, py[1]), ps, 3);
+                }
+            }
+        }
+
+        // 4. Giant 3-Tier MVP Podium on North side facing South (+Z) toward streamer
+        if (pit.mvpPodiumEnabled) {
+            buildMvpPodiumStructure(world, midX, topY, oz - 6, blackstone, darkConc, lantern);
+            syncPodiumBillboards(world, this.podiumMvp);
+        }
+
+        // 5. Elevated panoramic streamer viewing deck on South side
+        int platY = topY + Math.max(2, pit.platformOffsetY);
+        int deckZ0 = oz + d + 3;
+        int deckZ1 = oz + d + 6;
+        for (int dx = -3; dx <= 3; dx++) {
+            for (int z = deckZ0; z <= deckZ1; z++) {
+                boolean isRail = (Math.abs(dx) == 3 || z == deckZ1);
+                BlockState deckSt = (Math.abs(dx) <= 1 && z == deckZ0) ? wall : blackstone;
+                world.setBlockState(new BlockPos(midX + dx, platY, z), deckSt, 3);
+                if (isRail) {
+                    world.setBlockState(new BlockPos(midX + dx, platY + 1, z), Blocks.IRON_BARS.getDefaultState(), 3);
+                }
+            }
+        }
+        // Support pillars under viewing deck
+        for (int y = topY + 1; y < platY; y++) {
+            world.setBlockState(new BlockPos(midX - 3, y, deckZ1), blackstone, 3);
+            world.setBlockState(new BlockPos(midX + 3, y, deckZ1), blackstone, 3);
+        }
+
         for (ServerPlayerEntity player : world.getPlayers()) {
-            player.teleport(world, midX + 0.5, platY + 1.1, oz + d + 3.5, 180f, 35f);
+            player.teleport(world, midX + 0.5, platY + 1.1, oz + d + 4.5, 180f, 18f);
             if (!player.getInventory().contains(new ItemStack(ModBlocks.AVATAR_BLOCK_ITEM))) {
                 player.getInventory().offerOrDrop(new ItemStack(ModBlocks.AVATAR_BLOCK_ITEM, 64));
             }
         }
 
         arenaBuilt = true;
-        cfg.system.activeGameMode = GameModeType.PIT_TNT;
+        ConfigManager.get().switchGameMode(GameModeType.PIT_TNT);
         persistScoreAndBuiltState();
         resetRound(world);
     }
 
+    private static void buildMvpPodiumStructure(
+        ServerWorld world, int midX, int topY, int podiumZ,
+        BlockState blackstone, BlockState darkConc, BlockState lantern
+    ) {
+        BlockState gold = Blocks.GOLD_BLOCK.getDefaultState();
+        BlockState iron = Blocks.IRON_BLOCK.getDefaultState();
+        BlockState copper = Blocks.WAXED_COPPER_BLOCK.getDefaultState();
+
+        // Stepped base plinth
+        for (int x = midX - 7; x <= midX + 6; x++) {
+            for (int z = podiumZ - 2; z <= podiumZ + 1; z++) {
+                world.setBlockState(new BlockPos(x, topY + 1, z), blackstone, 3);
+            }
+        }
+
+        // #2 Silver Left Pedestal & Backing (x: midX-6 .. midX-4, billboard 3x3 at y=topY+3)
+        for (int x = midX - 6; x <= midX - 4; x++) {
+            world.setBlockState(new BlockPos(x, topY + 2, podiumZ), iron, 3);
+            world.setBlockState(new BlockPos(x, topY + 2, podiumZ - 1), iron, 3);
+            for (int y = topY + 3; y <= topY + 6; y++) {
+                world.setBlockState(new BlockPos(x, y, podiumZ - 1), y == topY + 6 ? iron : darkConc, 3);
+            }
+        }
+        world.setBlockState(new BlockPos(midX - 6, topY + 3, podiumZ), ModBlocks.MVP_BILLBOARD.getDefaultState(), 3);
+
+        // #1 MVP Gold Center Pedestal & Backing (x: midX-2 .. midX+1, billboard 4x4 at y=topY+4)
+        for (int x = midX - 2; x <= midX + 1; x++) {
+            world.setBlockState(new BlockPos(x, topY + 2, podiumZ), gold, 3);
+            world.setBlockState(new BlockPos(x, topY + 3, podiumZ), gold, 3);
+            world.setBlockState(new BlockPos(x, topY + 2, podiumZ - 1), gold, 3);
+            world.setBlockState(new BlockPos(x, topY + 3, podiumZ - 1), gold, 3);
+            for (int y = topY + 4; y <= topY + 8; y++) {
+                BlockState st = (y == topY + 8) ? (x == midX - 1 || x == midX ? lantern : gold) : darkConc;
+                world.setBlockState(new BlockPos(x, y, podiumZ - 1), st, 3);
+            }
+        }
+        world.setBlockState(new BlockPos(midX - 2, topY + 4, podiumZ), ModBlocks.MVP_BILLBOARD.getDefaultState(), 3);
+
+        // #3 Bronze Right Pedestal & Backing (x: midX+3 .. midX+5, billboard 3x3 at y=topY+2)
+        for (int x = midX + 3; x <= midX + 5; x++) {
+            world.setBlockState(new BlockPos(x, topY + 1, podiumZ), copper, 3);
+            world.setBlockState(new BlockPos(x, topY + 1, podiumZ - 1), copper, 3);
+            for (int y = topY + 2; y <= topY + 5; y++) {
+                world.setBlockState(new BlockPos(x, y, podiumZ - 1), y == topY + 5 ? copper : darkConc, 3);
+            }
+        }
+        world.setBlockState(new BlockPos(midX + 3, topY + 2, podiumZ), ModBlocks.MVP_BILLBOARD.getDefaultState(), 3);
+    }
+
+    private void syncPodiumBillboards(ServerWorld world, List<DestroyerScore> list) {
+        if (world == null || !arenaBuilt) return;
+        HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
+        if (!pit.mvpPodiumEnabled) return;
+        int w = Math.max(3, Math.min(31, pit.width));
+        int h = Math.max(3, Math.min(48, pit.height));
+        int midX = pit.arenaOrigin.x + (w + 2) / 2;
+        int topY = pit.arenaOrigin.y + h;
+        int podiumZ = pit.arenaOrigin.z - 6;
+
+        DestroyerScore first = list != null && list.size() > 0 ? list.get(0) : null;
+        DestroyerScore second = list != null && list.size() > 1 ? list.get(1) : null;
+        DestroyerScore third = list != null && list.size() > 2 ? list.get(2) : null;
+
+        updateBillboardEntity(world, new BlockPos(midX - 2, topY + 4, podiumZ), 1, 4, 4, first);
+        updateBillboardEntity(world, new BlockPos(midX - 6, topY + 3, podiumZ), 2, 3, 3, second);
+        updateBillboardEntity(world, new BlockPos(midX + 3, topY + 2, podiumZ), 3, 3, 3, third);
+    }
+
+    private static void updateBillboardEntity(ServerWorld world, BlockPos pos, int rank, int wb, int hb, DestroyerScore score) {
+        if (world.getBlockEntity(pos) instanceof MvpBillboardBlockEntity be) {
+            String name = score != null ? score.name() : "";
+            String url = score != null ? score.avatarUrl() : "";
+            int blocks = score != null ? score.blocks() : 0;
+            be.setMvpData(rank, wb, hb, name, url, blocks);
+        }
+    }
+
     public void resetRound(ServerWorld world) {
         clearPit(world);
+        resetRoundDestroyers();
         HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
         totalVolume = Math.max(1, Math.max(3, pit.width) * Math.max(3, pit.depth) * Math.max(3, pit.height));
         remainingTicks = Math.max(20, pit.roundDurationSec * 20);
@@ -361,6 +605,10 @@ public final class PitArenaManager {
     }
 
     public void spawnTnt(ServerWorld world, TntType type, int multiplier, String senderName) {
+        spawnTnt(world, type, multiplier, senderName, "", "");
+    }
+
+    public void spawnTnt(ServerWorld world, TntType type, int multiplier, String senderName, String senderAvatarUrl, String giftLabel) {
         if (!arenaBuilt) {
             ServerPlayerEntity any = world.getPlayers().isEmpty() ? null : world.getPlayers().get(0);
             buildArena(world, any != null ? any.getBlockPos() : BlockPos.ORIGIN);
@@ -376,25 +624,99 @@ public final class PitArenaManager {
         int totalToSpawn = Math.max(1, prof.count) * Math.max(1, multiplier);
         totalToSpawn = Math.min(totalToSpawn, 64);
 
-        double centerX = pit.arenaOrigin.x + 1 + Math.max(3, pit.width) / 2.0;
-        double centerZ = pit.arenaOrigin.z + 1 + Math.max(3, pit.depth) / 2.0;
-        double spawnY = pit.arenaOrigin.y + Math.max(3, pit.height) + prof.spawnHeight;
-        double spread = Math.max(0.0, Math.min(prof.spreadRadius, Math.min(pit.width, pit.depth) / 2.0 - 0.5));
+        int w = Math.max(3, pit.width);
+        int d = Math.max(3, pit.depth);
+        int h = Math.max(3, pit.height);
+        double centerX = pit.arenaOrigin.x + 1 + w / 2.0;
+        double centerZ = pit.arenaOrigin.z + 1 + d / 2.0;
+        double capSpawnY = pit.arenaOrigin.y + h + Math.max(3.0, prof.spawnHeight);
+        double spawnY = pit.dynamicSpawnHeight
+            ? Math.min(capSpawnY, Math.max(highestFilledY, pit.arenaOrigin.y + 1) + prof.spawnHeight)
+            : (pit.arenaOrigin.y + h + prof.spawnHeight);
+        double spread = Math.max(0.0, Math.min(prof.spreadRadius, Math.min(w, d) / 2.0 - 0.5));
+
+        String effSender = (senderName == null || senderName.isBlank()) ? "Viewer" : senderName;
+        String effAvatar = (senderAvatarUrl == null || senderAvatarUrl.isBlank()) ? ("sim://" + effSender) : senderAvatarUrl;
+        int initialFuse = pit.fuseWaitsForLanding
+            ? Math.max(80, prof.fuseTicks)
+            : Math.max(5, prof.fuseTicks);
+        int impactFuse = Math.max(4, Math.min(prof.fuseTicks, pit.impactFuseTicks));
 
         ThreadLocalRandom rng = ThreadLocalRandom.current();
         for (int i = 0; i < totalToSpawn; i++) {
             double rx = spread > 0 ? rng.nextDouble(-spread, spread) : 0.0;
             double rz = spread > 0 ? rng.nextDouble(-spread, spread) : 0.0;
-            TntEntity tnt = new TntEntity(world, centerX + rx, spawnY + (i * 0.25), centerZ + rz, null);
-            tnt.setFuse(Math.max(5, prof.fuseTicks));
-            if (prof.showSenderName && senderName != null && !senderName.isBlank()) {
-                String label = (prof.senderNameFormat == null || prof.senderNameFormat.isBlank() ? "{user}" : prof.senderNameFormat)
-                    .replace("{user}", senderName);
+            double sx = centerX + rx;
+            double sy = spawnY + (i * 0.25);
+            double sz = centerZ + rz;
+            TntEntity tnt = new TntEntity(world, sx, sy, sz, null);
+            tnt.setFuse(initialFuse);
+            if (prof.showSenderName) {
+                String tpl = (prof.senderNameFormat == null || prof.senderNameFormat.isBlank()) ? "{user}" : prof.senderNameFormat;
+                String label = tpl.replace("{user}", effSender);
+                if (giftLabel != null && !giftLabel.isBlank() && "{user}".equals(tpl.trim())) {
+                    label = effSender + " • " + giftLabel;
+                }
                 tnt.setCustomName(Text.literal(label));
                 tnt.setCustomNameVisible(true);
             }
-            HypeTntTracker.track(tnt.getUuid(), prof.power, false, pit.protectArena, pit.tntPlayerDamage);
+            HypeTntTracker.trackPit(
+                tnt.getUuid(), prof.power, false, pit.protectArena, pit.tntPlayerDamage,
+                effSender, effAvatar, pit.fuseWaitsForLanding, impactFuse, pit.arenaOrigin.y + 1
+            );
             world.spawnEntity(tnt);
+            if (i < 6) {
+                world.spawnParticles(ParticleTypes.FLAME, sx, sy + 0.3, sz, 4, 0.18, 0.18, 0.18, 0.02);
+            }
+        }
+    }
+
+    /**
+     * Pure landing-fuse calculation tested by unit tests:
+     * keeps airborne TNT from exploding mid-air and triggers a crisp short fuse upon block/floor landing.
+     */
+    public static int computeLandingFuse(
+        boolean onGround,
+        double tntY,
+        int pitFloorY,
+        int age,
+        int currentFuse,
+        int impactFuseTicks,
+        boolean alreadyLanded
+    ) {
+        if (alreadyLanded) {
+            return currentFuse;
+        }
+        boolean landed = onGround || tntY <= pitFloorY + 1.25 || age >= 120;
+        if (landed) {
+            return Math.min(Math.max(1, currentFuse), Math.max(4, impactFuseTicks));
+        }
+        return Math.max(currentFuse, Math.max(4, impactFuseTicks) + 12);
+    }
+
+    private void tickTrackedPitTnt(ServerWorld world) {
+        var it = HypeTntTracker.entries().iterator();
+        while (it.hasNext()) {
+            var entry = it.next();
+            HypeTntTracker.TntMeta meta = entry.getValue();
+            if (!meta.waitsForLanding()) continue;
+            Entity e = world.getEntity(entry.getKey());
+            if (!(e instanceof TntEntity tnt) || !tnt.isAlive()) {
+                it.remove();
+                continue;
+            }
+            if (meta.landedTriggered().get()) continue;
+
+            boolean restingOnBlock = tnt.age > 5
+                && Math.abs(tnt.getVelocity().y) < 0.03
+                && !world.getBlockState(tnt.getBlockPos().down()).isAir();
+            boolean grounded = tnt.isOnGround() || restingOnBlock;
+            boolean landedNow = grounded || tnt.getY() <= meta.pitFloorY() + 1.25 || tnt.age >= 120;
+            int nextFuse = computeLandingFuse(grounded, tnt.getY(), meta.pitFloorY(), tnt.age, tnt.getFuse(), meta.impactFuseTicks(), false);
+            tnt.setFuse(nextFuse);
+            if (landedNow) {
+                meta.landedTriggered().set(true);
+            }
         }
     }
 
@@ -407,6 +729,7 @@ public final class PitArenaManager {
         if (world == null) world = server.getOverworld();
         if (world == null) return;
 
+        tickTrackedPitTnt(world);
         HypeConfig.PitConfig pit = cfg.pit;
 
         if (pendingResetTicks > 0) {
@@ -452,8 +775,8 @@ public final class PitArenaManager {
     }
 
     /**
-     * Single-pass interior scan that computes fill percentage and optionally
-     * converts manually placed non-avatar blocks to dynamic profile photo blocks.
+     * Single-pass interior scan computing fill percentage, highest filled layer,
+     * and optionally converting manually placed blocks to dynamic profile photo blocks.
      */
     private void scanPitInterior(ServerWorld world, HypeConfig.PitConfig pit, boolean convertNonAvatar) {
         int w = Math.max(3, pit.width);
@@ -476,6 +799,7 @@ public final class PitArenaManager {
 
         int vol = w * d * h;
         int count = 0;
+        int topY = oy + 1;
         for (int y = 1; y <= h; y++) {
             for (int z = 1; z <= d; z++) {
                 for (int x = 1; x <= w; x++) {
@@ -483,6 +807,7 @@ public final class PitArenaManager {
                     BlockState st = world.getBlockState(p);
                     if (!st.isAir() && st.getFluidState().isEmpty()) {
                         count++;
+                        topY = oy + y;
                         hadFillThisRound = true;
                         if (convertNonAvatar && !st.isOf(ModBlocks.AVATAR_BLOCK)) {
                             world.setBlockState(p, ModBlocks.AVATAR_BLOCK.getDefaultState(), 3);
@@ -496,6 +821,7 @@ public final class PitArenaManager {
         }
         totalVolume = Math.max(1, vol);
         filledBlocks = count;
+        highestFilledY = topY;
         fillPercent = (count * 100.0) / totalVolume;
     }
 
@@ -506,9 +832,14 @@ public final class PitArenaManager {
         } else {
             losses++;
         }
+        refreshMvpPodiumFromRound(world);
         persistScoreAndBuiltState();
+
+        DestroyerScore mvp = podiumMvp.isEmpty() ? null : podiumMvp.get(0);
         String title = win ? HypeText.tr("KAZANDIN!", "WIN!") : HypeText.tr("KAYBETTİN!", "LOSE!");
-        String sub = String.format("WIN %d | LOSE %d", wins, losses);
+        String sub = mvp != null
+            ? String.format("WIN %d | LOSE %d | MVP: %s (%d)", wins, losses, mvp.name(), mvp.blocks())
+            : String.format("WIN %d | LOSE %d", wins, losses);
         for (ServerPlayerEntity p : world.getPlayers()) {
             p.networkHandler.sendPacket(new TitleFadeS2CPacket(5, 45, 10));
             p.networkHandler.sendPacket(new TitleS2CPacket(Text.literal(title)));

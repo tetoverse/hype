@@ -109,6 +109,11 @@ public final class HypeCommands {
                     PitArenaManager.get().resetScore();
                     ctx.getSource().sendFeedback(() -> Text.literal("hype pit score reset"), false);
                     return 1;
+                }))
+                .then(CommandManager.literal("refreshmvp").executes(ctx -> {
+                    PitArenaManager.get().refreshMvpPodiumFromRound(ctx.getSource().getWorld());
+                    ctx.getSource().sendFeedback(() -> Text.literal("hype pit mvp podium refreshed"), false);
+                    return 1;
                 })))
             .then(CommandManager.literal("parkour")
                 .then(CommandManager.literal("build").executes(ctx -> {

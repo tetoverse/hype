@@ -41,11 +41,17 @@ public final class ParkourManager {
     private volatile double progressPercent = 0.0;
     private volatile int completions = 0;
     private volatile String activeEffectsSummary = "";
+    private volatile double peakYThisLeg = Double.NEGATIVE_INFINITY;
+    private volatile int lastPlayerY = 0;
 
     private ParkourManager() {}
 
     public static ParkourManager get() {
         return INSTANCE;
+    }
+
+    public int getPlayerAltitude() {
+        return lastPlayerY;
     }
 
     public boolean isRunning() {
@@ -97,6 +103,9 @@ public final class ParkourManager {
         falls = 0;
         progressPercent = 0.0;
         activeEffectsSummary = "";
+        peakYThisLeg = ConfigManager.get().config().parkour.startPos != null
+            ? ConfigManager.get().config().parkour.startPos.y
+            : -11.0;
         teleportToCurrentRespawn(world);
     }
 
@@ -107,11 +116,14 @@ public final class ParkourManager {
     public void stopRun() {
         running = false;
         activeEffectsSummary = "";
+        peakYThisLeg = Double.NEGATIVE_INFINITY;
     }
 
     public void teleportToCurrentRespawn(ServerWorld world) {
         if (world == null) return;
         HypeConfig.Pos3 target = getRespawnPos();
+        peakYThisLeg = target.y;
+        lastPlayerY = target.y;
         for (ServerPlayerEntity p : world.getPlayers()) {
             p.setVelocity(Vec3d.ZERO);
             p.velocityModified = true;
@@ -126,6 +138,44 @@ public final class ParkourManager {
             return pk.checkpoints.get(currentCheckpoint - 1);
         }
         return pk.startPos;
+    }
+
+    /**
+     * Pure fall detector handling void fallY, Spiral Parkour's solid base floor, and multi-block drops.
+     */
+    public static boolean shouldCountFall(
+        double playerY,
+        boolean onGroundOrWater,
+        int currentCheckpoint,
+        double startY,
+        double respawnY,
+        double peakYThisLeg,
+        int fallY,
+        int fallDropThreshold,
+        boolean fallOnGroundEnabled
+    ) {
+        if (playerY < fallY) {
+            return true;
+        }
+        if (fallOnGroundEnabled && onGroundOrWater) {
+            if (currentCheckpoint > 0 && playerY <= startY + 1.0) {
+                return true;
+            }
+            if (currentCheckpoint == 0 && fallDropThreshold > 0
+                && peakYThisLeg >= startY + fallDropThreshold
+                && playerY <= startY + 0.5) {
+                return true;
+            }
+        }
+        if (fallDropThreshold > 0 && currentCheckpoint > 0) {
+            if (onGroundOrWater && playerY <= respawnY - fallDropThreshold) {
+                return true;
+            }
+            if (playerY <= respawnY - (fallDropThreshold + 6.0)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public void tick(MinecraftServer server) {
@@ -143,15 +193,32 @@ public final class ParkourManager {
         ServerPlayerEntity player = players.get(0);
         ServerWorld world = player.getServerWorld();
         HypeConfig.ParkourConfig pk = cfg.parkour;
+        lastPlayerY = player.getBlockY();
+
+        if (player.getY() > peakYThisLeg) {
+            peakYThisLeg = player.getY();
+        }
 
         if (elapsedTicks % 5 == 0) {
             activeEffectsSummary = buildEffectsSummary(player);
         }
 
-        // Fall check
-        if (pk.autoRespawnOnFall && player.getY() < pk.fallY) {
+        // Fall check (void, solid base floor touch, or steep drop below checkpoint)
+        double startY = pk.startPos != null ? pk.startPos.y : -11.0;
+        HypeConfig.Pos3 respawn = getRespawnPos();
+        double respawnY = respawn != null ? respawn.y : startY;
+        boolean grounded = player.isOnGround() || player.isTouchingWater();
+        if (pk.autoRespawnOnFall && shouldCountFall(
+            player.getY(), grounded, currentCheckpoint, startY, respawnY,
+            peakYThisLeg, pk.fallY, pk.fallDropThreshold, pk.fallOnGroundEnabled
+        )) {
             falls++;
             teleportToCurrentRespawn(world);
+            player.sendMessage(Text.literal(
+                currentCheckpoint > 0
+                    ? HypeText.tr("Düştün! Checkpoint #", "Fell! Checkpoint #") + currentCheckpoint
+                    : HypeText.tr("Düştün! Başlangıca dönüldü", "Fell! Back to Start")
+            ), true);
             world.playSound(null, player.getBlockPos(), SoundEvents.ENTITY_ENDERMAN_TELEPORT, SoundCategory.MASTER, 0.8f, 0.8f);
             return;
         }
@@ -161,6 +228,7 @@ public final class ParkourManager {
         for (int i = cps.size() - 1; i >= currentCheckpoint; i--) {
             if (distSq(player, cps.get(i)) <= 5.5) {
                 currentCheckpoint = i + 1;
+                peakYThisLeg = cps.get(i).y;
                 player.networkHandler.sendPacket(new TitleFadeS2CPacket(5, 35, 10));
                 player.networkHandler.sendPacket(new TitleS2CPacket(Text.literal("Checkpoint " + currentCheckpoint + "/" + cps.size())));
                 player.networkHandler.sendPacket(new SubtitleS2CPacket(Text.empty()));
@@ -192,7 +260,6 @@ public final class ParkourManager {
         }
 
         // Progress calculation (Y-height weighted with checkpoint index)
-        double startY = pk.startPos != null ? pk.startPos.y : -11.0;
         double finishY = pk.finishPos != null ? pk.finishPos.y : 149.0;
         double spanY = Math.max(1.0, finishY - startY);
         double yRatio = Math.max(0.0, Math.min(1.0, (player.getY() - startY) / spanY));

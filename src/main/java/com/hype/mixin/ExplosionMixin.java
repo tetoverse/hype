@@ -6,6 +6,7 @@ import com.hype.game.pit.NoPlayerDamageExplosionBehavior;
 import com.hype.game.pit.PitArenaManager;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import net.minecraft.entity.Entity;
+import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 import net.minecraft.world.explosion.Explosion;
@@ -92,10 +93,25 @@ public abstract class ExplosionMixin {
         boolean nearArena = pit.isArenaBuilt()
             && pit.isArenaWorld(this.world)
             && ConfigManager.get().config().pit.protectArena
-            && pit.isNearArena(this.x, this.y, this.z, 24.0);
+            && pit.isNearArena(this.x, this.y, this.z, 48.0);
         if ((this.hype$meta != null && this.hype$meta.pitProtected()) || nearArena) {
             if (pit.isArenaBuilt()) {
                 this.affectedBlocks.removeIf(pos -> !pit.isInsidePitInterior(pos));
+            }
+        }
+
+        if (this.hype$meta != null
+            && this.world instanceof ServerWorld sw
+            && !this.hype$meta.senderName().isBlank()
+            && !this.affectedBlocks.isEmpty()) {
+            int destroyed = 0;
+            for (BlockPos p : this.affectedBlocks) {
+                if (!sw.getBlockState(p).isAir()) {
+                    destroyed++;
+                }
+            }
+            if (destroyed > 0) {
+                pit.recordBlocksDestroyed(sw, this.hype$meta.senderName(), this.hype$meta.senderAvatarUrl(), destroyed);
             }
         }
     }
