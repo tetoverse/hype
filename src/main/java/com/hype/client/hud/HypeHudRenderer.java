@@ -1,6 +1,7 @@
 package com.hype.client.hud;
 
 import com.hype.client.avatar.AvatarTextureCache;
+import com.hype.client.ui.HypePixelParticles;
 import com.hype.client.ui.HypeUiTheme;
 import com.hype.client.ui.TitleScreenStudioHelper;
 import com.hype.config.ActionType;
@@ -54,6 +55,11 @@ public final class HypeHudRenderer implements HudRenderCallback {
     private double smoothedLike = 0.0;
     private long lastFrameNs = 0L;
     private double lastDtSec = 0.016;
+    private long seenLikeBumpMs = 0L;
+    private long seenDiamondBumpMs = 0L;
+    private long seenBannerCreatedMs = 0L;
+    private long lastEmberSpawnMs = 0L;
+    private final Map<String, Integer> seenAlertCombos = new LinkedHashMap<>();
 
     public record WidgetSize(int w, int h) {}
 
@@ -104,9 +110,76 @@ public final class HypeHudRenderer implements HudRenderCallback {
 
         int sw = mc.getWindow().getScaledWidth();
         int sh = mc.getWindow().getScaledHeight();
-        renderAllWidgets(ctx, mc.textRenderer, sw, sh, false);
+        Map<String, int[]> bounds = renderAllWidgets(ctx, mc.textRenderer, sw, sh, false);
+        spawnHudWidgetParticles(bounds);
         renderGiftAlerts(ctx, mc.textRenderer, sw, sh, hud);
         renderStudioBanner(ctx, mc.textRenderer, sw, sh);
+        HypePixelParticles.tickAndRender(ctx, HypePixelParticles.CHANNEL_HUD);
+    }
+
+    private void spawnHudWidgetParticles(Map<String, int[]> bounds) {
+        long now = System.currentTimeMillis();
+        LiveSessionState live = LiveService.get().getState();
+        int[] liveBox = bounds.get("live_bar");
+        if (liveBox != null) {
+            long lb = live.getLastLikeBumpMs();
+            if (lb > 0L && lb != seenLikeBumpMs) {
+                seenLikeBumpMs = lb;
+                HypePixelParticles.spawnBurst(
+                    HypePixelParticles.CHANNEL_HUD,
+                    liveBox[0] + liveBox[2] * 0.42,
+                    liveBox[1] + liveBox[3] * 0.55,
+                    5,
+                    new int[]{HypeUiTheme.accentPositive(), HypeUiTheme.accentLive(), 0xFFF8F8FA},
+                    16.0, 44.0, 35.0, 0.65,
+                    HypePixelParticles.Shape.HEART
+                );
+            }
+            long db = live.getLastDiamondBumpMs();
+            if (db > 0L && db != seenDiamondBumpMs) {
+                seenDiamondBumpMs = db;
+                HypePixelParticles.spawnBurst(
+                    HypePixelParticles.CHANNEL_HUD,
+                    liveBox[0] + liveBox[2] * 0.68,
+                    liveBox[1] + liveBox[3] * 0.55,
+                    7,
+                    new int[]{HypeUiTheme.accentWarn(), 0xFF56AED4, 0xFFF8F8FA},
+                    20.0, 54.0, 40.0, 0.75,
+                    HypePixelParticles.Shape.DIAMOND
+                );
+            }
+        }
+
+        if (now - lastEmberSpawnMs >= 160L) {
+            lastEmberSpawnMs = now;
+            int[] hypeBox = bounds.get("hype_meter");
+            if (hypeBox != null && live.getRecentActivityCount() >= 5) {
+                HypePixelParticles.spawnEmberStream(
+                    HypePixelParticles.CHANNEL_HUD,
+                    hypeBox[0] + 6,
+                    hypeBox[1] + 4,
+                    Math.max(12, hypeBox[2] - 12),
+                    2,
+                    new int[]{HypeUiTheme.accentLive(), HypeUiTheme.accentWarn(), 0xFFF8F8FA}
+                );
+            }
+            int[] goalBox = bounds.get("goal_bar");
+            if (goalBox != null) {
+                HypeConfig cfg = ConfigManager.get().config();
+                long cur = cfg.hud.goalType == HypeConfig.GoalType.DIAMONDS ? live.getTotalDiamonds() : live.getTotalLikes();
+                long target = Math.max(1L, LiveService.get().getCurrentGoalTarget());
+                if (cur >= target * 0.85) {
+                    HypePixelParticles.spawnEmberStream(
+                        HypePixelParticles.CHANNEL_HUD,
+                        goalBox[0] + 8,
+                        goalBox[1] + 6,
+                        Math.max(12, goalBox[2] - 16),
+                        2,
+                        new int[]{HypeUiTheme.accentPositive(), HypeUiTheme.accentWarn(), 0xFFF8F8FA}
+                    );
+                }
+            }
+        }
     }
 
     public Map<String, int[]> renderAllWidgets(DrawContext ctx, TextRenderer tr, int sw, int sh, boolean previewMode) {
@@ -258,9 +331,14 @@ public final class HypeHudRenderer implements HudRenderCallback {
         ctx.drawTexture(TitleScreenStudioHelper.WORDMARK_TEX, 7, 3, 45, 18, 0, 0, 1024, 416, 1024, 416);
         RenderSystem.disableBlend();
 
-        boolean pulse = isLive && ((System.currentTimeMillis() / 750L) & 1L) == 0L;
+        long now = System.currentTimeMillis();
+        boolean pulse = isLive && ((now / 750L) & 1L) == 0L;
         int dotCol = isLive ? (pulse ? HypeUiTheme.accentLive() : 0xFF9C3030) : 0xFF4E4E5A;
-        ctx.fill(w - 11, 9, w - 6, 14, dotCol);
+        int dx = w - 9;
+        int dy = 11;
+        ctx.fill(dx, dy - 2, dx + 1, dy + 3, dotCol);
+        ctx.fill(dx - 2, dy, dx + 3, dy + 1, dotCol);
+        ctx.fill(dx - 1, dy - 1, dx + 2, dy + 2, isLive && pulse ? 0xFFF8F8FA : dotCol);
     }
 
     private void renderLiveBar(DrawContext ctx, TextRenderer tr, int w, int h, LiveSessionState live, boolean previewMode) {
@@ -598,7 +676,11 @@ public final class HypeHudRenderer implements HudRenderCallback {
             HypeUiTheme.drawPixelSparkles(ctx, 2, 1, w - 4, h - 2, now, 5, tierCol, 0xFFF4F4F6);
         }
 
-        drawIcon(ctx, ICON_BOLT, 6, 4, 8);
+        if (level >= 4) {
+            HypeUiTheme.drawPixelFlame(ctx, 6, 3, now, HypeUiTheme.accentLive(), 0xFFF8F8FA);
+        } else {
+            drawIcon(ctx, ICON_BOLT, 6, 4, 8);
+        }
         ctx.drawText(tr, "HYPE", 17, 4, HypeUiTheme.textPrimary(), false);
         int pw = tr.getWidth(tierLabel) + 8;
         HypeUiTheme.drawPill(ctx, tr, w - pw - 5, 2, tierLabel, level >= 4 ? 0xFF34181C : 0xFF181820, tierCol, tierCol);
@@ -613,7 +695,8 @@ public final class HypeHudRenderer implements HudRenderCallback {
             boolean lit = (b + 1) <= level;
             boolean pulseTip = lit && (b + 1) == level && ((now / 160L) & 1L) == 0L;
             int col = !lit ? 0xFF1A1A22 : (b >= 4 ? HypeUiTheme.accentLive() : (b >= 2 ? HypeUiTheme.accentWarn() : HypeUiTheme.accentPositive()));
-            HypeUiTheme.drawPanel(ctx, cx, 16, cellW, 7, col, pulseTip ? 0xFFF4F4F6 : (lit ? col : HypeUiTheme.border()));
+            HypeUiTheme.drawChamferedRect(ctx, cx, 16, cellW, 7, 1, col);
+            HypeUiTheme.drawChamferedBorder(ctx, cx, 16, cellW, 7, 1, pulseTip ? 0xFFF4F4F6 : (lit ? col : HypeUiTheme.border()));
         }
         String epsStr = String.format(Locale.ROOT, "%.1f/s", eps);
         int ew = tr.getWidth(epsStr);
@@ -715,10 +798,12 @@ public final class HypeHudRenderer implements HudRenderCallback {
             }
         }
 
-        // Player live elevation pointer
+        // Player live elevation pointer (stepped pixel arrow + diamond head)
         int py = trackBot - fillH;
-        ctx.fill(6, py - 2, 23, py + 2, HypeUiTheme.accentLive());
-        ctx.fill(7, py - 1, 21, py + 1, HypeUiTheme.textPrimary());
+        ctx.fill(6, py - 2, 19, py + 2, HypeUiTheme.accentLive());
+        ctx.fill(19, py - 1, 22, py + 1, HypeUiTheme.accentLive());
+        ctx.fill(22, py, 24, py + 1, 0xFFF8F8FA);
+        ctx.fill(7, py - 1, 18, py + 1, HypeUiTheme.textPrimary());
 
         // Bottom % badge
         ctx.fill(3, h - 15, w - 1, h - 1, 0xFF101015);
@@ -865,12 +950,17 @@ public final class HypeHudRenderer implements HudRenderCallback {
         ctx.drawText(tr, nums, w - nw - 6, 5, hot ? HypeUiTheme.accentWarn() : HypeUiTheme.textSecondary(), false);
         HypeUiTheme.drawSegmentedBar(ctx, 7, 19, w - 13, 11, smoothedGoal, 0xFF101014, hot ? HypeUiTheme.accentPositive() : HypeUiTheme.accentLive(), HypeUiTheme.border());
 
-        // Crisp 25 / 50 / 75% milestone diamonds below track
+        // Crisp 25 / 50 / 75% milestone pixel diamonds below track
         HypeUiTheme.drawPixelDitherRule(ctx, 7, 33, w - 14, 0xFF22222C, 0xFF14141A);
         for (int q = 1; q <= 3; q++) {
             int mx = 7 + ((w - 14) * q) / 4;
             boolean reached = smoothedGoal >= (q * 0.25);
-            ctx.fill(mx - 1, 32, mx + 1, 35, reached ? HypeUiTheme.accentWarn() : HypeUiTheme.border());
+            int dCol = reached ? HypeUiTheme.accentWarn() : HypeUiTheme.border();
+            ctx.fill(mx, 31, mx + 1, 36, dCol);
+            ctx.fill(mx - 1, 32, mx + 2, 35, dCol);
+            if (reached) {
+                ctx.fill(mx, 33, mx + 1, 34, 0xFFF8F8FA);
+            }
         }
     }
 
@@ -947,14 +1037,18 @@ public final class HypeHudRenderer implements HudRenderCallback {
         };
         String badge = "#" + rank;
         boolean mvpGlint = rank == 1 && ((System.currentTimeMillis() / 180L) % 12L) == 0L;
-        HypeUiTheme.drawPill(ctx, tr, 5, y + 1, badge, mvpGlint ? 0xFF3A3018 : 0xFF1A1A22, mvpGlint ? 0xFFF4F1D0 : rankCol, mvpGlint ? 0xFFF4F1D0 : rankCol);
+        int pillW = HypeUiTheme.drawPill(ctx, tr, 5, y + 1, badge, mvpGlint ? 0xFF3A3018 : 0xFF1A1A22, mvpGlint ? 0xFFF4F1D0 : rankCol, mvpGlint ? 0xFFF4F1D0 : rankCol);
 
-        int nameX = 28;
+        int nameX = 9 + pillW;
+        if (rank == 1) {
+            HypeUiTheme.drawPixelCrown(ctx, nameX, y + 4, 0xFFD4A338, mvpGlint ? 0xFFF8F8FA : HypeUiTheme.accentLive());
+            nameX += 10;
+        }
         if (avatarUrl != null && !avatarUrl.isBlank()) {
             Identifier tex = AvatarTextureCache.getOrRequest(avatarUrl);
-            ctx.drawTexture(tex, 27, y + 2, 11, 11, 0, 0, 11, 11, 11, 11);
-            HypeUiTheme.drawBorder(ctx, 27, y + 2, 11, 11, rank == 1 ? rankCol : HypeUiTheme.border());
-            nameX = 41;
+            ctx.drawTexture(tex, nameX, y + 2, 11, 11, 0, 0, 11, 11, 11, 11);
+            HypeUiTheme.drawBorder(ctx, nameX, y + 2, 11, 11, rank == 1 ? rankCol : HypeUiTheme.border());
+            nameX += 14;
         }
         int sw = tr.getWidth(scoreText);
         ctx.drawText(tr, trim(tr, name, Math.max(24, w - nameX - sw - 10)), nameX, y + 3, rank == 1 ? HypeUiTheme.textPrimary() : HypeUiTheme.textSecondary(), false);
@@ -996,6 +1090,27 @@ public final class HypeHudRenderer implements HudRenderCallback {
             int borderCol = isMega ? 0xFFD4A338 : (isGold ? 0xFFD4A338 : HypeUiTheme.border());
             int cardBg = HypeUiTheme.withAlpha(HypeUiTheme.bg(), (float) (0.95 * exitFade));
 
+            // Trigger pixel particle burst once per new alert or combo step-up
+            String alertKey = alert.viewerName() + "|" + alert.giftLabel() + "|" + alert.createdAtMs();
+            Integer prevCombo = seenAlertCombos.get(alertKey);
+            if (prevCombo == null || alert.comboCount() > prevCombo) {
+                if (seenAlertCombos.size() > 32) {
+                    seenAlertCombos.clear();
+                }
+                seenAlertCombos.put(alertKey, alert.comboCount());
+                int[] burstPalette = isMega
+                    ? new int[]{0xFFD4A338, HypeUiTheme.accentLive(), 0xFF56AED4, 0xFFF8F8FA}
+                    : (isGold
+                        ? new int[]{0xFFD4A338, HypeUiTheme.accentWarn(), 0xFFF8F8FA}
+                        : new int[]{HypeUiTheme.accentLive(), HypeUiTheme.accentPositive(), 0xFFF8F8FA});
+                int pCount = isMega ? 18 : (isGold ? 12 : 7);
+                HypePixelParticles.Shape shape = isMega
+                    ? HypePixelParticles.Shape.CONFETTI
+                    : (isGold ? HypePixelParticles.Shape.STAR : HypePixelParticles.Shape.HEART);
+                HypePixelParticles.spawnBurst(HypePixelParticles.CHANNEL_HUD, baseX + 10, drawY + cardH * 0.4, pCount, burstPalette, 26.0, 78.0, 55.0, 0.95, shape);
+                HypePixelParticles.spawnBurst(HypePixelParticles.CHANNEL_HUD, baseX + cardW - 10, drawY + cardH * 0.4, pCount, burstPalette, 26.0, 78.0, 55.0, 0.95, HypePixelParticles.Shape.DIAMOND);
+            }
+
             HypeUiTheme.drawStudioCard(ctx, baseX, drawY, cardW, cardH, cardBg, borderCol, railCol, isMega || isGold);
 
             if (isMega) {
@@ -1004,20 +1119,6 @@ public final class HypeHudRenderer implements HudRenderCallback {
                 HypeUiTheme.drawPixelSparkles(ctx, baseX, drawY, cardW, cardH, now, 10, 0xFFD4A338, 0xFFF8F8FA);
             } else if (isGold) {
                 HypeUiTheme.drawPixelSparkles(ctx, baseX, drawY, cardW, cardH, now, 6, 0xFFD4A338, HypeUiTheme.accentLive());
-            }
-
-            // Crisp 2x2 Minecraft pixel confetti burst around spotlight/mega gift arrivals
-            if ((isMega || isGold) && ageMs < 950L) {
-                double p = ageMs / 950.0;
-                int[] confCols = {0xFFD4A338, 0xFFC94040, 0xFF3FA363, 0xFF56AED4, 0xFFF0F0F2};
-                int[] dirX = {-28, -22, -14, -7, 0, 7, 14, 22, 28, -18, 18, -10};
-                int[] dirY = {-16, -24, -19, -28, -22, -26, -20, -24, -15, -11, -12, -8};
-                int count = isMega ? 12 : 8;
-                for (int c = 0; c < count; c++) {
-                    int px = (c % 2 == 0 ? baseX + 6 : baseX + cardW - 8) + (int) Math.round(dirX[c] * p);
-                    int py = drawY + 2 + (int) Math.round(dirY[c] * p + 20.0 * p * p);
-                    ctx.fill(px, py, px + 2, py + 2, confCols[c % confCols.length]);
-                }
             }
 
             int avSize = isMega ? 36 : (isGold ? 34 : 30);
@@ -1122,15 +1223,26 @@ public final class HypeHudRenderer implements HudRenderCallback {
 
         int accent = banner.accentArgb() == 0 ? HypeUiTheme.accentLive() : banner.accentArgb();
         int cardBg = HypeUiTheme.withAlpha(HypeUiTheme.bg(), 0.94f * alpha);
+        int notch = 9;
+        int ribbonW = Math.min(maxCardW, cardW + notch * 2);
+        int rx = (sw - ribbonW) / 2;
 
-        HypeUiTheme.drawStudioCard(ctx, x, y, cardW, cardH, cardBg, accent, accent, true);
+        if (banner.createdAtMs() != seenBannerCreatedMs) {
+            seenBannerCreatedMs = banner.createdAtMs();
+            int[] pal = new int[]{accent, HypeUiTheme.accentWarn(), 0xFFF8F8FA};
+            HypePixelParticles.spawnBurst(HypePixelParticles.CHANNEL_HUD, rx + 6, y + cardH * 0.5, 14, pal, 24.0, 68.0, 45.0, 0.9, HypePixelParticles.Shape.STAR);
+            HypePixelParticles.spawnBurst(HypePixelParticles.CHANNEL_HUD, rx + ribbonW - 6, y + cardH * 0.5, 14, pal, 24.0, 68.0, 45.0, 0.9, HypePixelParticles.Shape.CONFETTI);
+        }
+
+        HypeUiTheme.drawRibbonBanner(ctx, rx, y, ribbonW, cardH, notch, cardBg, accent, accent);
         HypeUiTheme.drawHeaderSweepGlint(ctx, x + 4, y + 1, cardW - 8, 14, now);
-        HypeUiTheme.drawPixelSparkles(ctx, x, y, cardW, cardH, now, 6, accent, 0xFFF4F4F6);
+        HypeUiTheme.drawPixelSparkles(ctx, x, y, cardW, cardH, now, 8, accent, 0xFFF4F4F6);
 
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
         ctx.drawTexture(TitleScreenStudioHelper.MARK_LIGHT_TEX, x + 8, y + 4, 9, 9, 0, 0, 256, 256, 256, 256);
         RenderSystem.disableBlend();
+        HypeUiTheme.drawPixelCrown(ctx, x + cardW - 15, y + 5, 0xFFD4A338, accent);
 
         if (!rawTag.isBlank()) {
             HypeUiTheme.drawPill(ctx, tr, x + 20, y + 3, trim(tr, rawTag, cardW - 36), 0xFF1A1A22, accent, accent);
