@@ -139,6 +139,18 @@ public class HypeSettingsScreen extends Screen {
         this.toastMsg = msg;
         this.toastColor = color;
         this.toastUntilMs = System.currentTimeMillis() + 2600L;
+        int panelW = Math.min(620, this.width - 20);
+        int panelH = Math.min(370, this.height - 20);
+        int px = (this.width - panelW) / 2;
+        int py = (this.height - panelH) / 2;
+        int col = color != 0 ? color : HypeUiTheme.accentPositive();
+        HypePixelParticles.spawnRadialRing(
+            HypePixelParticles.CHANNEL_UI,
+            px + panelW - 44, py + 14,
+            16, col, 6,
+            new int[]{col, 0xFFF8F8FA},
+            0.45
+        );
     }
 
     @Override
@@ -1518,6 +1530,7 @@ public class HypeSettingsScreen extends Screen {
 
         // Right header + tab icon + active mode pill + live status pill + toast banner
         ctx.fill(px + sideW + 1, py + 2, px + panelW - 2, py + 26, HypeUiTheme.panel());
+        HypeUiTheme.drawHeaderSweepGlint(ctx, px + sideW + 1, py + 2, panelW - sideW - 3, 24, System.currentTimeMillis());
         ctx.drawTexture(activeTab.icon, px + sideW + 10, py + 10, 8, 8, 0, 0, 16, 16, 16, 16);
         String tabTitle = HypeText.get(activeTab.key);
         ctx.drawText(this.textRenderer, tabTitle, px + sideW + 22, py + 10, HypeUiTheme.textPrimary(), false);
@@ -1527,26 +1540,26 @@ public class HypeSettingsScreen extends Screen {
         if (!hasToast && pillX + this.textRenderer.getWidth(modeLabel) + 20 < px + panelW) {
             pillX += HypeUiTheme.drawPill(ctx, this.textRenderer, pillX, py + 8, modeLabel, 0xFF1F1F27, HypeUiTheme.border(), HypeUiTheme.textSecondary()) + 4;
             String liveBadge = live ? ("LIVE • " + liveSt.getViewers()) : "OFFLINE";
-            if (pillX + this.textRenderer.getWidth(liveBadge) + 16 < px + panelW) {
-                HypeUiTheme.drawPill(ctx, this.textRenderer, pillX, py + 8, liveBadge,
+            int lbW = this.textRenderer.getWidth(liveBadge) + 12;
+            if (pillX + lbW + 8 < px + panelW) {
+                HypeUiTheme.drawPixelHexBadge(ctx, pillX, py + 7, lbW, 13,
                     live ? 0xFF33181C : 0xFF181820,
-                    live ? HypeUiTheme.accentLive() : HypeUiTheme.border(),
-                    live ? HypeUiTheme.textPrimary() : HypeUiTheme.textSecondary());
+                    live ? HypeUiTheme.accentLive() : HypeUiTheme.border());
+                ctx.drawText(this.textRenderer, liveBadge, pillX + 6, py + 10,
+                    live ? HypeUiTheme.textPrimary() : HypeUiTheme.textSecondary(), false);
             }
         }
         if (hasToast) {
             int titleEnd = px + sideW + 26 + this.textRenderer.getWidth(tabTitle);
-            int maxToastW = Math.max(40, (px + panelW - 8) - titleEnd - 12);
+            int maxToastW = Math.max(40, (px + panelW - 8) - titleEnd - 18);
             String shownToast = this.textRenderer.getWidth(toastMsg) <= maxToastW
                 ? toastMsg
                 : this.textRenderer.trimToWidth(toastMsg, Math.max(24, maxToastW - 6)) + "..";
-            int tw = this.textRenderer.getWidth(shownToast) + 12;
-            int tx = px + panelW - tw - 8;
+            int tw = this.textRenderer.getWidth(shownToast) + 20;
+            int tx = px + panelW - tw - 6;
             int tCol = toastColor != 0 ? toastColor : HypeUiTheme.accentPositive();
-            HypeUiTheme.drawChamferedRect(ctx, tx, py + 7, tw, 14, 2, 0xFF16161C);
-            HypeUiTheme.drawChamferedBorder(ctx, tx, py + 7, tw, 14, 2, tCol);
-            ctx.fill(tx, py + 9, tx + 2, py + 19, tCol);
-            ctx.drawText(this.textRenderer, shownToast, tx + 6, py + 10, tCol, false);
+            HypeUiTheme.drawRibbonBanner(ctx, tx, py + 7, tw, 14, 4, 0xFF16161C, tCol, tCol);
+            ctx.drawText(this.textRenderer, shownToast, tx + 10, py + 10, tCol, false);
         }
         ctx.fill(px + sideW + 1, py + 26, px + panelW - 1, py + 27, HypeUiTheme.border());
 
