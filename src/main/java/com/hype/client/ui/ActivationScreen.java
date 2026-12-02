@@ -178,5 +178,10 @@ public class ActivationScreen extends Screen {
         ctx.drawText(this.textRenderer, hwidTxt, cx + 25, cy + 161, HypeUiTheme.textSecondary(), false);
 
         super.render(ctx, mouseX, mouseY, delta);
+        HypePixelParticles.spawnAmbientMotes(
+            HypePixelParticles.CHANNEL_UI, this.width, this.height, 12,
+            new int[]{HypeUiTheme.accentLive(), HypeUiTheme.accentPositive(), HypeUiTheme.accentWarn()}
+        );
+        HypePixelParticles.tickAndRender(ctx, HypePixelParticles.CHANNEL_UI);
     }
 }
