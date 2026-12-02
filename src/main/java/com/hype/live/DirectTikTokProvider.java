@@ -2,14 +2,17 @@ package com.hype.live;
 
 import com.hype.HypeMod;
 import com.hype.config.HypeConfig;
+import io.github.jwdeveloper.tiktok.api.data.events.TikTokUnhandledSocialEvent;
 import io.github.jwdeveloper.tiktok.api.data.models.Picture;
 import io.github.jwdeveloper.tiktok.api.data.models.gifts.Gift;
 import io.github.jwdeveloper.tiktok.api.data.models.gifts.GiftComboStateType;
 import io.github.jwdeveloper.tiktok.api.data.models.users.User;
 import io.github.jwdeveloper.tiktok.api.live.LiveClient;
+import io.github.jwdeveloper.tiktok.api.messages.webcast.WebcastSocialMessage;
 import io.github.jwdeveloper.tiktok.client.TikTokLive;
 
 import java.time.Duration;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -118,6 +121,25 @@ public class DirectTikTokProvider implements LiveProvider {
                         if (generation.get() != gen) return;
                         User u = ev.getUser();
                         listener.onEvent(LiveEvent.join(userName(u), avatarUrl(u)));
+                    })
+                    .onEvent(TikTokUnhandledSocialEvent.class, (lc, ev) -> {
+                        if (generation.get() != gen || ev == null) return;
+                        WebcastSocialMessage msg = ev.getData();
+                        if (msg == null) return;
+                        User u = msg.hasUser() ? User.map(msg.getUser()) : null;
+                        String key = (msg.hasCommon() && msg.getCommon().hasDisplayText())
+                            ? msg.getCommon().getDisplayText().getKey()
+                            : "";
+                        String lower = key == null ? "" : key.toLowerCase(Locale.ROOT);
+                        if (lower.contains("follow")) {
+                            listener.onEvent(LiveEvent.follow(userName(u), avatarUrl(u)));
+                        } else if (lower.contains("like")) {
+                            listener.onEvent(LiveEvent.like(userName(u), avatarUrl(u), 1));
+                        } else if (lower.contains("share")) {
+                            listener.onEvent(LiveEvent.share(userName(u), avatarUrl(u)));
+                        } else if (lower.contains("join")) {
+                            listener.onEvent(LiveEvent.join(userName(u), avatarUrl(u)));
+                        }
                     });
 
                 if (config.giftComboMode == HypeConfig.GiftComboMode.ON_STEP) {
