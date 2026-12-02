@@ -79,38 +79,152 @@ public final class HypeUiTheme {
     }
 
     /**
-     * Studio telemetry card: stepped Minecraft pixel shadow, matte panel fill, 1px pixel bevel border,
-     * subtle top-left highlight / bottom-right shadow rim, optional left accent rail and 2x2 corner studs (zero gradients).
+     * Pixel-chamfered (octagonal) filled rectangle with stepped integer-pixel corners.
+     */
+    public static void drawChamferedRect(DrawContext ctx, int x, int y, int w, int h, int cut, int col) {
+        if (w <= 0 || h <= 0) return;
+        if (cut <= 0 || w < cut * 2 + 2 || h < cut * 2 + 2) {
+            ctx.fill(x, y, x + w, y + h, col);
+            return;
+        }
+        for (int r = 0; r < cut; r++) {
+            int inset = cut - r;
+            ctx.fill(x + inset, y + r, x + w - inset, y + r + 1, col);
+            ctx.fill(x + inset, y + h - 1 - r, x + w - inset, y + h - r, col);
+        }
+        ctx.fill(x, y + cut, x + w, y + h - cut, col);
+    }
+
+    /**
+     * Crisp 1px pixel-chamfered border matching {@link #drawChamferedRect}.
+     */
+    public static void drawChamferedBorder(DrawContext ctx, int x, int y, int w, int h, int cut, int col) {
+        if (w <= 1 || h <= 1) return;
+        if (cut <= 0 || w < cut * 2 + 2 || h < cut * 2 + 2) {
+            drawBorder(ctx, x, y, w, h, col);
+            return;
+        }
+        ctx.fill(x + cut, y, x + w - cut, y + 1, col);
+        ctx.fill(x + cut, y + h - 1, x + w - cut, y + h, col);
+        ctx.fill(x, y + cut, x + 1, y + h - cut, col);
+        ctx.fill(x + w - 1, y + cut, x + w, y + h - cut, col);
+        for (int r = 1; r < cut; r++) {
+            int inset = cut - r;
+            ctx.fill(x + inset, y + r, x + inset + 1, y + r + 1, col);
+            ctx.fill(x + w - 1 - inset, y + r, x + w - inset, y + r + 1, col);
+            ctx.fill(x + inset, y + h - 1 - r, x + inset + 1, y + h - r, col);
+            ctx.fill(x + w - 1 - inset, y + h - 1 - r, x + w - inset, y + h - r, col);
+        }
+    }
+
+    /**
+     * Swallowtail / notched pixel ribbon banner (V-cut stepped pixel ends, zero gradients).
+     */
+    public static void drawRibbonBanner(DrawContext ctx, int x, int y, int w, int h, int notch, int bgArgb, int borderArgb, int accentArgb) {
+        if (w <= 4 || h <= 4) return;
+        int n = Math.max(1, Math.min(notch, Math.min(h / 2 - 1, w / 6)));
+        int mid = h / 2;
+        for (int row = 0; row < h; row++) {
+            int distFromMid = Math.abs(row - mid);
+            int inset = Math.max(0, n - (distFromMid * n) / Math.max(1, mid));
+            int rx0 = x + inset;
+            int rx1 = x + w - inset;
+            if (rx1 <= rx0) continue;
+            // Outer dark silhouette
+            ctx.fill(rx0 - 1, y + row, rx0, y + row + 1, 0xD807070A);
+            ctx.fill(rx1, y + row, rx1 + 1, y + row + 1, 0xD807070A);
+            ctx.fill(rx0, y + row, rx1, y + row + 1, bgArgb);
+            if (row == 0 || row == h - 1) {
+                ctx.fill(rx0, y + row, rx1, y + row + 1, borderArgb);
+            } else {
+                ctx.fill(rx0, y + row, rx0 + 1, y + row + 1, borderArgb);
+                ctx.fill(rx1 - 1, y + row, rx1, y + row + 1, borderArgb);
+            }
+        }
+        if (h >= 6) {
+            ctx.fill(x + 2, y + 1, x + w - 2, y + 2, 0x24FFFFFF);
+            ctx.fill(x + 2, y + h - 2, x + w - 2, y + h - 1, 0x2E000000);
+        }
+        if (accentArgb != 0 && h >= 8) {
+            ctx.fill(x + n + 2, y + 2, x + n + 4, y + h - 2, accentArgb);
+            ctx.fill(x + w - n - 4, y + 2, x + w - n - 2, y + h - 2, accentArgb);
+        }
+    }
+
+    /**
+     * Studio telemetry card: stepped pixel-chamfered silhouette, matte panel fill, 1px pixel bevel border,
+     * subtle top-left highlight / bottom-right shadow rim, optional left accent rail and corner studs (zero gradients).
      */
     public static void drawStudioCard(
         DrawContext ctx, int x, int y, int w, int h,
         int bgArgb, int borderArgb, int accentRailArgb, boolean cornerBrackets
     ) {
-        // Hard 1px pixel drop shadow + outer dark silhouette (authentic MC UI edge)
-        ctx.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xD807070A);
-        ctx.fill(x + 1, y + 1, x + w + 2, y + h + 2, 0xAA040406);
-        ctx.fill(x, y, x + w, y + h, bgArgb);
-        drawBorder(ctx, x, y, w, h, borderArgb);
-        if (w > 4 && h > 4) {
-            // Subtle crisp top-left inner highlight & bottom-right shadow bevel
-            ctx.fill(x + 1, y + 1, x + w - 1, y + 2, 0x24FFFFFF);
-            ctx.fill(x + 1, y + 2, x + 2, y + h - 1, 0x14FFFFFF);
-            ctx.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, 0x2E000000);
+        int cut = (w >= 28 && h >= 22) ? 3 : ((w >= 14 && h >= 12) ? 2 : 1);
+        // Hard stepped pixel drop shadow + outer dark silhouette (authentic MC pixel edge)
+        drawChamferedRect(ctx, x - 1, y - 1, w + 2, h + 2, cut + 1, 0xD807070A);
+        drawChamferedRect(ctx, x + 1, y + 1, w + 1, h + 1, cut, 0x99040406);
+        drawChamferedRect(ctx, x, y, w, h, cut, bgArgb);
+        drawChamferedBorder(ctx, x, y, w, h, cut, borderArgb);
+        if (w > cut * 2 + 4 && h > cut * 2 + 4) {
+            // Crisp top-left inner highlight & bottom-right shadow bevel
+            ctx.fill(x + cut + 1, y + 1, x + w - cut - 1, y + 2, 0x26FFFFFF);
+            ctx.fill(x + 1, y + cut + 1, x + 2, y + h - cut - 1, 0x16FFFFFF);
+            ctx.fill(x + cut + 1, y + h - 2, x + w - cut - 1, y + h - 1, 0x30000000);
         }
-        if (accentRailArgb != 0 && w >= 4 && h >= 4) {
-            ctx.fill(x, y, x + 3, y + h, accentRailArgb);
-            ctx.fill(x + 3, y + 1, x + 4, y + h - 1, 0x36000000);
+        if (accentRailArgb != 0 && w >= 6 && h >= cut * 2 + 4) {
+            ctx.fill(x, y + cut, x + 3, y + h - cut, accentRailArgb);
+            if (cut >= 2) {
+                ctx.fill(x + 1, y + 1, x + 3, y + cut, accentRailArgb);
+                ctx.fill(x + 1, y + h - cut, x + 3, y + h - 1, accentRailArgb);
+            }
+            ctx.fill(x + 3, y + cut, x + 4, y + h - cut, 0x36000000);
         }
-        if (cornerBrackets && w >= 16 && h >= 14) {
+        if (cornerBrackets && w >= 18 && h >= 14) {
             int bCol = accentRailArgb != 0 ? accentRailArgb : borderArgb;
             // Stepped pixel brackets & corner rivets
-            ctx.fill(x + w - 6, y, x + w, y + 1, bCol);
-            ctx.fill(x + w - 1, y, x + w, y + 6, bCol);
-            ctx.fill(x + w - 6, y + h - 1, x + w, y + h, bCol);
-            ctx.fill(x + w - 1, y + h - 6, x + w, y + h, bCol);
-            ctx.fill(x + w - 3, y + 2, x + w - 2, y + 3, 0x66FFFFFF);
-            ctx.fill(x + w - 3, y + h - 3, x + w - 2, y + h - 2, 0x44FFFFFF);
+            ctx.fill(x + w - 7, y, x + w - cut, y + 1, bCol);
+            ctx.fill(x + w - 1, y + cut, x + w, y + 7, bCol);
+            ctx.fill(x + w - 7, y + h - 1, x + w - cut, y + h, bCol);
+            ctx.fill(x + w - 1, y + h - 7, x + w, y + h - cut, bCol);
+            ctx.fill(x + w - 4, y + 2, x + w - 3, y + 3, 0x77FFFFFF);
+            ctx.fill(x + w - 4, y + h - 3, x + w - 3, y + h - 2, 0x55FFFFFF);
         }
+    }
+
+    /**
+     * Crisp 5x4 pixel-art heart sprite.
+     */
+    public static void drawPixelHeart(DrawContext ctx, int x, int y, int col) {
+        ctx.fill(x + 1, y, x + 2, y + 1, col);
+        ctx.fill(x + 3, y, x + 4, y + 1, col);
+        ctx.fill(x, y + 1, x + 5, y + 2, col);
+        ctx.fill(x + 1, y + 2, x + 4, y + 3, col);
+        ctx.fill(x + 2, y + 3, x + 3, y + 4, col);
+    }
+
+    /**
+     * Crisp 7x5 pixel-art crown sprite with optional center glint.
+     */
+    public static void drawPixelCrown(DrawContext ctx, int x, int y, int col, int jewelCol) {
+        ctx.fill(x, y, x + 1, y + 4, col);
+        ctx.fill(x + 3, y, x + 4, y + 4, col);
+        ctx.fill(x + 6, y, x + 7, y + 4, col);
+        ctx.fill(x + 1, y + 2, x + 6, y + 4, col);
+        ctx.fill(x, y + 4, x + 7, y + 5, col);
+        ctx.fill(x + 3, y + 2, x + 4, y + 3, jewelCol);
+    }
+
+    /**
+     * Animated 5x6 pixel flame sprite.
+     */
+    public static void drawPixelFlame(DrawContext ctx, int x, int y, long nowMs, int outerCol, int coreCol) {
+        int frame = (int) ((nowMs / 110L) % 3L);
+        int tipShift = frame == 1 ? -1 : (frame == 2 ? 1 : 0);
+        ctx.fill(x + 2 + tipShift, y, x + 3 + tipShift, y + 2, outerCol);
+        ctx.fill(x + 1, y + 2, x + 4, y + 5, outerCol);
+        ctx.fill(x, y + 3, x + 5, y + 5, outerCol);
+        ctx.fill(x + 1, y + 5, x + 4, y + 6, outerCol);
+        ctx.fill(x + 2, y + 3, x + 3, y + 5, coreCol);
     }
 
     /**
@@ -239,8 +353,8 @@ public final class HypeUiTheme {
     }
 
     public static void drawMetricWell(DrawContext ctx, int x, int y, int w, int h) {
-        ctx.fill(x, y, x + w, y + h, 0xFF0E0E13);
-        drawBorder(ctx, x, y, w, h, 0xFF23232C);
+        drawChamferedRect(ctx, x, y, w, h, 1, 0xFF0E0E13);
+        drawChamferedBorder(ctx, x, y, w, h, 1, 0xFF23232C);
     }
 
     public static void drawBorder(DrawContext ctx, int x, int y, int w, int h, int borderArgb) {
@@ -302,7 +416,11 @@ public final class HypeUiTheme {
     public static int drawPill(DrawContext ctx, TextRenderer tr, int x, int y, String text, int bgColor, int borderColor, int textColor) {
         String s = text == null ? "" : text;
         int pw = tr.getWidth(s) + 8;
-        drawPanel(ctx, x, y, pw, 12, bgColor, borderColor);
+        drawChamferedRect(ctx, x, y, pw, 12, 1, bgColor);
+        drawChamferedBorder(ctx, x, y, pw, 12, 1, borderColor);
+        if (pw > 6) {
+            ctx.fill(x + 2, y + 1, x + pw - 2, y + 2, 0x1AFFFFFF);
+        }
         ctx.drawText(tr, s, x + 4, y + 2, textColor, false);
         return pw;
     }
@@ -322,28 +440,34 @@ public final class HypeUiTheme {
     }
 
     /**
-     * Studio section header banner with left accent rail, title, and pixel dither rule.
+     * Studio section header banner with notched pixel ribbon tail, left accent rail, title, and pixel dither rule.
      */
     public static void drawSectionBanner(DrawContext ctx, TextRenderer tr, int x, int y, int w, String title, int accentCol) {
-        ctx.fill(x, y, x + w, y + 14, panel());
-        ctx.fill(x, y, x + 2, y + 14, accentCol);
-        ctx.fill(x + 2, y + 1, x + w, y + 2, 0x10FFFFFF);
-        drawPixelDitherRule(ctx, x, y + 13, w, border(), 0xFF121217);
-        String shown = tr.getWidth(title) > Math.max(20, w - 12)
-            ? tr.trimToWidth(title, Math.max(12, w - 18)) + ".."
+        drawChamferedRect(ctx, x, y, w, 14, 2, panel());
+        ctx.fill(x, y + 2, x + 2, y + 12, accentCol);
+        ctx.fill(x + 2, y + 1, x + w - 2, y + 2, 0x14FFFFFF);
+        // Right-side decorative notched pixel chevrons
+        if (w > 40) {
+            ctx.fill(x + w - 8, y + 5, x + w - 6, y + 9, accentCol);
+            ctx.fill(x + w - 12, y + 6, x + w - 10, y + 8, border());
+        }
+        drawPixelDitherRule(ctx, x + 2, y + 13, w - 4, border(), 0xFF121217);
+        String shown = tr.getWidth(title) > Math.max(20, w - 22)
+            ? tr.trimToWidth(title, Math.max(12, w - 28)) + ".."
             : title;
         ctx.drawText(tr, shown, x + 6, y + 3, textPrimary(), false);
     }
 
     /**
-     * Flat matte studio toggle switch (sliding pill track + crisp thumb block + ON/OFF label).
+     * Flat matte studio toggle switch (chamfered pixel track + chamfered thumb block + ON/OFF label).
      */
     public static void drawStudioToggleSwitch(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h, boolean on, boolean hovered, boolean active) {
         int trackBg = !active ? 0xFF131318 : (on ? 0xFF162C1F : 0xFF16161C);
         int trackBd = !active ? 0xFF22222A : (on ? accentPositive() : (hovered ? 0xFF525262 : border()));
-        drawPanel(ctx, x, y, w, h, trackBg, trackBd);
-        if (active && w > 4 && h > 4) {
-            ctx.fill(x + 1, y + 1, x + w - 1, y + 2, 0x14FFFFFF);
+        drawChamferedRect(ctx, x, y, w, h, 2, trackBg);
+        drawChamferedBorder(ctx, x, y, w, h, 2, trackBd);
+        if (active && w > 6 && h > 4) {
+            ctx.fill(x + 2, y + 1, x + w - 2, y + 2, 0x16FFFFFF);
         }
         int thumbW = Math.max(12, Math.min(20, w / 3));
         int thumbH = Math.max(6, h - 4);
@@ -351,7 +475,8 @@ public final class HypeUiTheme {
         int thumbY = y + 2;
         int thumbBg = !active ? 0xFF2A2A34 : (on ? accentPositive() : (hovered ? 0xFF4A4A58 : 0xFF343440));
         int thumbBd = !active ? 0xFF363642 : (on ? 0xFF6CD490 : 0xFF565666);
-        drawPanel(ctx, thumbX, thumbY, thumbW, thumbH, thumbBg, thumbBd);
+        drawChamferedRect(ctx, thumbX, thumbY, thumbW, thumbH, 1, thumbBg);
+        drawChamferedBorder(ctx, thumbX, thumbY, thumbW, thumbH, 1, thumbBd);
         if (active) {
             ctx.fill(thumbX + 1, thumbY + 1, thumbX + thumbW - 1, thumbY + 2, 0x30FFFFFF);
         }
