@@ -18,7 +18,11 @@ import java.util.function.Supplier;
  * hex color swatches, draggable scrollbar, and tight scissor clipping.
  */
 public class SettingsForm {
-    public record ButtonDef(String label, int accentColor, Runnable action) {}
+    public record ButtonDef(String label, int accentColor, String tooltip, Runnable action) {
+        public ButtonDef(String label, int accentColor, Runnable action) {
+            this(label, accentColor, null, action);
+        }
+    }
 
     public record KpiItem(String label, Supplier<String> valueSupplier, Supplier<Integer> colorSupplier, Identifier icon) {}
 
@@ -134,6 +138,19 @@ public class SettingsForm {
         for (ScrollWidget sw : widgets) {
             if (sw.widget().visible) {
                 sw.widget().render(ctx, mouseX, mouseY, delta);
+            }
+        }
+    }
+
+    public void renderTooltips(DrawContext ctx, int mouseX, int mouseY, int screenW, int screenH) {
+        if (!isInsideViewport(mouseX, mouseY)) return;
+        for (ScrollWidget sw : widgets) {
+            if (sw.widget().visible && sw.widget().isHovered() && sw.widget() instanceof FlatButton fb) {
+                String tip = fb.getTooltipText();
+                if (tip != null && !tip.isBlank()) {
+                    HypeUiTheme.drawTooltipBox(ctx, tr, mouseX, mouseY, screenW, screenH, List.of(tip), HypeUiTheme.accentWarn());
+                    return;
+                }
             }
         }
     }
@@ -304,6 +321,7 @@ public class SettingsForm {
             ButtonDef d = defs.get(i);
             FlatButton b = new FlatButton(x + i * (bw + gap), cursorY, bw, 20, Text.literal(d.label()), d.action());
             if (d.accentColor() != 0) b.accent(d.accentColor());
+            if (d.tooltip() != null && !d.tooltip().isBlank()) b.tooltip(d.tooltip());
             addWidget(b);
         }
         cursorY += 24;
