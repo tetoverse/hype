@@ -394,6 +394,9 @@ public class SettingsForm {
                 KpiItem item = items.get(i);
                 int cx = x + i * (cw + gap);
                 HypeUiTheme.drawMetricWell(ctx, cx, y, cw, strip.height());
+                if (mouseInView && mouseX >= cx && mouseX <= cx + cw && mouseY >= y && mouseY <= y + strip.height()) {
+                    HypeUiTheme.drawHeaderSweepGlint(ctx, cx + 2, y + 1, cw - 4, strip.height() - 2, System.currentTimeMillis());
+                }
                 int textX = cx + 6;
                 if (item.icon() != null) {
                     ctx.drawTexture(item.icon(), cx + 5, y + 5, 8, 8, 0, 0, 16, 16, 16, 16);
@@ -442,15 +445,14 @@ public class SettingsForm {
         int contentHeight = Math.max(1, cursorY - viewTop + 12);
         int viewHeight = Math.max(1, viewBottom - viewTop);
         if (contentHeight > viewHeight) {
-            int barX = x + width - 4;
-            ctx.fill(barX, viewTop, barX + 3, viewBottom, 0xFF141419);
-            int thumbH = Math.max(18, (int) ((double) viewHeight * viewHeight / contentHeight));
+            int barX = x + width - 5;
             int maxScroll = contentHeight - viewHeight;
-            int thumbY = viewTop + (int) ((double) scrollY / Math.max(1, maxScroll) * (viewHeight - thumbH));
-            boolean barHover = draggingScrollbar || (mouseX >= barX - 2 && mouseX <= barX + 5 && mouseY >= viewTop && mouseY <= viewBottom);
-            int thumbCol = barHover ? HypeUiTheme.accentWarn() : 0xFF666678;
-            ctx.fill(barX, thumbY, barX + 3, thumbY + thumbH, thumbCol);
-            ctx.fill(barX, thumbY, barX + 3, thumbY + 1, 0xFFCBCBD6);
+            boolean barHover = draggingScrollbar || (mouseX >= barX - 2 && mouseX <= barX + 6 && mouseY >= viewTop && mouseY <= viewBottom);
+            HypeUiTheme.drawPixelScrollbar(
+                ctx, barX, viewTop, 4, viewHeight,
+                scrollY, maxScroll, viewHeight, contentHeight,
+                barHover, HypeUiTheme.accentWarn()
+            );
         }
     }
 
