@@ -1,6 +1,7 @@
 package com.hype.client.hud;
 
 import com.hype.client.ui.FlatButton;
+import com.hype.client.ui.HypePixelParticles;
 import com.hype.client.ui.HypeUiTheme;
 import com.hype.config.ConfigManager;
 import com.hype.config.HypeConfig;
@@ -96,6 +97,15 @@ public class HudEditorScreen extends Screen {
                 if (button == 1) {
                     wl.enabled = !wl.enabled;
                     ConfigManager.get().saveConfig();
+                    int[] b = lastBounds.get(hit);
+                    if (b != null) {
+                        HypePixelParticles.spawnBurst(
+                            HypePixelParticles.CHANNEL_UI,
+                            b[0] + b[2] * 0.5, b[1] + b[3] * 0.5, 10,
+                            new int[]{wl.enabled ? HypeUiTheme.accentPositive() : HypeUiTheme.accentLive(), HypeUiTheme.accentWarn()},
+                            18.0, 56.0, 40.0, 0.55, HypePixelParticles.Shape.STAR
+                        );
+                    }
                     return true;
                 }
                 if (button == 0) {
@@ -217,7 +227,10 @@ public class HudEditorScreen extends Screen {
         String active = draggingId != null ? draggingId : hitTest(mouseX, mouseY);
         if (active != null && lastBounds.containsKey(active)) {
             int[] b = lastBounds.get(active);
-            HypeUiTheme.drawBorder(ctx, b[0] - 1, b[1] - 1, b[2] + 2, b[3] + 2, HypeUiTheme.accentWarn());
+            HypeUiTheme.drawChamferedBorder(ctx, b[0] - 2, b[1] - 2, b[2] + 4, b[3] + 4, 3, HypeUiTheme.accentWarn());
+            if (draggingId != null) {
+                HypeUiTheme.drawAnimatedMarqueeBorder(ctx, b[0] - 2, b[1] - 2, b[2] + 4, b[3] + 4, System.currentTimeMillis(), 0xFFF8F8FA);
+            }
             HypeConfig.WidgetLayout wl = ConfigManager.get().config().hud.widgets.get(active);
             if (wl != null) {
                 String badge = active
@@ -248,6 +261,7 @@ public class HudEditorScreen extends Screen {
         HypeUiTheme.drawStudioCard(ctx, barX - 4, this.height - 34, barW + 8, 28, HypeUiTheme.bg(), HypeUiTheme.border(), 0, true);
 
         super.render(ctx, mouseX, mouseY, delta);
+        HypePixelParticles.tickAndRender(ctx, HypePixelParticles.CHANNEL_UI);
         for (FlatButton b : toolbarButtons) {
             if (b.visible && b.isHovered() && b.getTooltipText() != null && !b.getTooltipText().isBlank()) {
                 HypeUiTheme.drawTooltipBox(ctx, this.textRenderer, mouseX, mouseY, this.width, this.height, List.of(b.getTooltipText()), HypeUiTheme.accentPositive());
