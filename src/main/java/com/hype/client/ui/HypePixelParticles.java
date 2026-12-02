@@ -251,15 +251,29 @@ public final class HypePixelParticles {
                     }
                     case HEART -> HypeUiTheme.drawPixelHeart(ctx, ix - 2, iy - 2, col);
                     case RING -> {
-                        int r = Math.max(2, (int) Math.round(p.size * prog));
-                        // Stepped 8-point pixel diamond/octagon ring
-                        for (int dx = -r; dx <= r; dx++) {
-                            int dy = r - Math.abs(dx);
-                            ctx.fill(ix + dx, iy - dy, ix + dx + 1, iy - dy + 1, col);
-                            if (dy != 0) {
-                                ctx.fill(ix + dx, iy + dy, ix + dx + 1, iy + dy + 1, col);
-                            }
+                        int r = Math.max(3, (int) Math.round(p.size * prog));
+                        int flat = Math.max(1, r / 3);
+                        // Crisp 8-point stepped pixel octagon shockwave + 4 cardinal white-hot glints
+                        ctx.fill(ix - flat, iy - r, ix + flat + 1, iy - r + 1, col);
+                        ctx.fill(ix - flat, iy + r, ix + flat + 1, iy + r + 1, col);
+                        ctx.fill(ix - r, iy - flat, ix - r + 1, iy + flat + 1, col);
+                        ctx.fill(ix + r, iy - flat, ix + r + 1, iy + flat + 1, col);
+                        int diag = r - flat;
+                        for (int step = 1; step < diag; step++) {
+                            int px0 = ix - flat - step;
+                            int px1 = ix + flat + step;
+                            int py0 = iy - r + step;
+                            int py1 = iy + r - step;
+                            ctx.fill(px0, py0, px0 + 1, py0 + 1, col);
+                            ctx.fill(px1, py0, px1 + 1, py0 + 1, col);
+                            ctx.fill(px0, py1, px0 + 1, py1 + 1, col);
+                            ctx.fill(px1, py1, px1 + 1, py1 + 1, col);
                         }
+                        int glint = HypeUiTheme.withAlpha(0xFFF8F8FA, alpha);
+                        ctx.fill(ix, iy - r, ix + 1, iy - r + 1, glint);
+                        ctx.fill(ix, iy + r, ix + 1, iy + r + 1, glint);
+                        ctx.fill(ix - r, iy, ix - r + 1, iy + 1, glint);
+                        ctx.fill(ix + r, iy, ix + r + 1, iy + 1, glint);
                     }
                 }
             }
