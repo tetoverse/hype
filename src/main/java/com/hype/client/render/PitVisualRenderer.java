@@ -113,11 +113,16 @@ public final class PitVisualRenderer implements WorldRenderEvents.AfterTransluce
             flatQuad(bgVc, entry, fullLight, ar, ag, ab, aAccent, x0 + 1f, y0, x1 - 1f, y0 + 1.5f, -0.01f);
             flatQuad(bgVc, entry, fullLight, ar, ag, ab, aAccent, x0 - 1f, y0 + 3f, x0, y1 - 3f, -0.01f);
             flatQuad(bgVc, entry, fullLight, ar, ag, ab, aAccent, x1, y0 + 3f, x1 + 1f, y1 - 3f, -0.01f);
-            // Stepped pixel-diamond crest above popup card
-            float crestY = y0 - 3.5f;
-            flatQuad(bgVc, entry, fullLight, 16, 16, 20, aBorder, -2.5f, crestY - 1.5f, 2.5f, crestY + 1.5f, 0.01f);
+            // Stepped pixel-diamond crest above popup card (non-overlapping quads to avoid Z-fighting)
+            float crestY = y0 - 4.0f;
+            flatQuad(bgVc, entry, fullLight, 16, 16, 20, aBorder, -2.5f, crestY - 0.5f, 2.5f, crestY + 0.5f, 0.01f);
+            flatQuad(bgVc, entry, fullLight, 16, 16, 20, aBorder, -1.5f, crestY - 1.5f, 1.5f, crestY - 0.5f, 0.01f);
+            flatQuad(bgVc, entry, fullLight, 16, 16, 20, aBorder, -1.5f, crestY + 0.5f, 1.5f, crestY + 1.5f, 0.01f);
+            flatQuad(bgVc, entry, fullLight, 16, 16, 20, aBorder, -0.5f, crestY - 2.0f, 0.5f, crestY - 1.5f, 0.01f);
+            flatQuad(bgVc, entry, fullLight, 16, 16, 20, aBorder, -0.5f, crestY + 1.5f, 0.5f, crestY + 2.0f, 0.01f);
             flatQuad(bgVc, entry, fullLight, ar, ag, ab, aAccent, -2.0f, crestY - 0.5f, 2.0f, crestY + 0.5f, -0.01f);
-            flatQuad(bgVc, entry, fullLight, ar, ag, ab, aAccent, -1.0f, crestY - 1.5f, 1.0f, crestY + 1.5f, -0.01f);
+            flatQuad(bgVc, entry, fullLight, ar, ag, ab, aAccent, -1.0f, crestY - 1.5f, 1.0f, crestY - 0.5f, -0.01f);
+            flatQuad(bgVc, entry, fullLight, ar, ag, ab, aAccent, -1.0f, crestY + 0.5f, 1.0f, crestY + 1.5f, -0.01f);
             flatQuad(bgVc, entry, fullLight, 248, 248, 250, aAccent, -0.5f, crestY - 0.5f, 0.5f, crestY + 0.5f, -0.02f);
 
             Matrix4f mat = entry.getPositionMatrix();
