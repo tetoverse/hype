@@ -125,17 +125,28 @@ class PixelOverhaulTest {
         assertTrue(titleHelperSrc.contains("drawChamferedRect("), "TitleScreenStudioHelper should use chamfered studio badges");
 
         assertDoesNotThrow(() -> HypeUiTheme.drawPixelHexBadge(null, 0, 0, 12, 10, 0xFF111116, 0xFFD4A338));
+        assertDoesNotThrow(() -> HypeUiTheme.drawPixelHexBadge(null, 0, 0, 12, 8, 0xFF111116, 0xFFD4A338));
+        assertEquals(0, HypeUiTheme.drawHexPill(null, null, 0, 0, "LIVE", 0xFF111116, 0xFFD4A338, 0xFFF8F8FA));
         assertDoesNotThrow(() -> HypeUiTheme.drawPixelScrollbar(null, 0, 0, 4, 40, 0, 10, 40, 80, false, 0xFFD4A338));
         assertTrue(formSrc.contains("drawPixelScrollbar("), "SettingsForm should use drawPixelScrollbar");
         assertTrue(settingsSrc.contains("drawRibbonBanner("), "HypeSettingsScreen should use drawRibbonBanner for toasts");
+        assertTrue(settingsSrc.contains("drawHexPill("), "HypeSettingsScreen should use drawHexPill for header badges");
         assertTrue(hudSrc.contains("spawnRadialRing("), "HypeHudRenderer should emit radial shockwave rings");
+        assertTrue(titleHelperSrc.contains("drawHexPill("), "TitleScreenStudioHelper should use drawHexPill for header badges");
 
         String giftSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/GiftPickerScreen.java"), StandardCharsets.UTF_8);
         assertTrue(giftSrc.contains("drawPixelHexBadge("), "GiftPickerScreen should use drawPixelHexBadge for coin pills");
+        assertTrue(giftSrc.contains("drawHexPill("), "GiftPickerScreen should use drawHexPill for count badge");
         assertTrue(giftSrc.contains("drawPixelScrollbar("), "GiftPickerScreen should use drawPixelScrollbar");
+
+        String hudEditorSrc = Files.readString(Path.of("src/main/java/com/hype/client/hud/HudEditorScreen.java"), StandardCharsets.UTF_8);
+        assertTrue(hudEditorSrc.contains("drawRibbonBanner("), "HudEditorScreen should use drawRibbonBanner for help banner");
+        assertTrue(hudEditorSrc.contains("drawHexPill("), "HudEditorScreen should use drawHexPill for safe-frame tag");
+        assertTrue(hudEditorSrc.contains("spawnRadialRing("), "HudEditorScreen should emit radial ring on toggle");
 
         String pitVisSrc = Files.readString(Path.of("src/main/java/com/hype/client/render/PitVisualRenderer.java"), StandardCharsets.UTF_8);
         assertTrue(pitVisSrc.contains("crestY"), "PitVisualRenderer should render pixel-diamond crest above popups");
+        assertTrue(pitVisSrc.contains("crestY - 2.0f"), "PitVisualRenderer crest should use stepped non-overlapping diamond border");
     }
 
     @Test
