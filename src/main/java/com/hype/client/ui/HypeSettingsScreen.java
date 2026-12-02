@@ -116,6 +116,7 @@ public class HypeSettingsScreen extends Screen {
     private float tabRailY = -1f;
     private int activeTabBtnY = -1;
     private int activeTabBtnH = 18;
+    private long lastRailNs = 0L;
 
     public HypeSettingsScreen(Screen parent, boolean pauseGame) {
         super(Text.literal("hype settings"));
@@ -1487,7 +1488,7 @@ public class HypeSettingsScreen extends Screen {
 
         // Outer studio shell + sidebar
         HypeUiTheme.drawStudioCard(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentLive(), true);
-        ctx.fill(px + 3, py + 1, px + sideW, py + panelH - 1, HypeUiTheme.panel());
+        ctx.fill(px + 3, py + 2, px + sideW, py + panelH - 2, HypeUiTheme.panel());
         ctx.fill(px + sideW, py + 1, px + sideW + 1, py + panelH - 1, HypeUiTheme.border());
 
         // Sidebar header with authentic hype logo
@@ -1516,7 +1517,7 @@ public class HypeSettingsScreen extends Screen {
         }
 
         // Right header + tab icon + active mode pill + live status pill + toast banner
-        ctx.fill(px + sideW + 1, py + 1, px + panelW - 1, py + 26, HypeUiTheme.panel());
+        ctx.fill(px + sideW + 1, py + 2, px + panelW - 2, py + 26, HypeUiTheme.panel());
         ctx.drawTexture(activeTab.icon, px + sideW + 10, py + 10, 8, 8, 0, 0, 16, 16, 16, 16);
         String tabTitle = HypeText.get(activeTab.key);
         ctx.drawText(this.textRenderer, tabTitle, px + sideW + 22, py + 10, HypeUiTheme.textPrimary(), false);
@@ -1561,10 +1562,13 @@ public class HypeSettingsScreen extends Screen {
         for (FlatButton b : chromeButtons) {
             b.render(ctx, mouseX, mouseY, delta);
         }
-        // Smoothly gliding active-tab pixel rail
+        // Smoothly gliding active-tab pixel rail (frame-rate independent)
+        long nowRailNs = System.nanoTime();
+        double railDt = lastRailNs == 0L ? 0.016 : Math.max(0.001, Math.min(0.08, (nowRailNs - lastRailNs) / 1_000_000_000.0));
+        lastRailNs = nowRailNs;
         if (activeTabBtnY > 0) {
             if (tabRailY < 0f) tabRailY = activeTabBtnY;
-            tabRailY += (activeTabBtnY - tabRailY) * Math.min(1f, delta * 0.45f);
+            tabRailY += (activeTabBtnY - tabRailY) * (float) Math.min(1.0, railDt * 16.0);
             int ry = Math.round(tabRailY);
             ctx.fill(px + 4, ry + 2, px + 6, ry + activeTabBtnH - 2, HypeUiTheme.accentLive());
             ctx.fill(px + 4, ry + 2, px + 5, ry + 4, 0xFFF8F8FA);
