@@ -6,6 +6,8 @@ import com.hype.client.avatar.AvatarBlockEntityRenderer;
 import com.hype.client.avatar.AvatarTextureCache;
 import com.hype.client.avatar.MvpBillboardBlockEntityRenderer;
 import com.hype.client.hud.HypeHudRenderer;
+import com.hype.client.render.ParkourVisualRenderer;
+import com.hype.client.render.PitVisualRenderer;
 import com.hype.client.ui.HypeSettingsScreen;
 import com.hype.config.ConfigManager;
 import com.hype.license.LicenseManager;
@@ -17,6 +19,7 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.HudRenderCallback;
+import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 import net.fabricmc.fabric.api.resource.ResourceManagerHelper;
 import net.fabricmc.fabric.api.resource.ResourcePackActivationType;
 import net.fabricmc.loader.api.FabricLoader;
@@ -45,6 +48,8 @@ public class HypeClientMod implements ClientModInitializer {
         BlockEntityRendererFactories.register(ModBlocks.AVATAR_BLOCK_ENTITY, AvatarBlockEntityRenderer::new);
         BlockEntityRendererFactories.register(ModBlocks.MVP_BILLBOARD_ENTITY, MvpBillboardBlockEntityRenderer::new);
         HudRenderCallback.EVENT.register(HypeHudRenderer.get());
+        WorldRenderEvents.AFTER_TRANSLUCENT.register(ParkourVisualRenderer.get());
+        WorldRenderEvents.AFTER_TRANSLUCENT.register(PitVisualRenderer.get());
 
         openSettingsKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
             "key.hype.open_settings",
@@ -54,6 +59,7 @@ public class HypeClientMod implements ClientModInitializer {
         ));
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            LicenseManager.tickPeriodicVerify();
             while (openSettingsKey.wasPressed()) {
                 if (LicenseManager.isActivated() && client.player != null) {
                     client.setScreen(new HypeSettingsScreen(null, false));
