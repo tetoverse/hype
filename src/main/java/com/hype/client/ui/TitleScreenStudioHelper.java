@@ -72,7 +72,10 @@ public final class TitleScreenStudioHelper {
             int sx = (screenWidth - sw) / 2;
             int sy = ly + logoH + 2;
             ctx.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-            HypeUiTheme.drawPanel(ctx, sx, sy, sw, 12, HypeUiTheme.withAlpha(0x16161C, alpha), HypeUiTheme.withAlpha(0x2E2E36, alpha));
+            HypeUiTheme.drawChamferedRect(ctx, sx, sy, sw, 12, 2, HypeUiTheme.withAlpha(0x16161C, alpha));
+            HypeUiTheme.drawChamferedBorder(ctx, sx, sy, sw, 12, 2, HypeUiTheme.withAlpha(0x2E2E36, alpha));
+            ctx.fill(sx + 1, sy + 3, sx + 2, sy + 9, HypeUiTheme.withAlpha(HypeUiTheme.accentLive(), alpha));
+            ctx.fill(sx + sw - 2, sy + 3, sx + sw - 1, sy + 9, HypeUiTheme.withAlpha(HypeUiTheme.accentLive(), alpha));
             int textCol = HypeUiTheme.withAlpha(0xC9923A, alpha);
             ctx.drawText(tr, sub, sx + 6, sy + 2, textCol, false);
         }
@@ -105,7 +108,8 @@ public final class TitleScreenStudioHelper {
         int fill = HypeUiTheme.withAlpha(0xC94040, a);
         int cap = HypeUiTheme.withAlpha(0xF4F4F6, a);
 
-        HypeUiTheme.drawPanel(ctx, minX, minY, bw, bh, trackBg, border);
+        HypeUiTheme.drawChamferedRect(ctx, minX, minY, bw, bh, 1, trackBg);
+        HypeUiTheme.drawChamferedBorder(ctx, minX, minY, bw, bh, 1, border);
         int innerW = Math.max(0, bw - 2);
         int fillW = Math.round(innerW * clamped);
         if (fillW > 0) {
