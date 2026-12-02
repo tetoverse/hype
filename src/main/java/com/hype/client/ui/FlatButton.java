@@ -67,14 +67,15 @@ public class FlatButton extends PressableWidget {
         if (this.active) {
             this.pressUntilMs = System.currentTimeMillis() + 120L;
             int burstCol = accentBorder != 0 ? accentBorder : HypeUiTheme.accentWarn();
-            HypePixelParticles.spawnBurst(
+            HypePixelParticles.spawnRadialRing(
                 HypePixelParticles.CHANNEL_UI,
                 getX() + getWidth() * 0.5,
                 getY() + getHeight() * 0.5,
-                8,
+                Math.max(10, Math.min(22, getHeight() + 4)),
+                burstCol,
+                6,
                 new int[]{burstCol, HypeUiTheme.textPrimary(), HypeUiTheme.accentPositive()},
-                18.0, 52.0, 45.0, 0.45,
-                HypePixelParticles.Shape.STAR
+                0.42
             );
             if (this.onPress != null) {
                 this.onPress.run();
@@ -132,6 +133,13 @@ public class FlatButton extends PressableWidget {
         }
         if ((selected || hovered) && this.active && w >= 24 && h >= 12) {
             HypeUiTheme.drawHeaderSweepGlint(ctx, x + cut, y + 1, w - cut * 2, h - 2, nowMs);
+            if (hovered && w >= 36 && h >= 14) {
+                int bracketCol = accentBorder != 0 ? accentBorder : 0xFFF4F4F6;
+                ctx.fill(x + w - 6, y + 1, x + w - 2, y + 2, bracketCol);
+                ctx.fill(x + w - 2, y + 2, x + w - 1, y + 5, bracketCol);
+                ctx.fill(x + w - 6, y + h - 2, x + w - 2, y + h - 1, bracketCol);
+                ctx.fill(x + w - 2, y + h - 5, x + w - 1, y + h - 2, bracketCol);
+            }
         }
         if ((selected || accentBorder != 0) && h > cut * 2 + 2) {
             int rail = !this.active ? 0xFF3A3A46 : (accentBorder != 0 ? accentBorder : HypeUiTheme.accentLive());
