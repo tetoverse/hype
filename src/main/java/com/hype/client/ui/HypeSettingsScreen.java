@@ -934,7 +934,7 @@ public class HypeSettingsScreen extends Screen {
         return switch (wid) {
             case "live_bar" -> tr ? "Canlı Yayın Çubuğu" : "Live Stream Bar";
             case "game_bar" -> tr ? "Oyun Durum Paneli" : "Game Status Panel";
-            case "hype_meter" -> tr ? "Hype Ölçer" : "Hype Meter";
+            case "hype_meter" -> tr ? "hype Ölçer" : "hype Meter";
             case "queue_pill" -> tr ? "Kuyruk Göstergesi" : "Queue Indicator";
             case "parkour_altimeter" -> tr ? "Parkur Yükseklik" : "Parkour Altimeter";
             case "gift_guide" -> tr ? "Hediye Rehberi" : "Gift Guide";
@@ -1219,25 +1219,37 @@ public class HypeSettingsScreen extends Screen {
         var statsFuture = LicenseManager.adminStatsAsync();
         var listFuture = LicenseManager.adminListAsync(adminStatusFilter, 40);
         statsFuture.thenCombine(listFuture, (st, ls) -> new Object[]{st, ls})
-            .thenAccept(pair -> {
-                @SuppressWarnings("unchecked")
-                var st = (LicenseManager.AdminApiResult<LicenseManager.AdminStats>) pair[0];
-                @SuppressWarnings("unchecked")
-                var ls = (LicenseManager.AdminApiResult<List<LicenseManager.AdminLicenseRow>>) pair[1];
+            .whenComplete((pair, throwable) -> {
                 MinecraftClient mc = MinecraftClient.getInstance();
-                mc.execute(() -> {
+                Runnable apply = () -> {
                     adminBusy = false;
-                    if (st.ok()) adminStats = st.data();
-                    else adminError = st.errorCode();
-                    if (ls.ok()) adminRows = ls.data();
-                    else if (adminError.isBlank()) adminError = ls.errorCode();
-                    if (userTriggered && adminError.isBlank()) {
-                        showToast(HypeText.tr("Sunucu verisi güncellendi", "Server data refreshed"), HypeUiTheme.accentPositive());
+                    if (throwable != null || pair == null) {
+                        adminError = "NETWORK";
+                        if (userTriggered) {
+                            showToast(LicenseManager.translateErrorCode(adminError), HypeUiTheme.accentLive());
+                        }
+                    } else {
+                        @SuppressWarnings("unchecked")
+                        var st = (LicenseManager.AdminApiResult<LicenseManager.AdminStats>) pair[0];
+                        @SuppressWarnings("unchecked")
+                        var ls = (LicenseManager.AdminApiResult<List<LicenseManager.AdminLicenseRow>>) pair[1];
+                        if (st.ok()) adminStats = st.data();
+                        else adminError = st.errorCode();
+                        if (ls.ok()) adminRows = ls.data();
+                        else if (adminError.isBlank()) adminError = ls.errorCode();
+                        if (userTriggered && adminError.isBlank()) {
+                            showToast(HypeText.tr("Sunucu verisi güncellendi", "Server data refreshed"), HypeUiTheme.accentPositive());
+                        }
                     }
-                    if (mc.currentScreen == this && activeTab == Tab.ADMIN) {
+                    if (mc != null && mc.currentScreen == this && activeTab == Tab.ADMIN) {
                         clearAndInit();
                     }
-                });
+                };
+                if (mc != null) {
+                    mc.execute(apply);
+                } else {
+                    adminBusy = false;
+                }
             });
     }
 
@@ -1281,35 +1293,58 @@ public class HypeSettingsScreen extends Screen {
     }
 
     private void sendAdminCreate(JsonObject body) {
-        LicenseManager.adminCreateAsync(body).thenAccept(res -> {
+        LicenseManager.adminCreateAsync(body).whenComplete((res, throwable) -> {
             MinecraftClient mc = MinecraftClient.getInstance();
-            mc.execute(() -> {
+            Runnable apply = () -> {
                 adminBusy = false;
+                if (throwable != null || res == null) {
+                    adminError = "NETWORK";
+                    showToast(LicenseManager.translateErrorCode(adminError), HypeUiTheme.accentLive());
+                    if (mc != null && mc.currentScreen == this && activeTab == Tab.ADMIN) {
+                        clearAndInit();
+                    }
+                    return;
+                }
                 if (res.ok() && res.data() != null && !res.data().isEmpty()) {
                     String joined = String.join(", ", res.data());
                     adminLastCreatedCode = res.data().size() == 1 ? res.data().get(0) : joined;
-                    mc.keyboard.setClipboard(adminLastCreatedCode);
+                    if (mc != null) {
+                        mc.keyboard.setClipboard(adminLastCreatedCode);
+                    }
                     adminError = "";
                     showToast(HypeText.tr("Kopyalandı: ", "Copied: ") + res.data().get(0), HypeUiTheme.accentPositive());
                     refreshAdminData(false);
                 } else {
                     adminError = res.errorCode();
                     showToast(LicenseManager.translateErrorCode(res.errorCode()), HypeUiTheme.accentLive());
-                    if (mc.currentScreen == this && activeTab == Tab.ADMIN) {
+                    if (mc != null && mc.currentScreen == this && activeTab == Tab.ADMIN) {
                         clearAndInit();
                     }
                 }
-            });
+            };
+            if (mc != null) {
+                mc.execute(apply);
+            } else {
+                adminBusy = false;
+            }
         });
     }
 
     private void manageOnServer(String op, String targetCode, int addDays, int addHours) {
         if (adminBusy) return;
         adminBusy = true;
-        LicenseManager.adminManageAsync(op, targetCode, addDays, addHours).thenAccept(res -> {
+        LicenseManager.adminManageAsync(op, targetCode, addDays, addHours).whenComplete((res, throwable) -> {
             MinecraftClient mc = MinecraftClient.getInstance();
-            mc.execute(() -> {
+            Runnable apply = () -> {
                 adminBusy = false;
+                if (throwable != null || res == null) {
+                    adminError = "NETWORK";
+                    showToast(LicenseManager.translateErrorCode(adminError), HypeUiTheme.accentLive());
+                    if (mc != null && mc.currentScreen == this && activeTab == Tab.ADMIN) {
+                        clearAndInit();
+                    }
+                    return;
+                }
                 if (res.ok()) {
                     adminError = "";
                     showToast(HypeText.tr("İşlem tamamlandı", "Action applied"), HypeUiTheme.accentPositive());
@@ -1317,11 +1352,16 @@ public class HypeSettingsScreen extends Screen {
                 } else {
                     adminError = res.errorCode();
                     showToast(LicenseManager.translateErrorCode(res.errorCode()), HypeUiTheme.accentLive());
-                    if (mc.currentScreen == this && activeTab == Tab.ADMIN) {
+                    if (mc != null && mc.currentScreen == this && activeTab == Tab.ADMIN) {
                         clearAndInit();
                     }
                 }
-            });
+            };
+            if (mc != null) {
+                mc.execute(apply);
+            } else {
+                adminBusy = false;
+            }
         });
     }
 
