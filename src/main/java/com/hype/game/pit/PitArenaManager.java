@@ -178,6 +178,9 @@ public final class PitArenaManager {
     }
 
     public void loadFromConfig(ServerWorld world) {
+        if (world != null) {
+            this.arenaWorldKey = world.getRegistryKey();
+        }
         HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
         this.arenaBuilt = pit.arenaBuilt;
         this.wins = Math.max(0, pit.savedWins);
@@ -916,6 +919,7 @@ public final class PitArenaManager {
 
     public void resetRound(ServerWorld world) {
         removeShieldCanopy(world);
+        restoreOverdriveStadiumLights(world);
         pendingRainDrops.clear();
         pendingDrillBlasts.clear();
         activePopups.clear();
@@ -960,11 +964,30 @@ public final class PitArenaManager {
     }
 
     public void onServerStopping() {
+        arenaBuilt = false;
+        wins = 0;
+        losses = 0;
+        winStreak = 0;
+        filledBlocks = 0;
+        highestFilledY = 65;
+        totalVolume = 1;
+        fillPercent = 0.0;
+        remainingTicks = 0;
+        roundEnded = false;
+        pendingResetTicks = -1;
+        hadFillThisRound = false;
+        shieldRemainingTicks = 0;
+        overdriveActive = false;
+        autoFillAccumulator = 0.0;
+        scanTickCounter = 0;
+        rainTickCounter = 0;
+        arenaWorldKey = World.OVERWORLD;
+        podiumMvp = List.of();
+        podiumDirty = false;
+        resetRoundDestroyers();
         pendingRainDrops.clear();
         pendingDrillBlasts.clear();
         activePopups.clear();
-        shieldRemainingTicks = 0;
-        overdriveActive = false;
     }
 
     public int fillBlocks(ServerWorld world, int count, String avatarUrl, String ownerName) {
@@ -1409,6 +1432,29 @@ public final class PitArenaManager {
             0xFFC94040,
             2.8f
         );
+    }
+
+    private void restoreOverdriveStadiumLights(ServerWorld world) {
+        if (world == null) return;
+        HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
+        if (!pit.stadiumThemeEnabled || pit.arenaOrigin == null) return;
+        int w = Math.max(3, Math.min(31, pit.width));
+        int d = Math.max(3, Math.min(31, pit.depth));
+        int h = Math.max(3, Math.min(48, pit.height));
+        int ox = pit.arenaOrigin.x;
+        int oy = pit.arenaOrigin.y;
+        int oz = pit.arenaOrigin.z;
+        int topY = oy + h;
+        int pylonTopY = topY + 11;
+        if (pylonTopY < world.getBottomY() || pylonTopY >= world.getTopY()) return;
+        int cxMin = ox - 12;
+        int cxMax = ox + w + 13;
+        int czMin = oz - 14;
+        int czMax = oz + d + 12;
+        BlockState trim = paletteForTheme(pit.stadiumTheme).trim();
+        for (int[] corner : new int[][]{{cxMin, czMin}, {cxMax, czMin}, {cxMin, czMax}, {cxMax, czMax}}) {
+            world.setBlockState(new BlockPos(corner[0], pylonTopY, corner[1]), trim, 3);
+        }
     }
 
     /**
