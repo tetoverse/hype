@@ -23,7 +23,7 @@ public record LiveEvent(
     }
 
     public static LiveEvent gift(String user, String avatarUrl, String giftName, int count, int coinsEach) {
-        return new LiveEvent(LiveEventType.GIFT, user, user, safe(avatarUrl), giftName, Math.max(1, count), Math.max(0, coinsEach), "", 0, System.currentTimeMillis());
+        return new LiveEvent(LiveEventType.GIFT, user, user, safe(avatarUrl), safe(giftName), Math.max(1, count), Math.max(0, coinsEach), "", 0, System.currentTimeMillis());
     }
 
     public static LiveEvent like(String user, String avatarUrl, int count) {

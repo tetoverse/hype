@@ -1,6 +1,7 @@
 package com.hype.live;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.hype.HypeMod;
 import com.hype.config.HypeConfig;
@@ -79,6 +80,7 @@ public class WebSocketLiveProvider implements LiveProvider {
                 if (!manualStop && config.autoReconnect) {
                     scheduler.schedule(() -> {
                         if (!manualStop && generation.get() == gen) {
+                            listener.onConnecting();
                             openSocket(uri, config, listener, gen);
                         }
                     }, Math.max(1, config.reconnectDelaySec), TimeUnit.SECONDS);
@@ -101,11 +103,17 @@ public class WebSocketLiveProvider implements LiveProvider {
         Map<String, Integer> comboProgress,
         Listener listener
     ) {
-        JsonObject root = GSON.fromJson(raw, JsonObject.class);
+        if (raw == null || raw.isBlank() || listener == null) return;
+        JsonObject root;
+        try {
+            root = GSON.fromJson(raw, JsonObject.class);
+        } catch (Exception ignored) {
+            return;
+        }
         if (root == null) return;
         String event = str(root, "event");
         if (event.isEmpty()) event = str(root, "type");
-        JsonObject data = root.has("data") && root.get("data").isJsonObject()
+        JsonObject data = root.has("data") && root.get("data") != null && root.get("data").isJsonObject()
             ? root.getAsJsonObject("data")
             : root;
 
@@ -117,7 +125,7 @@ public class WebSocketLiveProvider implements LiveProvider {
                 String giftName = firstNonEmpty(str(data, "giftName"), str(data, "name"), "Rose");
                 int repeat = Math.max(1, num(data, "repeatCount", num(data, "count", 1)));
                 int coins = Math.max(0, num(data, "diamondCount", num(data, "coins", GiftCatalog.lookupCoins(giftName))));
-                boolean repeatEnd = !data.has("repeatEnd") || data.get("repeatEnd").getAsBoolean();
+                boolean repeatEnd = bool(data, "repeatEnd", true);
 
                 if (comboMode == HypeConfig.GiftComboMode.ON_STEP) {
                     String key = user + ":" + giftName;
@@ -179,13 +187,35 @@ public class WebSocketLiveProvider implements LiveProvider {
     }
 
     private static String str(JsonObject o, String key) {
-        return o.has(key) && !o.get(key).isJsonNull() ? o.get(key).getAsString() : "";
+        if (o == null || !o.has(key)) return "";
+        JsonElement el = o.get(key);
+        if (el != null && el.isJsonPrimitive()) {
+            try {
+                return el.getAsString();
+            } catch (Exception ignored) {
+            }
+        }
+        return "";
     }
 
     private static int num(JsonObject o, String key, int def) {
-        if (o.has(key) && o.get(key).isJsonPrimitive()) {
+        if (o == null || !o.has(key)) return def;
+        JsonElement el = o.get(key);
+        if (el != null && el.isJsonPrimitive()) {
             try {
-                return o.get(key).getAsInt();
+                return el.getAsInt();
+            } catch (Exception ignored) {
+            }
+        }
+        return def;
+    }
+
+    private static boolean bool(JsonObject o, String key, boolean def) {
+        if (o == null || !o.has(key)) return def;
+        JsonElement el = o.get(key);
+        if (el != null && el.isJsonPrimitive()) {
+            try {
+                return el.getAsBoolean();
             } catch (Exception ignored) {
             }
         }
