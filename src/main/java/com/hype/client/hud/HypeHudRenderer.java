@@ -177,12 +177,23 @@ public final class HypeHudRenderer implements HudRenderCallback {
                     lastGoalMilestoneTier = tier;
                 } else if (tier > lastGoalMilestoneTier) {
                     lastGoalMilestoneTier = tier;
+                    double burstX = goalBox[0] + goalBox[2] * Math.min(0.92, goalPct);
+                    double burstY = goalBox[1] + goalBox[3] * 0.5;
+                    int[] pal = new int[]{HypeUiTheme.accentPositive(), HypeUiTheme.accentWarn(), 0xFFF8F8FA};
+                    HypePixelParticles.spawnRadialRing(
+                        HypePixelParticles.CHANNEL_HUD,
+                        burstX, burstY,
+                        tier == 4 ? 26 : 16,
+                        tier == 4 ? 0xFFD4A338 : HypeUiTheme.accentPositive(),
+                        tier == 4 ? 10 : 6,
+                        pal,
+                        tier == 4 ? 0.85 : 0.55
+                    );
                     HypePixelParticles.spawnBurst(
                         HypePixelParticles.CHANNEL_HUD,
-                        goalBox[0] + goalBox[2] * Math.min(0.92, goalPct),
-                        goalBox[1] + goalBox[3] * 0.5,
+                        burstX, burstY,
                         tier == 4 ? 18 : 8,
-                        new int[]{HypeUiTheme.accentPositive(), HypeUiTheme.accentWarn(), 0xFFF8F8FA},
+                        pal,
                         22.0, 66.0, 42.0, tier == 4 ? 1.05 : 0.65,
                         tier == 4 ? HypePixelParticles.Shape.CONFETTI : HypePixelParticles.Shape.STAR
                     );
@@ -1139,6 +1150,17 @@ public final class HypeHudRenderer implements HudRenderCallback {
                     : (isGold ? HypePixelParticles.Shape.STAR : HypePixelParticles.Shape.HEART);
                 HypePixelParticles.spawnBurst(HypePixelParticles.CHANNEL_HUD, baseX + 10, drawY + cardH * 0.4, pCount, burstPalette, 26.0, 78.0, 55.0, 0.95, shape);
                 HypePixelParticles.spawnBurst(HypePixelParticles.CHANNEL_HUD, baseX + cardW - 10, drawY + cardH * 0.4, pCount, burstPalette, 26.0, 78.0, 55.0, 0.95, HypePixelParticles.Shape.DIAMOND);
+                if (isMega || isGold) {
+                    HypePixelParticles.spawnRadialRing(
+                        HypePixelParticles.CHANNEL_HUD,
+                        baseX + cardW * 0.5, drawY + cardH * 0.5,
+                        isMega ? 32 : 22,
+                        0xFFD4A338,
+                        isMega ? 10 : 6,
+                        burstPalette,
+                        0.75
+                    );
+                }
             }
 
             HypeUiTheme.drawStudioCard(ctx, baseX, drawY, cardW, cardH, cardBg, borderCol, railCol, isMega || isGold);
@@ -1171,8 +1193,9 @@ public final class HypeHudRenderer implements HudRenderCallback {
             }
             if (alert.comboCount() > 1) {
                 String comboStr = "x" + alert.comboCount() + " COMBO";
-                int comboW = tr.getWidth(comboStr) + 8;
-                HypeUiTheme.drawPill(ctx, tr, rightX - comboW, drawY + 5, comboStr, 0xFF3A181D, HypeUiTheme.accentLive(), HypeUiTheme.textPrimary());
+                int comboW = tr.getWidth(comboStr) + 12;
+                HypeUiTheme.drawPixelHexBadge(ctx, rightX - comboW, drawY + 4, comboW, 13, 0xFF3A181D, HypeUiTheme.accentLive());
+                ctx.drawText(tr, comboStr, rightX - comboW + 6, drawY + 7, HypeUiTheme.textPrimary(), false);
                 rightX -= (comboW + 4);
             }
 
