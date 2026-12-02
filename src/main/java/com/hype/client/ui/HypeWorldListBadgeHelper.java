@@ -1,0 +1,127 @@
+package com.hype.client.ui;
+
+import com.google.gson.Gson;
+import com.hype.config.GameModeType;
+import com.hype.config.HypeConfig;
+import com.hype.game.world.HypeWorldState;
+import com.hype.i18n.HypeText;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.font.TextRenderer;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.world.level.storage.LevelSummary;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Comparator;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
+
+/**
+ * Reads saved worlds' hype_world.json asynchronously and renders flat matte mode badges
+ * on SelectWorldScreen rows plus resolves the latest studio world for TitleScreen quick-launch.
+ */
+public final class HypeWorldListBadgeHelper {
+    private static final Gson GSON = new Gson();
+    private static final Optional<HypeWorldState> LOADING_SENTINEL = Optional.empty();
+    private static final Map<String, Optional<HypeWorldState>> CACHE = new ConcurrentHashMap<>();
+
+    private HypeWorldListBadgeHelper() {}
+
+    public static void invalidateCache() {
+        CACHE.clear();
+    }
+
+    public static Optional<HypeWorldState> readWorldMetaSync(Path worldDir) {
+        if (worldDir == null) return Optional.empty();
+        Path meta = worldDir.resolve("hype_world.json");
+        if (!Files.isRegularFile(meta)) return Optional.empty();
+        try {
+            String raw = Files.readString(meta, StandardCharsets.UTF_8);
+            HypeWorldState parsed = GSON.fromJson(raw, HypeWorldState.class);
+            if (parsed == null || parsed.mode == null) return Optional.empty();
+            return Optional.of(parsed);
+        } catch (Exception ignored) {
+            return Optional.empty();
+        }
+    }
+
+    public static void renderWorldBadge(DrawContext ctx, LevelSummary level, int x, int y, int entryWidth) {
+        if (!TitleScreenStudioHelper.isCustomThemeEnabled() || level == null) return;
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc == null || mc.textRenderer == null || mc.getLevelStorage() == null) return;
+
+        String folderName = level.getName();
+        if (folderName == null || folderName.isBlank()) return;
+
+        Optional<HypeWorldState> cached = CACHE.get(folderName);
+        if (cached == null) {
+            CACHE.put(folderName, LOADING_SENTINEL);
+            Path savesDir = mc.getLevelStorage().getSavesDirectory();
+            Path worldDir = savesDir.resolve(folderName);
+            CompletableFuture.runAsync(() -> CACHE.put(folderName, readWorldMetaSync(worldDir)));
+            return;
+        }
+        if (cached.isEmpty()) return;
+
+        GameModeType mode = cached.get().mode;
+        boolean isSkyParkour = mode == GameModeType.PARKOUR
+                && cached.get().parkourMapType == HypeConfig.ParkourMapType.SKY;
+        boolean tr = HypeText.isTurkish();
+        String label = switch (mode) {
+            case PIT_TNT -> tr ? "TNT STADYUM" : "TNT PIT";
+            case PARKOUR -> isSkyParkour
+                    ? (tr ? "SKY PARKUR" : "SKY PARKOUR")
+                    : (tr ? "SPİRAL PARKUR" : "SPIRAL PARKOUR");
+            case NONE, ALL -> tr ? "BOŞ STÜDYO" : "FREE STUDIO";
+        };
+        int bg = switch (mode) {
+            case PIT_TNT -> 0xFF281619;
+            case PARKOUR -> isSkyParkour ? 0xFF14242A : 0xFF15261C;
+            case NONE, ALL -> 0xFF17212A;
+        };
+        int border = switch (mode) {
+            case PIT_TNT -> HypeUiTheme.accentLive();
+            case PARKOUR -> isSkyParkour ? 0xFF56AED4 : HypeUiTheme.accentPositive();
+            case NONE, ALL -> 0xFF56AED4;
+        };
+        int fg = switch (mode) {
+            case PIT_TNT -> 0xFFF29B9B;
+            case PARKOUR -> isSkyParkour ? 0xFF8BE8F5 : 0xFF8BE2AD;
+            case NONE, ALL -> 0xFF8BD0EC;
+        };
+
+        TextRenderer textRenderer = mc.textRenderer;
+        int pillW = textRenderer.getWidth(label) + 10;
+        int px = x + entryWidth - pillW - 6;
+        int py = y + 2;
+        if (px <= x + 36) return;
+        HypeUiTheme.drawPill(ctx, textRenderer, px, py, label, bg, border, fg);
+    }
+
+    public static Optional<String> findMostRecentStudioWorld() {
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc == null || mc.getLevelStorage() == null) return Optional.empty();
+        Path savesDir = mc.getLevelStorage().getSavesDirectory();
+        if (!Files.isDirectory(savesDir)) return Optional.empty();
+
+        try (Stream<Path> dirs = Files.list(savesDir)) {
+            return dirs
+                .filter(Files::isDirectory)
+                .filter(p -> Files.isRegularFile(p.resolve("hype_world.json")) && Files.isRegularFile(p.resolve("level.dat")))
+                .max(Comparator.comparingLong(p -> {
+                    try {
+                        return Files.getLastModifiedTime(p.resolve("level.dat")).toMillis();
+                    } catch (Exception e) {
+                        return 0L;
+                    }
+                }))
+                .map(p -> p.getFileName().toString());
+        } catch (Exception ignored) {
+            return Optional.empty();
+        }
+    }
+}
