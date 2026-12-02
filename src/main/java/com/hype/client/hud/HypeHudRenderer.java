@@ -60,6 +60,7 @@ public final class HypeHudRenderer implements HudRenderCallback {
     private long seenBannerCreatedMs = 0L;
     private long lastEmberSpawnMs = 0L;
     private int lastGoalMilestoneTier = 0;
+    private HypeConfig.GoalType lastGoalType = null;
     private final Map<String, Integer> seenAlertCombos = new LinkedHashMap<>();
 
     public record WidgetSize(int w, int h) {}
@@ -171,7 +172,10 @@ public final class HypeHudRenderer implements HudRenderCallback {
                 long target = Math.max(1L, LiveService.get().getCurrentGoalTarget());
                 double goalPct = (double) cur / target;
                 int tier = goalPct >= 1.0 ? 4 : (goalPct >= 0.75 ? 3 : (goalPct >= 0.50 ? 2 : (goalPct >= 0.25 ? 1 : 0)));
-                if (tier > lastGoalMilestoneTier) {
+                if (lastGoalType != cfg.hud.goalType) {
+                    lastGoalType = cfg.hud.goalType;
+                    lastGoalMilestoneTier = tier;
+                } else if (tier > lastGoalMilestoneTier) {
                     lastGoalMilestoneTier = tier;
                     HypePixelParticles.spawnBurst(
                         HypePixelParticles.CHANNEL_HUD,
