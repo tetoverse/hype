@@ -45,5 +45,9 @@ public abstract class TitleScreenUiMixin extends Screen {
     @Inject(method = "init", at = @At("TAIL"))
     private void hype$addTitleSettingsButton(CallbackInfo ci) {
         this.addDrawableChild(TitleScreenStudioHelper.createTitleSettingsButton(this, this.width));
+        var resumeBtn = TitleScreenStudioHelper.createResumeLastWorldButton(this, this.width);
+        if (resumeBtn != null) {
+            this.addDrawableChild(resumeBtn);
+        }
     }
 }
