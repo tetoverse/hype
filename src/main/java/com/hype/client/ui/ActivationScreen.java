@@ -68,6 +68,13 @@ public class ActivationScreen extends Screen {
                 MinecraftClient.getInstance().keyboard.setClipboard(HwidProvider.getHwid());
                 localFeedback = HypeText.get("license.copied");
                 feedbackUntilMs = System.currentTimeMillis() + 2500;
+                HypePixelParticles.spawnRadialRing(
+                    HypePixelParticles.CHANNEL_UI,
+                    cx + cardW - 61, cy + 165,
+                    16, HypeUiTheme.accentPositive(), 6,
+                    new int[]{HypeUiTheme.accentPositive(), 0xFFF8F8FA},
+                    0.45
+                );
             }
         );
         addDrawableChild(copyHwidButton);
@@ -146,7 +153,9 @@ public class ActivationScreen extends Screen {
 
         HypeUiTheme.drawStudioCard(ctx, cx, cy, cardW, cardH, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentLive(), true);
         ctx.fill(cx + 3, cy + 2, cx + cardW - 2, cy + 56, HypeUiTheme.panel());
-        HypeUiTheme.drawHeaderSweepGlint(ctx, cx + 3, cy + 2, cardW - 5, 54, System.currentTimeMillis());
+        long nowMs = System.currentTimeMillis();
+        HypeUiTheme.drawHeaderSweepGlint(ctx, cx + 3, cy + 2, cardW - 5, 54, nowMs);
+        HypeUiTheme.drawPixelSparkles(ctx, cx + 4, cy + 4, cardW - 8, 50, nowMs, 5, HypeUiTheme.accentLive(), HypeUiTheme.accentWarn());
         HypeUiTheme.drawPixelDitherRule(ctx, cx + 3, cy + 56, cardW - 5, HypeUiTheme.border(), 0xFF121217);
 
         TitleScreenStudioHelper.drawBrandHeaderLogo(ctx, cx + 18, cy + 14, true);
@@ -166,11 +175,17 @@ public class ActivationScreen extends Screen {
         }
 
         if (!statusMsg.isEmpty()) {
-            String trimmed = this.textRenderer.trimToWidth(statusMsg, cardW - 50);
+            boolean checking = LicenseManager.getState() == LicenseManager.LicenseState.CHECKING;
+            String trimmed = this.textRenderer.trimToWidth(statusMsg, cardW - (checking ? 62 : 50));
             HypeUiTheme.drawChamferedRect(ctx, cx + 20, cy + 96, cardW - 40, 18, 2, 0xFF16161C);
             HypeUiTheme.drawChamferedBorder(ctx, cx + 20, cy + 96, cardW - 40, 18, 2, statusColor);
             ctx.fill(cx + 20, cy + 98, cx + 22, cy + 112, statusColor);
-            ctx.drawText(this.textRenderer, trimmed, cx + 26, cy + 101, statusColor, false);
+            int textX = cx + 26;
+            if (checking) {
+                HypeUiTheme.drawPixelSpinner(ctx, cx + 26, cy + 102, nowMs, statusColor);
+                textX = cx + 36;
+            }
+            ctx.drawText(this.textRenderer, trimmed, textX, cy + 101, statusColor, false);
         }
 
         int hwidW = Math.max(80, cardW - 128);
