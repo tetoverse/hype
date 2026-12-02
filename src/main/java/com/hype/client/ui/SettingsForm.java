@@ -5,6 +5,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.widget.ClickableWidget;
 import net.minecraft.client.gui.widget.TextFieldWidget;
 import net.minecraft.text.Text;
+import net.minecraft.util.Identifier;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,10 +14,13 @@ import java.util.function.Supplier;
 
 /**
  * Clean, scrollable flat form builder for Settings and Rule Editor screens.
- * Supports live-updating info rows, hex color swatches, and tight scissor clipping.
+ * Supports live-updating info rows, KPI telemetry strips, studio toggle switches,
+ * hex color swatches, draggable scrollbar, and tight scissor clipping.
  */
 public class SettingsForm {
     public record ButtonDef(String label, int accentColor, Runnable action) {}
+
+    public record KpiItem(String label, Supplier<String> valueSupplier, Supplier<Integer> colorSupplier, Identifier icon) {}
 
     private record ScrollWidget(ClickableWidget widget, int baseY) {}
 
@@ -25,6 +29,8 @@ public class SettingsForm {
     private record SwatchItem(int baseY, int x, Supplier<String> hexSupplier) {}
 
     private record RowBand(int baseY, int height) {}
+
+    private record KpiStrip(int baseY, int height, List<KpiItem> items) {}
 
     private final TextRenderer tr;
     private final int x;
@@ -37,8 +43,10 @@ public class SettingsForm {
     private final List<LabelItem> labels = new ArrayList<>();
     private final List<SwatchItem> swatches = new ArrayList<>();
     private final List<RowBand> rowBands = new ArrayList<>();
+    private final List<KpiStrip> kpiStrips = new ArrayList<>();
     private int cursorY;
     private int scrollY = 0;
+    private boolean draggingScrollbar = false;
 
     public SettingsForm(TextRenderer tr, int x, int viewTop, int width, int viewBottom, Consumer<ClickableWidget> widgetRegistrar) {
         this.tr = tr;
@@ -54,14 +62,56 @@ public class SettingsForm {
         return scrollY;
     }
 
+    public int getMaxScroll() {
+        return Math.max(0, (cursorY - viewTop + 12) - (viewBottom - viewTop));
+    }
+
     public void setScrollY(int target) {
-        int maxScroll = Math.max(0, (cursorY - viewTop + 12) - (viewBottom - viewTop));
+        int maxScroll = getMaxScroll();
         this.scrollY = Math.max(0, Math.min(maxScroll, target));
         applyScroll();
     }
 
     public void scrollBy(double wheelDelta) {
         setScrollY(scrollY - (int) Math.round(wheelDelta * 22.0));
+    }
+
+    public boolean handleMouseClicked(double mx, double my, int button) {
+        if (button != 0) return false;
+        int maxScroll = getMaxScroll();
+        if (maxScroll <= 0) return false;
+        int barX = x + width - 6;
+        if (mx >= barX - 2 && mx <= barX + 6 && my >= viewTop && my <= viewBottom) {
+            draggingScrollbar = true;
+            updateScrollFromMouse(my);
+            return true;
+        }
+        return false;
+    }
+
+    public boolean handleMouseDragged(double mx, double my, int button) {
+        if (draggingScrollbar && button == 0) {
+            updateScrollFromMouse(my);
+            return true;
+        }
+        return false;
+    }
+
+    public boolean handleMouseReleased(int button) {
+        if (draggingScrollbar && button == 0) {
+            draggingScrollbar = false;
+            return true;
+        }
+        return false;
+    }
+
+    private void updateScrollFromMouse(double my) {
+        int contentHeight = Math.max(1, cursorY - viewTop + 12);
+        int viewHeight = Math.max(1, viewBottom - viewTop);
+        int thumbH = Math.max(18, (int) ((double) viewHeight * viewHeight / contentHeight));
+        int trackSpan = Math.max(1, viewHeight - thumbH);
+        double norm = Math.max(0.0, Math.min(1.0, (my - viewTop - thumbH / 2.0) / trackSpan));
+        setScrollY((int) Math.round(norm * getMaxScroll()));
     }
 
     public void applyScroll() {
@@ -112,10 +162,16 @@ public class SettingsForm {
         cursorY += 16;
     }
 
+    public void kpiStripRow(List<KpiItem> items) {
+        if (items == null || items.isEmpty()) return;
+        kpiStrips.add(new KpiStrip(cursorY, 32, items));
+        cursorY += 36;
+    }
+
     public void toggleRow(String label, Supplier<Boolean> getter, Consumer<Boolean> setter) {
         rowBands.add(new RowBand(cursorY - 1, 20));
-        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 88), () -> label, HypeUiTheme::textSecondary, false));
-        int bw = 72;
+        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 78), () -> label, HypeUiTheme::textSecondary, false));
+        int bw = 60;
         int bx = x + width - bw - 8;
         FlatButton btn = new FlatButton(bx, cursorY, bw, 18, Text.literal(Boolean.TRUE.equals(getter.get()) ? "ON" : "OFF"), () -> {
             boolean next = !Boolean.TRUE.equals(getter.get());
@@ -124,9 +180,7 @@ public class SettingsForm {
             @Override
             public void renderWidget(DrawContext ctx, int mouseX, int mouseY, float delta) {
                 boolean val = Boolean.TRUE.equals(getter.get());
-                setMessage(Text.literal(val ? "ON" : "OFF"));
-                accent(val ? HypeUiTheme.accentPositive() : HypeUiTheme.border());
-                super.renderWidget(ctx, mouseX, mouseY, delta);
+                HypeUiTheme.drawStudioToggleSwitch(ctx, tr, getX(), getY(), getWidth(), getHeight(), val, isHovered(), this.active);
             }
         };
         addWidget(btn);
@@ -154,7 +208,7 @@ public class SettingsForm {
         labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 166), () -> label, HypeUiTheme::textSecondary, false));
         int fw = 152;
         int fx = x + width - fw - 8;
-        TextFieldWidget tf = new TextFieldWidget(tr, fx, cursorY, fw, 18, Text.empty());
+        StudioTextField tf = new StudioTextField(tr, fx, cursorY, fw, 18, Text.empty());
         tf.setMaxLength(maxLen);
         tf.setText(initial == null ? "" : initial);
         tf.setChangedListener(onChange);
@@ -170,7 +224,7 @@ public class SettingsForm {
         int rx = x + width - totalW - 8;
         swatches.add(new SwatchItem(cursorY + 1, rx, getter));
 
-        TextFieldWidget tf = new TextFieldWidget(tr, rx + 22, cursorY, totalW - 22, 18, Text.empty());
+        StudioTextField tf = new StudioTextField(tr, rx + 22, cursorY, totalW - 22, 18, Text.empty());
         tf.setMaxLength(10);
         String init = getter.get();
         tf.setText(init == null ? "" : init);
@@ -184,7 +238,7 @@ public class SettingsForm {
         labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 166), () -> label, HypeUiTheme::textSecondary, false));
         int totalW = 152;
         int rx = x + width - totalW - 8;
-        TextFieldWidget tf = new TextFieldWidget(tr, rx + 24, cursorY, totalW - 48, 18, Text.empty());
+        StudioTextField tf = new StudioTextField(tr, rx + 24, cursorY, totalW - 48, 18, Text.empty());
         tf.setMaxLength(16);
         tf.setText(String.valueOf(getter.get()));
         tf.setChangedListener(s -> {
@@ -215,7 +269,7 @@ public class SettingsForm {
         labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 166), () -> label, HypeUiTheme::textSecondary, false));
         int totalW = 152;
         int rx = x + width - totalW - 8;
-        TextFieldWidget tf = new TextFieldWidget(tr, rx + 24, cursorY, totalW - 48, 18, Text.empty());
+        StudioTextField tf = new StudioTextField(tr, rx + 24, cursorY, totalW - 48, 18, Text.empty());
         tf.setMaxLength(16);
         tf.setText(formatDouble(getter.get()));
         tf.setChangedListener(s -> {
@@ -270,13 +324,54 @@ public class SettingsForm {
     }
 
     public void renderLabels(DrawContext ctx) {
+        renderLabels(ctx, -1, -1);
+    }
+
+    public void renderLabels(DrawContext ctx, int mouseX, int mouseY) {
+        boolean mouseInView = mouseX >= x - 2 && mouseX <= x + width - 6 && mouseY >= viewTop && mouseY <= viewBottom;
         for (int i = 0; i < rowBands.size(); i++) {
             RowBand rb = rowBands.get(i);
             int y = rb.baseY() - scrollY;
             if (y + rb.height() < viewTop || y > viewBottom) continue;
-            int bg = (i & 1) == 0 ? 0x2E1C1C23 : 0x1A18181E;
+            boolean rowHover = mouseInView && mouseY >= y && mouseY < y + rb.height();
+            int bg = rowHover ? 0x42242430 : ((i & 1) == 0 ? 0x2E1C1C23 : 0x1A18181E);
             ctx.fill(x - 2, y, x + width - 6, y + rb.height(), bg);
+            if (rowHover) {
+                ctx.fill(x - 2, y, x - 1, y + rb.height(), HypeUiTheme.accentWarn());
+            }
             ctx.fill(x - 2, y + rb.height() - 1, x + width - 6, y + rb.height(), 0x222E2E38);
+        }
+        for (KpiStrip strip : kpiStrips) {
+            int y = strip.baseY() - scrollY;
+            if (y + strip.height() < viewTop || y > viewBottom) continue;
+            List<KpiItem> items = strip.items();
+            int count = items.size();
+            int gap = 4;
+            int usableW = width - 8;
+            int cw = Math.max(40, (usableW - gap * (count - 1)) / count);
+            for (int i = 0; i < count; i++) {
+                KpiItem item = items.get(i);
+                int cx = x + i * (cw + gap);
+                HypeUiTheme.drawMetricWell(ctx, cx, y, cw, strip.height());
+                int textX = cx + 6;
+                if (item.icon() != null) {
+                    ctx.drawTexture(item.icon(), cx + 5, y + 5, 8, 8, 0, 0, 16, 16, 16, 16);
+                    textX = cx + 16;
+                }
+                String lbl = item.label();
+                int maxLblW = Math.max(16, (cx + cw - 4) - textX);
+                if (tr.getWidth(lbl) > maxLblW) {
+                    lbl = tr.trimToWidth(lbl, Math.max(10, maxLblW - 6)) + "..";
+                }
+                ctx.drawText(tr, lbl, textX, y + 5, HypeUiTheme.textSecondary(), false);
+                String val = item.valueSupplier().get();
+                if (val == null) val = "-";
+                int maxValW = Math.max(16, cw - 10);
+                if (tr.getWidth(val) > maxValW) {
+                    val = tr.trimToWidth(val, Math.max(10, maxValW - 6)) + "..";
+                }
+                ctx.drawText(tr, val, cx + 6, y + 18, item.colorSupplier().get(), false);
+            }
         }
         for (LabelItem item : labels) {
             int y = item.baseY() - scrollY;
@@ -285,12 +380,11 @@ public class SettingsForm {
             if (txt == null) txt = "";
             if (item.isHeader()) {
                 int hdrW = Math.max(20, width - 6);
-                ctx.fill(x - 2, y - 3, x + hdrW, y + 12, HypeUiTheme.panel());
-                ctx.fill(x - 2, y - 3, x, y + 12, HypeUiTheme.accentLive());
-                ctx.fill(x - 2, y + 11, x + hdrW, y + 12, HypeUiTheme.border());
+                HypeUiTheme.drawSectionBanner(ctx, tr, x - 2, y - 3, hdrW, txt, HypeUiTheme.accentLive());
+                continue;
             }
-            int textX = item.isHeader() ? (x + 5) : (x + 2);
-            int maxW = item.isHeader() ? Math.max(20, item.maxWidth() - 8) : item.maxWidth();
+            int textX = x + 2;
+            int maxW = item.maxWidth();
             if (tr.getWidth(txt) > maxW) {
                 txt = tr.trimToWidth(txt, Math.max(12, maxW - 6)) + "..";
             }
@@ -306,12 +400,14 @@ public class SettingsForm {
         int viewHeight = Math.max(1, viewBottom - viewTop);
         if (contentHeight > viewHeight) {
             int barX = x + width - 4;
-            ctx.fill(barX, viewTop, barX + 3, viewBottom, 0xFF18181E);
+            ctx.fill(barX, viewTop, barX + 3, viewBottom, 0xFF141419);
             int thumbH = Math.max(18, (int) ((double) viewHeight * viewHeight / contentHeight));
             int maxScroll = contentHeight - viewHeight;
             int thumbY = viewTop + (int) ((double) scrollY / Math.max(1, maxScroll) * (viewHeight - thumbH));
-            ctx.fill(barX, thumbY, barX + 3, thumbY + thumbH, 0xFF666678);
-            ctx.fill(barX, thumbY, barX + 3, thumbY + 1, 0xFF9E9EA8);
+            boolean barHover = draggingScrollbar || (mouseX >= barX - 2 && mouseX <= barX + 5 && mouseY >= viewTop && mouseY <= viewBottom);
+            int thumbCol = barHover ? HypeUiTheme.accentWarn() : 0xFF666678;
+            ctx.fill(barX, thumbY, barX + 3, thumbY + thumbH, thumbCol);
+            ctx.fill(barX, thumbY, barX + 3, thumbY + 1, 0xFFCBCBD6);
         }
     }
 
