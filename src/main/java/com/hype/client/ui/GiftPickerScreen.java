@@ -144,22 +144,24 @@ public class GiftPickerScreen extends Screen {
                     return true;
                 }
             }
-            for (CardRect c : cards) {
-                if (mouseX >= c.x() && mouseX <= c.x() + c.w() && mouseY >= c.y() && mouseY <= c.y() + c.h()) {
-                    int tc = tierColor(c.gift().tier());
-                    HypePixelParticles.spawnRadialRing(
-                        HypePixelParticles.CHANNEL_UI,
-                        c.x() + c.w() * 0.5,
-                        c.y() + c.h() * 0.5,
-                        18,
-                        tc,
-                        8,
-                        new int[]{tc, 0xFFF8F8FA, HypeUiTheme.accentPositive()},
-                        0.45
-                    );
-                    onSelected.accept(c.gift().name());
-                    close();
-                    return true;
+            if (mouseX >= lastGridX && mouseX <= lastGridX + lastGridW && mouseY >= lastGridY && mouseY <= lastGridBottom) {
+                for (CardRect c : cards) {
+                    if (mouseX >= c.x() && mouseX <= c.x() + c.w() && mouseY >= c.y() && mouseY <= c.y() + c.h()) {
+                        int tc = tierColor(c.gift().tier());
+                        HypePixelParticles.spawnRadialRing(
+                            HypePixelParticles.CHANNEL_UI,
+                            c.x() + c.w() * 0.5,
+                            c.y() + c.h() * 0.5,
+                            18,
+                            tc,
+                            8,
+                            new int[]{tc, 0xFFF8F8FA, HypeUiTheme.accentPositive()},
+                            0.45
+                        );
+                        onSelected.accept(c.gift().name());
+                        close();
+                        return true;
+                    }
                 }
             }
         }
