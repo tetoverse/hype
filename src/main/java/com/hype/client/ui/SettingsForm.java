@@ -190,14 +190,37 @@ public class SettingsForm {
         labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 78), () -> label, HypeUiTheme::textSecondary, false));
         int bw = 60;
         int bx = x + width - bw - 8;
-        FlatButton btn = new FlatButton(bx, cursorY, bw, 18, Text.literal(Boolean.TRUE.equals(getter.get()) ? "ON" : "OFF"), () -> {
-            boolean next = !Boolean.TRUE.equals(getter.get());
-            setter.accept(next);
-        }) {
+        final boolean initVal = Boolean.TRUE.equals(getter.get());
+        FlatButton btn = new FlatButton(bx, cursorY, bw, 18, Text.literal(initVal ? "ON" : "OFF"), null) {
+            private float thumbAnim = initVal ? 1.0f : 0.0f;
+            private long lastNs = 0L;
+
+            @Override
+            public void onPress() {
+                if (!this.active) return;
+                boolean next = !Boolean.TRUE.equals(getter.get());
+                setter.accept(next);
+                int col = next ? HypeUiTheme.accentPositive() : HypeUiTheme.accentWarn();
+                HypePixelParticles.spawnBurst(
+                    HypePixelParticles.CHANNEL_UI,
+                    getX() + (next ? getWidth() - 10.0 : 10.0),
+                    getY() + getHeight() * 0.5,
+                    6,
+                    new int[]{col, 0xFFF4F4F6},
+                    16.0, 44.0, 30.0, 0.38,
+                    HypePixelParticles.Shape.SPARK
+                );
+            }
+
             @Override
             public void renderWidget(DrawContext ctx, int mouseX, int mouseY, float delta) {
                 boolean val = Boolean.TRUE.equals(getter.get());
-                HypeUiTheme.drawStudioToggleSwitch(ctx, tr, getX(), getY(), getWidth(), getHeight(), val, isHovered(), this.active);
+                long nowNs = System.nanoTime();
+                double dt = lastNs == 0L ? 0.016 : Math.max(0.001, Math.min(0.08, (nowNs - lastNs) / 1_000_000_000.0));
+                lastNs = nowNs;
+                float target = val ? 1.0f : 0.0f;
+                thumbAnim += (target - thumbAnim) * (float) Math.min(1.0, dt * 18.0);
+                HypeUiTheme.drawStudioToggleSwitch(ctx, tr, getX(), getY(), getWidth(), getHeight(), val, isHovered(), this.active, thumbAnim);
             }
         };
         addWidget(btn);
@@ -412,7 +435,9 @@ public class SettingsForm {
             int y = sw.baseY() - scrollY;
             if (y < viewTop - 16 || y > viewBottom) continue;
             int col = HypeUiTheme.parseHex(sw.hexSupplier().get(), 0x141417);
-            HypeUiTheme.drawPanel(ctx, sw.x(), y, 16, 16, col, HypeUiTheme.border());
+            HypeUiTheme.drawChamferedRect(ctx, sw.x(), y, 16, 16, 2, col);
+            HypeUiTheme.drawChamferedBorder(ctx, sw.x(), y, 16, 16, 2, HypeUiTheme.border());
+            ctx.fill(sw.x() + 3, y + 1, sw.x() + 13, y + 2, 0x26FFFFFF);
         }
         int contentHeight = Math.max(1, cursorY - viewTop + 12);
         int viewHeight = Math.max(1, viewBottom - viewTop);
