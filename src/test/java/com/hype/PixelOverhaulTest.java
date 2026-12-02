@@ -64,6 +64,11 @@ class PixelOverhaulTest {
         assertDoesNotThrow(() -> HypeUiTheme.drawChamferedRect(null, 0, 0, 0, 10, 2, 0xFFFFFFFF));
         assertDoesNotThrow(() -> HypeUiTheme.drawChamferedRect(null, 0, 0, 10, 0, 2, 0xFFFFFFFF));
         assertDoesNotThrow(() -> HypeUiTheme.drawChamferedBorder(null, 0, 0, 1, 1, 2, 0xFFFFFFFF));
+        assertDoesNotThrow(() -> HypeUiTheme.drawChamferedRectZ(null, 0, 0, 0, 10, 2, 400, 0xFFFFFFFF));
+        assertDoesNotThrow(() -> HypeUiTheme.drawChamferedBorderZ(null, 0, 0, 1, 1, 2, 400, 0xFFFFFFFF));
+        assertDoesNotThrow(() -> HypeUiTheme.drawPixelBolt(null, 0, 0, 0xFFFFFFFF));
+        assertDoesNotThrow(() -> HypeUiTheme.drawPixelTrophy(null, 0, 0, 0xFFD4A338, 0xFFF8F8FA));
+        assertDoesNotThrow(() -> HypeUiTheme.drawPixelChevronPulse(null, 0, 0, 1000L, 0xFF333333, 0xFF3FA363));
         assertDoesNotThrow(() -> HypeUiTheme.drawRibbonBanner(null, 0, 0, 4, 4, 3, 0xFF000000, 0xFFFFFFFF, 0));
 
         String hudSrc = Files.readString(Path.of("src/main/java/com/hype/client/hud/HypeHudRenderer.java"), StandardCharsets.UTF_8);
@@ -89,6 +94,20 @@ class PixelOverhaulTest {
         String settingsSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/HypeSettingsScreen.java"), StandardCharsets.UTF_8);
         assertTrue(settingsSrc.contains("lastRailNs"), "HypeSettingsScreen tab rail glide must be frame-rate independent via nanoTime");
         assertTrue(hudSrc.contains("maxCardW - notch * 2"), "renderStudioBanner must reserve space for swallowtail notches");
+
+        String tooltipSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/HypeTooltipStyleHelper.java"), StandardCharsets.UTF_8);
+        assertTrue(tooltipSrc.contains("drawChamferedRectZ("), "HypeTooltipStyleHelper should use chamfered Z-layered frame");
+
+        String formSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/SettingsForm.java"), StandardCharsets.UTF_8);
+        assertTrue(formSrc.contains("thumbAnim"), "SettingsForm toggle switches should animate thumb glide");
+        assertTrue(formSrc.contains("drawChamferedRect("), "SettingsForm color swatches should be chamfered");
+
+        String settingsBtnSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/HypeSettingsButton.java"), StandardCharsets.UTF_8);
+        assertTrue(settingsBtnSrc.contains("HypePixelParticles.spawnBurst"), "HypeSettingsButton should emit particle burst on click");
+        assertTrue(settingsBtnSrc.contains("drawPixelEqBars("), "HypeSettingsButton should render live EQ bars");
+
+        assertTrue(hudSrc.contains("drawPixelTrophy("), "HypeHudRenderer should use drawPixelTrophy");
+        assertTrue(hudSrc.contains("drawPixelChevronPulse("), "HypeHudRenderer should use drawPixelChevronPulse");
     }
 
     @Test
