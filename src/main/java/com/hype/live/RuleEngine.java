@@ -35,7 +35,7 @@ public class RuleEngine {
         long now = event.timestampMs() > 0 ? event.timestampMs() : System.currentTimeMillis();
 
         for (HypeRule rule : profile.rules) {
-            if (rule == null || !rule.enabled || rule.actions == null || rule.actions.isEmpty()) {
+            if (rule == null || !rule.enabled || rule.triggerType == null || rule.actions == null || rule.actions.isEmpty()) {
                 continue;
             }
             if (rule.gameModeFilter != null

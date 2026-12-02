@@ -113,4 +113,33 @@ class RuleEngineTest {
         assertEquals(0, engine.evaluate(LiveEvent.gift("X", "", "Galaxy", 1, 1000), custom, GameModeType.ALL).size());
         assertEquals(1, engine.evaluate(LiveEvent.comment("Y", "", "drop boom now"), custom, GameModeType.ALL).size());
     }
+
+    @Test
+    void ignoresRuleWithNullTriggerTypeWithoutNpe() {
+        RuleEngine engine = new RuleEngine();
+        RuleProfile prof = new RuleProfile();
+        prof.id = "null_trigger";
+        prof.name = "Null Trigger";
+        prof.gameMode = GameModeType.ALL;
+        HypeRule broken = new HypeRule();
+        broken.id = "broken";
+        broken.enabled = true;
+        broken.triggerType = null;
+        broken.actions.add(ActionSpec.simple(ActionType.FIREWORK, 1));
+        prof.rules.add(broken);
+
+        HypeRule valid = new HypeRule();
+        valid.id = "valid";
+        valid.enabled = true;
+        valid.triggerType = TriggerType.FOLLOW;
+        valid.actions.add(ActionSpec.simple(ActionType.FIREWORK, 1));
+        prof.rules.add(valid);
+
+        List<QueuedAction> actions = engine.evaluate(LiveEvent.follow("Viewer", ""), prof, GameModeType.ALL);
+        assertEquals(1, actions.size());
+        assertEquals(ActionType.FIREWORK, actions.get(0).spec().type);
+
+        // Also ensure LiveService.testRule does not throw when triggerType is null
+        com.hype.live.LiveService.get().testRule(broken);
+    }
 }

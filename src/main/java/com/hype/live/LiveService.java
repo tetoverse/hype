@@ -143,7 +143,7 @@ public final class LiveService {
     }
 
     public void testRule(HypeRule rule) {
-        if (rule == null || rule.actions == null) return;
+        if (rule == null || rule.triggerType == null || rule.actions == null) return;
         HypeConfig cfg = ConfigManager.get().config();
         LiveEvent ev = switch (rule.triggerType) {
             case GIFT_NAME -> LiveEvent.gift("TestViewer", "sim://TestViewer",
