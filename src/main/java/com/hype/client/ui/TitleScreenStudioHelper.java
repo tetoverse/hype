@@ -195,12 +195,12 @@ public final class TitleScreenStudioHelper {
         if (tr != null) {
             int bx = 10 + 48;
             String badge = "TikTok LIVE";
-            int bw = tr.getWidth(badge) + 8;
+            int bw = tr.getWidth(badge) + 12;
             if (bx + bw + 124 < width) {
-                bx += HypeUiTheme.drawPill(ctx, tr, bx, 8, badge, 0xFF1E1E26, HypeUiTheme.border(), HypeUiTheme.accentWarn()) + 6;
+                bx += HypeUiTheme.drawHexPill(ctx, tr, bx, 8, badge, 0xFF1E1E26, HypeUiTheme.border(), HypeUiTheme.accentWarn()) + 6;
                 GameModeType mode = ConfigManager.get().config().system.activeGameMode;
                 if (mode != null && bx + 110 < width) {
-                    HypeUiTheme.drawPill(ctx, tr, bx, 8, mode.label(HypeText.isTurkish()), 0xFF191921, HypeUiTheme.border(), HypeUiTheme.textSecondary());
+                    HypeUiTheme.drawHexPill(ctx, tr, bx, 8, mode.label(HypeText.isTurkish()), 0xFF191921, HypeUiTheme.border(), HypeUiTheme.textSecondary());
                 }
             }
 
@@ -233,7 +233,7 @@ public final class TitleScreenStudioHelper {
         );
         drawBrandHeaderLogo(ctx, x + 7, y + 4, false);
         int sx = x + 7 + brandW + 4;
-        sx += HypeUiTheme.drawPill(
+        sx += HypeUiTheme.drawHexPill(
             ctx, tr, sx, y + 4, status,
             live ? 0xFF183022 : 0xFF1B1B22,
             live ? HypeUiTheme.accentPositive() : HypeUiTheme.border(),
