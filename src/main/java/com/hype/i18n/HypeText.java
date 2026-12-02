@@ -46,6 +46,7 @@ public final class HypeText {
         Map.entry("status.connecting", "BAĞLANIYOR"),
         Map.entry("status.disconnected", "BAĞLI DEĞİL"),
         Map.entry("common.save", "Kaydet"),
+        Map.entry("common.cancel", "İptal"),
         Map.entry("common.close", "Kapat"),
         Map.entry("common.add", "Ekle"),
         Map.entry("common.edit", "Düzenle"),
@@ -58,7 +59,7 @@ public final class HypeText {
 
     private static final Map<String, String> EN = Map.ofEntries(
         Map.entry("brand", "hype"),
-        Map.entry("settings.button", "hype ayarlar"),
+        Map.entry("settings.button", "hype settings"),
         Map.entry("tab.connection", "Connection"),
         Map.entry("tab.rules", "Rules"),
         Map.entry("tab.pit", "Pit & TNT"),
@@ -93,6 +94,7 @@ public final class HypeText {
         Map.entry("status.connecting", "CONNECTING"),
         Map.entry("status.disconnected", "OFFLINE"),
         Map.entry("common.save", "Save"),
+        Map.entry("common.cancel", "Cancel"),
         Map.entry("common.close", "Close"),
         Map.entry("common.add", "Add"),
         Map.entry("common.edit", "Edit"),

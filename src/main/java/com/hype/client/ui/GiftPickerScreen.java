@@ -93,6 +93,7 @@ public class GiftPickerScreen extends Screen {
             scrollY = 0;
         });
         addDrawableChild(searchBox);
+        setInitialFocus(searchBox);
 
         addDrawableChild(new FlatButton(
             px + panelW - 14 - anyW,
@@ -134,6 +135,11 @@ public class GiftPickerScreen extends Screen {
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public void renderBackground(DrawContext context, int mouseX, int mouseY, float delta) {
+        // Explicit matte backdrop drawn inside render() so MC 1.21.1 blur doesn't wash out modal panel/cards.
     }
 
     @Override
