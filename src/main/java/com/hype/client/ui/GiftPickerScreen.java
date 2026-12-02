@@ -219,8 +219,8 @@ public class GiftPickerScreen extends Screen {
 
         List<GiftCatalog.GiftInfo> items = GiftCatalog.filter(activeTier, searchQuery);
         String countBadge = items.size() + " " + HypeText.tr("hediye", "gifts");
-        int cbW = this.textRenderer.getWidth(countBadge) + 8;
-        HypeUiTheme.drawPill(ctx, this.textRenderer, px + panelW - cbW - 10, py + 6, countBadge, 0xFF1A1A22, HypeUiTheme.border(), HypeUiTheme.textSecondary());
+        int cbW = this.textRenderer.getWidth(countBadge) + 12;
+        HypeUiTheme.drawHexPill(ctx, this.textRenderer, px + panelW - cbW - 10, py + 6, countBadge, 0xFF1A1A22, HypeUiTheme.border(), HypeUiTheme.textSecondary());
         int cols = gridW >= 420 ? 3 : 2;
         int colGap = 6;
         int rowGap = 6;
