@@ -31,6 +31,8 @@ public final class TitleScreenStudioHelper {
     public static final Identifier WORDMARK_TEX = Identifier.of(HypeMod.MOD_ID, "textures/gui/hype_wordmark.png");
     public static final Identifier MARK_LIGHT_TEX = Identifier.of(HypeMod.MOD_ID, "textures/gui/hype_mark_light.png");
     public static final Identifier BADGE_TEX = Identifier.of(HypeMod.MOD_ID, "textures/gui/hype_badge.png");
+    private static final int[] WINDOW_ICON_SIZES = {16, 32, 48, 128, 256};
+    private static volatile List<byte[]> cachedWindowIcons;
 
     private TitleScreenStudioHelper() {}
 
@@ -115,21 +117,41 @@ public final class TitleScreenStudioHelper {
     }
 
     public static List<InputSupplier<InputStream>> getWindowIcons() {
-        int[] sizes = {16, 32, 48, 128, 256};
-        List<InputSupplier<InputStream>> out = new ArrayList<>(sizes.length);
-        for (int sz : sizes) {
-            String resPath = "/assets/hype/textures/icons/icon_" + sz + "x" + sz + ".png";
-            try (InputStream is = TitleScreenStudioHelper.class.getResourceAsStream(resPath)) {
-                if (is == null) {
-                    return null;
-                }
-                byte[] bytes = is.readAllBytes();
-                out.add(() -> new ByteArrayInputStream(bytes));
-            } catch (IOException e) {
-                return null;
-            }
+        List<byte[]> iconBytes = getOrLoadWindowIconBytes();
+        if (iconBytes == null) {
+            return null;
+        }
+        List<InputSupplier<InputStream>> out = new ArrayList<>(iconBytes.size());
+        for (byte[] bytes : iconBytes) {
+            out.add(() -> new ByteArrayInputStream(bytes));
         }
         return out;
+    }
+
+    private static List<byte[]> getOrLoadWindowIconBytes() {
+        List<byte[]> cached = cachedWindowIcons;
+        if (cached != null) {
+            return cached;
+        }
+        synchronized (TitleScreenStudioHelper.class) {
+            if (cachedWindowIcons != null) {
+                return cachedWindowIcons;
+            }
+            List<byte[]> loaded = new ArrayList<>(WINDOW_ICON_SIZES.length);
+            for (int sz : WINDOW_ICON_SIZES) {
+                String resPath = "/assets/hype/textures/icons/icon_" + sz + "x" + sz + ".png";
+                try (InputStream is = TitleScreenStudioHelper.class.getResourceAsStream(resPath)) {
+                    if (is == null) {
+                        return null;
+                    }
+                    loaded.add(is.readAllBytes());
+                } catch (IOException e) {
+                    return null;
+                }
+            }
+            cachedWindowIcons = List.copyOf(loaded);
+            return cachedWindowIcons;
+        }
     }
 
     public static void renderBackdrop(DrawContext ctx, int width, int height, TextRenderer tr) {
@@ -242,7 +264,10 @@ public final class TitleScreenStudioHelper {
         int settingsX = Math.max(8, width - settingsW - 8);
 
         String label = HypeText.tr("Son Stüdyo", "Resume Studio");
-        int rw = Math.max(88, label.length() * 6 + 24);
+        MinecraftClient mcClient = MinecraftClient.getInstance();
+        TextRenderer tr = mcClient != null ? mcClient.textRenderer : null;
+        int labelWidth = tr != null ? tr.getWidth(label) : label.length() * 6;
+        int rw = Math.max(88, labelWidth + 24);
         int rx = settingsX - rw - 6;
         if (rx < 220) return null;
 
