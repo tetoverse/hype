@@ -223,10 +223,26 @@ public final class ConfigManager {
             if (r.giftName == null) r.giftName = "*";
             if (r.commentKeyword == null) r.commentKeyword = "";
             if (r.guideLabel == null) r.guideLabel = "";
+            if (r.minCoins < 0) r.minCoins = 0;
+            if (r.maxCoins < 0) r.maxCoins = 0;
+            if (r.maxCoins < r.minCoins) {
+                int tmp = r.minCoins;
+                r.minCoins = r.maxCoins;
+                r.maxCoins = tmp;
+            }
+            if (r.likeThreshold < 1) r.likeThreshold = 1;
+            if (r.viewerThreshold < 1) r.viewerThreshold = 1;
+            if (!Double.isFinite(r.cooldownSec) || r.cooldownSec < 0.0) r.cooldownSec = 0.0;
             if (r.actions == null) {
                 r.actions = new ArrayList<>();
             } else {
                 r.actions.removeIf(a -> a == null || a.type == null);
+                for (ActionSpec a : r.actions) {
+                    if (a.stringValue == null) a.stringValue = "";
+                    if (a.stringValue2 == null) a.stringValue2 = "";
+                    if (!Double.isFinite(a.doubleValue)) a.doubleValue = 1.0;
+                    if (a.durationSec < 0) a.durationSec = 0;
+                }
             }
         }
     }
