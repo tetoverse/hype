@@ -39,7 +39,8 @@ public class ActivationScreen extends Screen {
         int cy = (this.height - cardH) / 2;
 
         String prev = codeField != null ? codeField.getText() : "";
-        codeField = new TextFieldWidget(this.textRenderer, cx + 20, cy + 68, cardW - 40, 22, Text.empty());
+        codeField = new StudioTextField(this.textRenderer, cx + 20, cy + 68, cardW - 40, 22, Text.empty())
+            .focusAccent(HypeUiTheme.accentPositive());
         codeField.setMaxLength(40);
         codeField.setText(prev);
         codeField.setPlaceholder(Text.literal(HypeText.get("license.placeholder")));
@@ -130,7 +131,13 @@ public class ActivationScreen extends Screen {
 
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        ctx.fill(0, 0, this.width, this.height, 0xFF0E0E11);
+        ctx.fill(0, 0, this.width, this.height, 0xFF0E0E12);
+        for (int gx = 0; gx < this.width; gx += 32) {
+            ctx.fill(gx, 0, gx + 1, this.height, 0xFF14141A);
+        }
+        for (int gy = 0; gy < this.height; gy += 32) {
+            ctx.fill(0, gy, this.width, gy + 1, 0xFF14141A);
+        }
 
         int cardW = Math.min(320, this.width - 16);
         int cardH = 186;
@@ -139,7 +146,8 @@ public class ActivationScreen extends Screen {
 
         HypeUiTheme.drawStudioCard(ctx, cx, cy, cardW, cardH, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentLive(), true);
         ctx.fill(cx + 3, cy + 1, cx + cardW - 1, cy + 56, HypeUiTheme.panel());
-        ctx.fill(cx + 3, cy + 56, cx + cardW - 1, cy + 57, HypeUiTheme.border());
+        HypeUiTheme.drawHeaderSweepGlint(ctx, cx + 3, cy + 1, cardW - 4, 55, System.currentTimeMillis());
+        HypeUiTheme.drawPixelDitherRule(ctx, cx + 3, cy + 56, cardW - 4, HypeUiTheme.border(), 0xFF121217);
 
         TitleScreenStudioHelper.drawBrandHeaderLogo(ctx, cx + 18, cy + 14, true);
         ctx.drawText(this.textRenderer, HypeText.get("license.subtitle"), cx + 18, cy + 38, HypeUiTheme.textSecondary(), false);
@@ -158,11 +166,16 @@ public class ActivationScreen extends Screen {
         }
 
         if (!statusMsg.isEmpty()) {
-            String trimmed = this.textRenderer.trimToWidth(statusMsg, cardW - 40);
-            ctx.drawText(this.textRenderer, trimmed, cx + 20, cy + 100, statusColor, false);
+            String trimmed = this.textRenderer.trimToWidth(statusMsg, cardW - 50);
+            HypeUiTheme.drawPanel(ctx, cx + 20, cy + 96, cardW - 40, 18, 0xFF16161C, statusColor);
+            ctx.fill(cx + 20, cy + 96, cx + 22, cy + 114, statusColor);
+            ctx.drawText(this.textRenderer, trimmed, cx + 26, cy + 101, statusColor, false);
         }
 
-        ctx.drawText(this.textRenderer, "HWID: " + HwidProvider.getShortHwid(), cx + 20, cy + 161, HypeUiTheme.textSecondary(), false);
+        int hwidW = Math.max(80, cardW - 128);
+        HypeUiTheme.drawMetricWell(ctx, cx + 20, cy + 156, hwidW, 18);
+        String hwidTxt = this.textRenderer.trimToWidth("HWID: " + HwidProvider.getShortHwid(), hwidW - 8);
+        ctx.drawText(this.textRenderer, hwidTxt, cx + 25, cy + 161, HypeUiTheme.textSecondary(), false);
 
         super.render(ctx, mouseX, mouseY, delta);
     }
