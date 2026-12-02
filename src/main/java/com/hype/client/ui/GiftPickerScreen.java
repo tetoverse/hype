@@ -77,14 +77,14 @@ public class GiftPickerScreen extends Screen {
 
         // Search input + Any (*) shortcut
         int anyW = 86;
-        searchBox = new TextFieldWidget(
+        searchBox = new StudioTextField(
             this.textRenderer,
             px + 14,
             py + 54,
             panelW - 34 - anyW,
             18,
             Text.literal(HypeText.tr("Ara", "Search"))
-        );
+        ).focusAccent(HypeUiTheme.accentWarn());
         searchBox.setMaxLength(48);
         searchBox.setText(searchQuery);
         searchBox.setPlaceholder(Text.literal(HypeText.tr("Hediye ara (ör. Rose, Lion)...", "Search gift (e.g. Rose, Lion)...")));
@@ -150,18 +150,21 @@ public class GiftPickerScreen extends Screen {
         int px = (this.width - panelW) / 2;
         int py = (this.height - panelH) / 2;
 
-        HypeUiTheme.drawPanel(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border());
-        ctx.fill(px + 1, py + 1, px + panelW - 1, py + 24, HypeUiTheme.panel());
-        ctx.fill(px + 1, py + 24, px + panelW - 1, py + 25, HypeUiTheme.border());
+        HypeUiTheme.drawStudioCard(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentWarn(), true);
+        ctx.fill(px + 3, py + 1, px + panelW - 1, py + 24, HypeUiTheme.panel());
+        ctx.fill(px + 3, py + 24, px + panelW - 1, py + 25, HypeUiTheme.border());
         TitleScreenStudioHelper.drawBrandHeaderLogo(ctx, px + 10, py + 6, false);
-        ctx.drawText(this.textRenderer, HypeText.tr("Hediye Kataloğu", "Gift Catalog"), px + 72, py + 8, HypeUiTheme.textPrimary(), false);
+        ctx.drawText(this.textRenderer, HypeText.tr("Hediye Kataloğu", "Gift Catalog"), px + 60, py + 8, HypeUiTheme.textPrimary(), false);
 
         int gridX = px + 14;
         int gridY = py + 78;
-        int gridW = panelW - 28;
+        int gridW = panelW - 34;
         int gridBottom = py + panelH - 32;
 
         List<GiftCatalog.GiftInfo> items = GiftCatalog.filter(activeTier, searchQuery);
+        String countBadge = items.size() + " " + HypeText.tr("hediye", "gifts");
+        int cbW = this.textRenderer.getWidth(countBadge) + 8;
+        HypeUiTheme.drawPill(ctx, this.textRenderer, px + panelW - cbW - 10, py + 6, countBadge, 0xFF1A1A22, HypeUiTheme.border(), HypeUiTheme.textSecondary());
         int cols = gridW >= 420 ? 3 : 2;
         int colGap = 6;
         int rowGap = 6;
@@ -210,6 +213,14 @@ public class GiftPickerScreen extends Screen {
             cards.add(new CardRect(cx, cy, cardW, cardH, g));
         }
         ctx.disableScissor();
+
+        if (maxScroll > 0) {
+            int barX = gridX + gridW + 4;
+            ctx.fill(barX, gridY, barX + 3, gridBottom, 0xFF141419);
+            int thumbH = Math.max(16, (int) ((double) viewH * viewH / Math.max(1, totalH)));
+            int thumbY = gridY + (int) ((double) scrollY / Math.max(1, maxScroll) * (viewH - thumbH));
+            ctx.fill(barX, thumbY, barX + 3, thumbY + thumbH, HypeUiTheme.accentWarn());
+        }
 
         if (items.isEmpty()) {
             ctx.drawText(this.textRenderer, HypeText.tr("Eşleşen hediye yok", "No matching gifts"), gridX + 6, gridY + 12, HypeUiTheme.textSecondary(), false);
