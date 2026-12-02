@@ -1,6 +1,8 @@
 {
   "block.hype.avatar_block": "hype Profil Bloğu",
   "item.hype.avatar_block": "hype Profil Bloğu",
+  "block.hype.mvp_billboard": "hype MVP Panosu",
+  "item.hype.mvp_billboard": "hype MVP Panosu",
   "category.hype.general": "hype",
   "key.hype.open_settings": "hype Ayarlar"
 }

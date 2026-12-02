@@ -1,6 +1,8 @@
 {
   "block.hype.avatar_block": "hype Profile Block",
   "item.hype.avatar_block": "hype Profile Block",
+  "block.hype.mvp_billboard": "hype MVP Billboard",
+  "item.hype.mvp_billboard": "hype MVP Billboard",
   "category.hype.general": "hype",
   "key.hype.open_settings": "hype settings"
 }
