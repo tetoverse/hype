@@ -146,6 +146,17 @@ public class GiftPickerScreen extends Screen {
             }
             for (CardRect c : cards) {
                 if (mouseX >= c.x() && mouseX <= c.x() + c.w() && mouseY >= c.y() && mouseY <= c.y() + c.h()) {
+                    int tc = tierColor(c.gift().tier());
+                    HypePixelParticles.spawnRadialRing(
+                        HypePixelParticles.CHANNEL_UI,
+                        c.x() + c.w() * 0.5,
+                        c.y() + c.h() * 0.5,
+                        18,
+                        tc,
+                        8,
+                        new int[]{tc, 0xFFF8F8FA, HypeUiTheme.accentPositive()},
+                        0.45
+                    );
                     onSelected.accept(c.gift().name());
                     close();
                     return true;
@@ -196,7 +207,8 @@ public class GiftPickerScreen extends Screen {
 
         HypeUiTheme.drawStudioCard(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentWarn(), true);
         ctx.fill(px + 3, py + 2, px + panelW - 2, py + 24, HypeUiTheme.panel());
-        ctx.fill(px + 3, py + 24, px + panelW - 2, py + 25, HypeUiTheme.border());
+        HypeUiTheme.drawHeaderSweepGlint(ctx, px + 3, py + 2, panelW - 5, 22, System.currentTimeMillis());
+        HypeUiTheme.drawPixelDitherRule(ctx, px + 3, py + 24, panelW - 5, HypeUiTheme.border(), 0xFF121217);
         TitleScreenStudioHelper.drawBrandHeaderLogo(ctx, px + 10, py + 6, false);
         ctx.drawText(this.textRenderer, HypeText.tr("Hediye Kataloğu", "Gift Catalog"), px + 60, py + 8, HypeUiTheme.textPrimary(), false);
 
@@ -251,8 +263,11 @@ public class GiftPickerScreen extends Screen {
             }
 
             String coinStr = g.coins() + "c";
-            int cw = this.textRenderer.getWidth(coinStr) + 8;
-            HypeUiTheme.drawPill(ctx, this.textRenderer, cx + cardW - cw - 6, cy + 9, coinStr, 0xFF121217, railCol, railCol);
+            int cw = this.textRenderer.getWidth(coinStr) + 12;
+            int bx = cx + cardW - cw - 5;
+            int by = cy + 8;
+            HypeUiTheme.drawPixelHexBadge(ctx, bx, by, cw, 13, 0xFF121217, railCol);
+            ctx.drawText(this.textRenderer, coinStr, bx + 6, by + 3, railCol, false);
 
             String name = g.name();
             int maxNameW = Math.max(30, cardW - cw - 20);
@@ -270,12 +285,12 @@ public class GiftPickerScreen extends Screen {
 
         if (maxScroll > 0) {
             int barX = gridX + gridW + 4;
-            ctx.fill(barX, gridY, barX + 3, gridBottom, 0xFF141419);
-            int thumbH = Math.max(16, (int) ((double) viewH * viewH / Math.max(1, totalH)));
-            int thumbY = gridY + (int) ((double) scrollY / Math.max(1, maxScroll) * (viewH - thumbH));
-            boolean barHover = draggingScrollbar || (mouseX >= barX - 2 && mouseX <= barX + 5 && mouseY >= gridY && mouseY <= gridBottom);
-            ctx.fill(barX, thumbY, barX + 3, thumbY + thumbH, barHover ? HypeUiTheme.accentWarn() : 0xFF666678);
-            ctx.fill(barX, thumbY, barX + 3, thumbY + 1, 0xFFCBCBD6);
+            boolean barHover = draggingScrollbar || (mouseX >= barX - 2 && mouseX <= barX + 6 && mouseY >= gridY && mouseY <= gridBottom);
+            HypeUiTheme.drawPixelScrollbar(
+                ctx, barX, gridY, 4, viewH,
+                scrollY, maxScroll, viewH, totalH,
+                barHover, HypeUiTheme.accentWarn()
+            );
         }
 
         if (items.isEmpty()) {
@@ -284,6 +299,10 @@ public class GiftPickerScreen extends Screen {
         }
 
         super.render(ctx, mouseX, mouseY, delta);
+        HypePixelParticles.spawnAmbientMotes(
+            HypePixelParticles.CHANNEL_UI, this.width, this.height, 10,
+            new int[]{HypeUiTheme.accentWarn(), 0xFF56AED4, HypeUiTheme.accentLive()}
+        );
         HypePixelParticles.tickAndRender(ctx, HypePixelParticles.CHANNEL_UI);
         for (FlatButton b : actionButtons) {
             if (b.visible && b.isHovered() && b.getTooltipText() != null && !b.getTooltipText().isBlank()) {
