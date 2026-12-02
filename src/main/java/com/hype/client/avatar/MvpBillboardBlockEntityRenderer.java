@@ -157,26 +157,14 @@ public class MvpBillboardBlockEntityRenderer implements BlockEntityRenderer<MvpB
         frontQuad(solidVc, entry, fullLight, 244, 244, 246, cabX0 + 0.06f, cabY1 - 0.22f, cabX0 + 0.14f, cabY1 - 0.14f, 0.94f);
         frontQuad(solidVc, entry, fullLight, 244, 244, 246, cabX1 - 0.14f, cabY1 - 0.22f, cabX1 - 0.06f, cabY1 - 0.14f, 0.94f);
 
-        // Divider bar between 'h' badge and ||hype wordmark
-        float badgeSize = Math.min(1.36f, H - 0.56f);
-        float bx0 = 0.36f;
-        float by0 = (H - badgeSize) * 0.5f;
-        float divX = bx0 + badgeSize + 0.22f;
-        frontQuad(solidVc, entry, fullLight, 54, 54, 68, divX, 0.34f, divX + 0.04f, H - 0.34f, 0.935f);
-
-        // Left square prism 'h' badge
-        VertexConsumer badgeVc = vertexConsumers.getBuffer(RenderLayer.getEntitySolid(TitleScreenStudioHelper.BADGE_TEX));
-        texturedFrontQuad(badgeVc, entry, fullLight, bx0, by0, bx0 + badgeSize, by0 + badgeSize, 0.95f);
-
-        // Right transparent crisp ||hype wordmark preserving 1024:416 aspect ratio
-        float wordX0 = divX + 0.24f;
-        float availW = Math.max(1.0f, W - wordX0 - 0.30f);
-        float maxH = Math.max(0.6f, H - 0.52f);
+        // Centered crisp ||hype wordmark preserving 1024:416 aspect ratio
+        float availW = Math.max(1.2f, W - 0.50f);
+        float maxH = Math.max(0.6f, H - 0.44f);
         float aspect = 1024f / 416f;
         float wordH = Math.min(maxH, availW / aspect);
         float wordW = wordH * aspect;
         float wy0 = (H - wordH) * 0.5f;
-        float wx0 = wordX0 + (availW - wordW) * 0.5f;
+        float wx0 = (W - wordW) * 0.5f;
 
         VertexConsumer wordVc = vertexConsumers.getBuffer(RenderLayer.getEntityTranslucent(TitleScreenStudioHelper.WORDMARK_TEX));
         texturedFrontQuad(wordVc, entry, fullLight, wx0, wy0, wx0 + wordW, wy0 + wordH, 0.955f);

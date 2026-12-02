@@ -186,12 +186,15 @@ public final class AvatarTextureCache {
             HttpRequest req = HttpRequest.newBuilder()
                 .uri(uri)
                 .timeout(Duration.ofSeconds(6))
-                .header("User-Agent", "Mozilla/5.0 hype-mod/" + HypeMod.MOD_VERSION)
+                .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
+                .header("Accept", "image/webp,image/png,image/jpeg,image/*;q=0.8")
+                .header("Referer", "https://www.tiktok.com/")
                 .GET()
                 .build();
             HttpResponse<InputStream> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofInputStream());
             if (resp.statusCode() < 200 || resp.statusCode() >= 300 || resp.body() == null) {
                 if (resp.body() != null) resp.body().close();
+                HypeMod.LOGGER.warn("Avatar HTTP {} for {}", resp.statusCode(), url);
                 return null;
             }
             byte[] data;
