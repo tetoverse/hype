@@ -90,7 +90,16 @@ public class HypeSettingsButton extends PressableWidget {
             }
         }
 
-        // Right-side indicators: status LED (4x4 pixel dot) + optional owner crown
+        // Center content metrics computed early so right-side EQ bars never overlap wordmark/crown
+        TextRenderer tr = MinecraftClient.getInstance().textRenderer;
+        String subLabel = HypeText.tr("ayarlar", "settings");
+        int wordW = w >= 112 ? 32 : 25;
+        int wordH = w >= 112 ? 13 : 10;
+        int subW = tr != null ? tr.getWidth(subLabel) : 0;
+        int gapDivider = 5;
+        int contentTotalW = wordW + gapDivider + 1 + gapDivider + subW;
+
+        // Right-side indicators: status LED (4x4 pixel dot) + optional live EQ bars + optional owner crown
         int ledX = x + w - 9;
         int ledY = y + (h - 4) / 2;
         int ledCol = !this.active
@@ -104,7 +113,8 @@ public class HypeSettingsButton extends PressableWidget {
         ctx.fill(ledX + 1, ledY + 1, ledX + 2, ledY + 2, 0xFFF4F4F6);
 
         int rightUsed = 12;
-        if (isLive && w >= 128) {
+        int crownReserve = (isAdmin && w >= 108) ? 12 : 0;
+        if (isLive && (w - 10 - rightUsed - crownReserve - 16 >= contentTotalW)) {
             HypeUiTheme.drawPixelEqBars(ctx, ledX - 15, y + (h - 8) / 2, 8, nowMs, 1, HypeUiTheme.accentPositive(), HypeUiTheme.accentWarn());
             rightUsed += 16;
         }
@@ -115,14 +125,6 @@ public class HypeSettingsButton extends PressableWidget {
             rightUsed += 12;
         }
 
-        // Center content cleanly inside remaining area: single ||hype wordmark + 1px divider + 'ayarlar'/'settings'
-        TextRenderer tr = MinecraftClient.getInstance().textRenderer;
-        String subLabel = HypeText.tr("ayarlar", "settings");
-        int wordW = w >= 112 ? 32 : 25;
-        int wordH = w >= 112 ? 13 : 10;
-        int subW = tr != null ? tr.getWidth(subLabel) : 0;
-        int gapDivider = 5;
-        int contentTotalW = wordW + gapDivider + 1 + gapDivider + subW;
         int availLeft = x + 5;
         int availRight = x + w - rightUsed;
         int contentStartX = Math.max(availLeft, availLeft + ((availRight - availLeft) - contentTotalW) / 2);
