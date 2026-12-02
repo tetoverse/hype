@@ -1215,17 +1215,18 @@ public final class HypeHudRenderer implements HudRenderCallback {
         float titleScale = 1.35f;
         int rawTitleW = Math.round(tr.getWidth(rawTitle) * titleScale);
         int rawSubW = hasSub ? tr.getWidth(rawSub) : 0;
+        int notch = 9;
         int maxCardW = Math.max(120, sw - 24);
-        int cardW = Math.min(maxCardW, Math.max(204, Math.max(rawTitleW, rawSubW) + 40));
+        int maxInnerW = Math.max(100, maxCardW - notch * 2);
+        int cardW = Math.min(maxInnerW, Math.max(204, Math.max(rawTitleW, rawSubW) + 40));
         int cardH = hasSub ? 50 : 40;
         int x = (sw - cardW) / 2;
         int y = Math.max(46, sh / 6) + slideY;
 
         int accent = banner.accentArgb() == 0 ? HypeUiTheme.accentLive() : banner.accentArgb();
         int cardBg = HypeUiTheme.withAlpha(HypeUiTheme.bg(), 0.94f * alpha);
-        int notch = 9;
-        int ribbonW = Math.min(maxCardW, cardW + notch * 2);
-        int rx = (sw - ribbonW) / 2;
+        int ribbonW = cardW + notch * 2;
+        int rx = x - notch;
 
         if (banner.createdAtMs() != seenBannerCreatedMs) {
             seenBannerCreatedMs = banner.createdAtMs();
@@ -1245,7 +1246,7 @@ public final class HypeHudRenderer implements HudRenderCallback {
         HypeUiTheme.drawPixelCrown(ctx, x + cardW - 15, y + 5, 0xFFD4A338, accent);
 
         if (!rawTag.isBlank()) {
-            HypeUiTheme.drawPill(ctx, tr, x + 20, y + 3, trim(tr, rawTag, cardW - 36), 0xFF1A1A22, accent, accent);
+            HypeUiTheme.drawPill(ctx, tr, x + 20, y + 3, trim(tr, rawTag, Math.max(24, cardW - 48)), 0xFF1A1A22, accent, accent);
         }
 
         int maxUnscaledTitleW = Math.max(40, Math.round((cardW - 22) / titleScale));
