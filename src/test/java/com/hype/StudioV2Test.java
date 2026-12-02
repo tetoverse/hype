@@ -31,26 +31,30 @@ class StudioV2Test {
     }
 
     @Test
-    void spiralParkourFallDetectorHandlesFloorTouchDropsAndVoid() {
-        double startY = -11.0;
+    void spiralParkourFallDetectorHandlesVoidRedWoolFreefallAndWaterExceptions() {
+        // Walking on start pad does not false-trigger
+        assertFalse(ParkourManager.shouldCountFall(-11.0, true, false, false, false, 0f, 0f, 0.0, -28, 7));
 
-        // Spawn pad at CP 0 does not false-trigger a fall
-        assertFalse(ParkourManager.shouldCountFall(-11.0, true, 0, startY, startY, -11.0, -28, 6, true));
+        // Minor intentional step-down (3.5 blocks) onto a solid platform stays allowed
+        assertFalse(ParkourManager.shouldCountFall(42.0, true, false, false, false, 0f, 3.5f, 0.0, -28, 7));
 
-        // Climbing at CP 0 and touching the floor far below triggers fall
-        assertTrue(ParkourManager.shouldCountFall(-10.8, true, 0, startY, startY, -3.0, -28, 6, true));
+        // Landing hard (8.2 blocks dropped) onto a lower solid spiral platform counts as a fall
+        assertTrue(ParkourManager.shouldCountFall(55.0, true, false, false, false, 0f, 8.2f, 0.0, -28, 7));
 
-        // At CP 2 (Y=15), landing back on the Spiral solid bottom floor (Y=-11) counts as a fall!
-        assertTrue(ParkourManager.shouldCountFall(-11.0, true, 2, startY, 15.0, 20.0, -28, 6, true));
+        // Mid-air freefall >= threshold with NO water pool underneath triggers quick rescue without waiting 80 blocks
+        assertTrue(ParkourManager.shouldCountFall(62.0, false, false, false, false, 7.5f, 7.2f, -0.8, -28, 7));
 
-        // At CP 2 (Y=15), dropping >= 6 blocks onto a lower platform triggers fall
-        assertTrue(ParkourManager.shouldCountFall(8.5, true, 2, startY, 15.0, 16.0, -28, 6, true));
+        // Mid-air drop aiming into an intentional water drop pool below waits cleanly (no false rescue)
+        assertFalse(ParkourManager.shouldCountFall(54.0, false, false, true, false, 8.0f, 7.5f, -0.9, -28, 7));
 
-        // Minor 2-block hop below CP while mid-air does NOT prematurely trigger fall
-        assertFalse(ParkourManager.shouldCountFall(12.5, false, 2, startY, 15.0, 15.5, -28, 6, true));
+        // Touching water / ladder / slime block is a safe mitigator
+        assertFalse(ParkourManager.shouldCountFall(47.0, false, true, false, false, 10.0f, 9.5f, -0.1, -28, 7));
 
-        // Classic void threshold always counts
-        assertTrue(ParkourManager.shouldCountFall(-29.0, false, 0, startY, startY, -11.0, -28, 6, false));
+        // Bottom red-wool kill floor (even if Slow Falling cleared fallDistance) always counts
+        assertTrue(ParkourManager.shouldCountFall(-23.0, true, false, false, true, 0f, 0f, 0.0, -28, 7));
+
+        // Classic Void Y < fallY always counts
+        assertTrue(ParkourManager.shouldCountFall(-29.0, false, false, false, false, 2.0f, 1.8f, -0.6, -28, 7));
     }
 
     @Test

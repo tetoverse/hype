@@ -12,14 +12,16 @@ import static org.junit.jupiter.api.Assertions.*;
 class HudLayoutPresetTest {
 
     private static final Map<String, int[]> WORST_CASE_BASE_SIZES = Map.of(
-        "live_bar", new int[]{236, 30},
-        "game_bar", new int[]{226, 56},
-        "queue_pill", new int[]{144, 20},
-        "gift_guide", new int[]{186, 106},
-        "goal_bar", new int[]{186, 36},
-        "event_feed", new int[]{182, 97},
-        "leaderboard", new int[]{182, 97},
-        "brand_mark", new int[]{92, 24}
+        "live_bar", new int[]{244, 38},
+        "game_bar", new int[]{234, 60},
+        "hype_meter", new int[]{164, 28},
+        "queue_pill", new int[]{164, 22},
+        "gift_guide", new int[]{192, 108},
+        "goal_bar", new int[]{192, 40},
+        "event_feed", new int[]{190, 99},
+        "leaderboard", new int[]{190, 99},
+        "parkour_altimeter", new int[]{52, 122},
+        "brand_mark", new int[]{74, 24}
     );
 
     @Test
@@ -92,6 +94,6 @@ class HudLayoutPresetTest {
         assertEquals("tnt_cukur_klasik", cfg.system.activeProfileId);
         assertFalse(cfg.system.ttsTemplate.isBlank());
         assertEquals("https://hype.iloveteto.com", cfg.system.licenseServerUrl);
-        assertEquals(8, cfg.hud.widgets.size());
+        assertEquals(10, cfg.hud.widgets.size());
     }
 }

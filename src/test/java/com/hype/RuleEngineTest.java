@@ -47,9 +47,9 @@ class RuleEngineTest {
         assertEquals(ActionType.SPAWN_TNT_NORMAL, rose.get(0).spec().type);
         assertEquals(5, rose.get(0).spec().intValue);
 
-        // Coin range 100+ (Lion = 29999) -> multi-action chain (Rain + Title + Firework + TTS)
+        // Coin range 100+ (Lion = 29999) -> multi-action chain (Rain + Title + Firework)
         List<QueuedAction> lion = engine.evaluate(LiveEvent.gift("Kral", "", "Lion", 1, 29999), profile, GameModeType.PIT_TNT);
-        assertEquals(4, lion.size());
+        assertEquals(3, lion.size());
 
         // Comment keyword `!tnt` with 10s cooldown
         long t0 = 1_000_000L;
