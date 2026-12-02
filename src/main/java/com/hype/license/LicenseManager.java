@@ -2,6 +2,8 @@ package com.hype.license;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.hype.HypeMod;
 import com.hype.config.ConfigManager;
@@ -20,7 +22,9 @@ import java.security.Signature;
 import java.security.spec.X509EncodedKeySpec;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 
@@ -40,6 +44,8 @@ public final class LicenseManager {
     private static volatile String statusErrorKey = "";
     private static volatile StoredLicense currentLicense;
     private static volatile LicensePayload currentPayload;
+    private static volatile long lastPeriodicVerifyMs = 0L;
+    private static final long PERIODIC_VERIFY_INTERVAL_MS = 15L * 60_000L;
 
     private LicenseManager() {}
 
@@ -57,7 +63,81 @@ public final class LicenseManager {
     }
 
     public static boolean isActivated() {
-        return state == LicenseState.VALID || state == LicenseState.VALID_OFFLINE;
+        if (state != LicenseState.VALID && state != LicenseState.VALID_OFFLINE) {
+            return false;
+        }
+        LicensePayload p = currentPayload;
+        if (p != null && p.expiresAt != null && Instant.now().getEpochSecond() > p.expiresAt) {
+            statusErrorKey = "EXPIRED";
+            state = LicenseState.UNLICENSED;
+            return false;
+        }
+        return true;
+    }
+
+    public static boolean isAdmin() {
+        return isActivated() && currentPayload != null && currentPayload.isAdmin;
+    }
+
+    public static void tickPeriodicVerify() {
+        if (!isActivated()) return;
+        long nowMs = System.currentTimeMillis();
+        if (nowMs - lastPeriodicVerifyMs < PERIODIC_VERIFY_INTERVAL_MS) return;
+        lastPeriodicVerifyMs = nowMs;
+        StoredLicense stored = currentLicense;
+        if (stored == null || stored.code == null || stored.code.isBlank()) return;
+        CompletableFuture.runAsync(() -> verifyStoredQuiet(stored));
+    }
+
+    private static void verifyStoredQuiet(StoredLicense stored) {
+        String hwid = HwidProvider.getHwid();
+        String url = ConfigManager.get().config().system.licenseServerUrl;
+        ApiResult res = postJson(url, "/api/v1/verify", stored.code, hwid);
+        if (res.ok) {
+            LicensePayload verified = verifyAndDecode(res.payloadB64, res.signatureB64, DEFAULT_PUBLIC_KEY_B64, hwid, Instant.now().getEpochSecond());
+            if (verified != null) {
+                stored.payloadB64 = res.payloadB64;
+                stored.signatureB64 = res.signatureB64;
+                saveStored(stored);
+                currentLicense = stored;
+                currentPayload = verified;
+                state = LicenseState.VALID;
+                statusErrorKey = "";
+            }
+        } else if (!res.networkError) {
+            statusErrorKey = res.errorCode;
+            state = LicenseState.UNLICENSED;
+        }
+    }
+
+    public static String formatPlanLabel(boolean isTr) {
+        LicensePayload p = currentPayload;
+        if (p == null) return "-";
+        String raw = p.plan == null ? "standard" : p.plan.toLowerCase(Locale.ROOT);
+        if (p.isTrial || "trial".equals(raw)) return isTr ? "Deneme (Trial)" : "Trial";
+        return switch (raw) {
+            case "owner" -> isTr ? "Yönetici (Owner)" : "Owner";
+            case "weekly" -> isTr ? "Haftalık" : "Weekly";
+            case "monthly" -> isTr ? "Aylık" : "Monthly";
+            case "quarterly" -> isTr ? "3 Aylık" : "Quarterly";
+            case "yearly" -> isTr ? "Yıllık" : "Yearly";
+            case "lifetime" -> isTr ? "Süresiz" : "Lifetime";
+            case "timed" -> isTr ? "Süreli" : "Timed";
+            default -> p.plan;
+        };
+    }
+
+    public static String formatRemainingTime(boolean isTr) {
+        LicensePayload p = currentPayload;
+        if (p == null || p.expiresAt == null) return isTr ? "Süresiz" : "Lifetime";
+        long rem = Math.max(0L, p.expiresAt - Instant.now().getEpochSecond());
+        if (rem == 0L) return isTr ? "Süresi Doldu" : "Expired";
+        long days = rem / 86400L;
+        long hrs = (rem % 86400L) / 3600L;
+        long mins = (rem % 3600L) / 60L;
+        if (days > 0) return days + (isTr ? "g " : "d ") + hrs + (isTr ? "sa" : "h");
+        if (hrs > 0) return hrs + (isTr ? "sa " : "h ") + mins + (isTr ? "dk" : "m");
+        return Math.max(1L, mins) + (isTr ? "dk" : "m");
     }
 
     public static LicenseState getState() {
@@ -285,5 +365,202 @@ public final class LicenseManager {
         static ApiResult fail(String err, boolean net) {
             return new ApiResult(false, "", "", err, net);
         }
+    }
+
+    public record AdminStats(int total, int active, int unbound, int revoked, int expired, int trials) {}
+
+    public record AdminLicenseRow(
+        String code,
+        String status,
+        String plan,
+        boolean isTrial,
+        boolean isAdmin,
+        int maxDevices,
+        int usedDevices,
+        Long durationSec,
+        Long expiresAt,
+        Long remainingSec,
+        String note,
+        long createdAt
+    ) {}
+
+    public record AdminApiResult<T>(boolean ok, T data, String errorCode) {
+        public static <T> AdminApiResult<T> ok(T data) {
+            return new AdminApiResult<>(true, data, "");
+        }
+
+        public static <T> AdminApiResult<T> fail(String error) {
+            return new AdminApiResult<>(false, null, error);
+        }
+    }
+
+    public static String translateErrorCode(String errCode) {
+        if (errCode == null || errCode.isBlank()) return HypeText.tr("Bilinmeyen hata", "Unknown error");
+        String mapped = HypeText.get("license.err." + errCode);
+        return mapped.equals("license.err." + errCode) ? errCode : mapped;
+    }
+
+    public static String formatDurationCompact(Long sec, boolean isTr) {
+        if (sec == null) return isTr ? "Süresiz" : "Lifetime";
+        long s = Math.max(0L, sec);
+        if (s == 0L) return "0dk";
+        long d = s / 86400L;
+        long h = (s % 86400L) / 3600L;
+        long m = (s % 3600L) / 60L;
+        if (d > 0) return d + (isTr ? "g" : "d") + (h > 0 ? " " + h + (isTr ? "sa" : "h") : "");
+        if (h > 0) return h + (isTr ? "sa" : "h") + (m > 0 ? " " + m + (isTr ? "dk" : "m") : "");
+        return Math.max(1L, m) + (isTr ? "dk" : "m");
+    }
+
+    public static CompletableFuture<AdminApiResult<AdminStats>> adminStatsAsync() {
+        return CompletableFuture.supplyAsync(() -> {
+            JsonObject raw = postAdminJson("/api/v1/admin/stats", new JsonObject());
+            if (!isJsonOk(raw)) {
+                return AdminApiResult.fail(extractJsonError(raw));
+            }
+            AdminStats stats = new AdminStats(
+                getInt(raw, "total", 0),
+                getInt(raw, "active", 0),
+                getInt(raw, "unbound", 0),
+                getInt(raw, "revoked", 0),
+                getInt(raw, "expired", 0),
+                getInt(raw, "trials", 0)
+            );
+            return AdminApiResult.ok(stats);
+        });
+    }
+
+    public static CompletableFuture<AdminApiResult<List<AdminLicenseRow>>> adminListAsync(String statusFilter, int limit) {
+        return CompletableFuture.supplyAsync(() -> {
+            JsonObject body = new JsonObject();
+            if (statusFilter != null && !statusFilter.isBlank()) {
+                body.addProperty("status", statusFilter);
+            }
+            body.addProperty("limit", Math.max(1, Math.min(100, limit)));
+            JsonObject raw = postAdminJson("/api/v1/admin/list", body);
+            if (!isJsonOk(raw)) {
+                return AdminApiResult.fail(extractJsonError(raw));
+            }
+            List<AdminLicenseRow> list = new ArrayList<>();
+            JsonArray arr = raw.has("licenses") && raw.get("licenses").isJsonArray() ? raw.getAsJsonArray("licenses") : null;
+            if (arr != null) {
+                for (JsonElement el : arr) {
+                    if (!el.isJsonObject()) continue;
+                    JsonObject o = el.getAsJsonObject();
+                    list.add(new AdminLicenseRow(
+                        getStr(o, "code", ""),
+                        getStr(o, "status", "UNBOUND"),
+                        getStr(o, "plan", "standard"),
+                        getBool(o, "isTrial"),
+                        getBool(o, "isAdmin"),
+                        getInt(o, "maxDevices", 1),
+                        getInt(o, "usedDevices", 0),
+                        getNullableLong(o, "durationSec"),
+                        getNullableLong(o, "expiresAt"),
+                        getNullableLong(o, "remainingSec"),
+                        getStr(o, "note", ""),
+                        getLong(o, "createdAt", 0L)
+                    ));
+                }
+            }
+            return AdminApiResult.ok(list);
+        });
+    }
+
+    public static CompletableFuture<AdminApiResult<List<String>>> adminCreateAsync(JsonObject params) {
+        return CompletableFuture.supplyAsync(() -> {
+            JsonObject raw = postAdminJson("/api/v1/admin/create", params != null ? params.deepCopy() : new JsonObject());
+            if (!isJsonOk(raw)) {
+                return AdminApiResult.fail(extractJsonError(raw));
+            }
+            List<String> codes = new ArrayList<>();
+            JsonArray arr = raw.has("codes") && raw.get("codes").isJsonArray() ? raw.getAsJsonArray("codes") : null;
+            if (arr != null) {
+                for (JsonElement el : arr) {
+                    codes.add(el.getAsString());
+                }
+            }
+            return AdminApiResult.ok(codes);
+        });
+    }
+
+    public static CompletableFuture<AdminApiResult<String>> adminManageAsync(String op, String targetCode, int addDays, int addHours) {
+        return CompletableFuture.supplyAsync(() -> {
+            JsonObject body = new JsonObject();
+            body.addProperty("op", op);
+            body.addProperty("targetCode", targetCode);
+            if (addDays > 0) body.addProperty("days", addDays);
+            if (addHours > 0) body.addProperty("hours", addHours);
+            JsonObject raw = postAdminJson("/api/v1/admin/manage", body);
+            if (!isJsonOk(raw)) {
+                return AdminApiResult.fail(extractJsonError(raw));
+            }
+            return AdminApiResult.ok(targetCode);
+        });
+    }
+
+    private static JsonObject postAdminJson(String path, JsonObject reqBody) {
+        if (!isAdmin() || currentLicense == null || currentLicense.code == null || currentLicense.code.isBlank()) {
+            JsonObject denied = new JsonObject();
+            denied.addProperty("ok", false);
+            denied.addProperty("error", "UNAUTHORIZED_ADMIN");
+            return denied;
+        }
+        try {
+            String baseUrl = ConfigManager.get().config().system.licenseServerUrl;
+            String cleanBase = (baseUrl == null || baseUrl.isBlank()) ? "https://hype.iloveteto.com" : baseUrl.replaceAll("/+$", "");
+            reqBody.addProperty("code", currentLicense.code.trim().toUpperCase(Locale.ROOT));
+            reqBody.addProperty("hwid", HwidProvider.getHwid());
+
+            HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(cleanBase + path))
+                .timeout(Duration.ofSeconds(8))
+                .header("Content-Type", "application/json")
+                .header("User-Agent", "hype-mod/" + HypeMod.MOD_VERSION)
+                .POST(HttpRequest.BodyPublishers.ofString(reqBody.toString(), StandardCharsets.UTF_8))
+                .build();
+
+            HttpResponse<String> resp = HTTP.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            JsonObject parsed = GSON.fromJson(resp.body(), JsonObject.class);
+            if (parsed == null) {
+                parsed = new JsonObject();
+                parsed.addProperty("ok", false);
+                parsed.addProperty("error", "HTTP_" + resp.statusCode());
+            }
+            return parsed;
+        } catch (Exception e) {
+            JsonObject net = new JsonObject();
+            net.addProperty("ok", false);
+            net.addProperty("error", "NETWORK");
+            return net;
+        }
+    }
+
+    private static boolean isJsonOk(JsonObject o) {
+        return o != null && o.has("ok") && o.get("ok").getAsBoolean();
+    }
+
+    private static String extractJsonError(JsonObject o) {
+        return (o != null && o.has("error") && !o.get("error").isJsonNull()) ? o.get("error").getAsString() : "UNKNOWN";
+    }
+
+    private static String getStr(JsonObject o, String key, String def) {
+        return (o.has(key) && !o.get(key).isJsonNull()) ? o.get(key).getAsString() : def;
+    }
+
+    private static int getInt(JsonObject o, String key, int def) {
+        return (o.has(key) && !o.get(key).isJsonNull()) ? o.get(key).getAsInt() : def;
+    }
+
+    private static long getLong(JsonObject o, String key, long def) {
+        return (o.has(key) && !o.get(key).isJsonNull()) ? o.get(key).getAsLong() : def;
+    }
+
+    private static Long getNullableLong(JsonObject o, String key) {
+        return (o.has(key) && !o.get(key).isJsonNull()) ? o.get(key).getAsLong() : null;
+    }
+
+    private static boolean getBool(JsonObject o, String key) {
+        return o.has(key) && !o.get(key).isJsonNull() && o.get(key).getAsBoolean();
     }
 }
