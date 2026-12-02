@@ -98,7 +98,7 @@ public final class ParkourVisualRenderer implements WorldRenderEvents.AfterTrans
         beamColumn(vc, matrices.peek(), fullLight, r, g, b, ringAlpha, ringR, 0.10f);
         matrices.pop();
 
-        // Rotating pixel crystal cube hovering along the beacon spine
+        // Rotating solid 6-face pixel crystal cube hovering along the beacon spine
         float crystalBob = (float) Math.sin(nowMs * 0.004) * 0.16f;
         float crystalYaw = (float) ((nowMs * 0.09) % 360.0);
         matrices.push();
@@ -106,7 +106,7 @@ public final class ParkourVisualRenderer implements WorldRenderEvents.AfterTrans
         matrices.multiply(RotationAxis.POSITIVE_Y.rotationDegrees(crystalYaw));
         matrices.multiply(RotationAxis.POSITIVE_X.rotationDegrees(35.26f));
         matrices.multiply(RotationAxis.POSITIVE_Z.rotationDegrees(45.0f));
-        beamColumn(vc, matrices.peek(), fullLight, r, g, b, 210, 0.16f, 0.32f);
+        crystalCube(vc, matrices.peek(), fullLight, r, g, b, 215, 0.16f);
         matrices.pop();
 
         // Floating billboard above target
@@ -133,6 +133,15 @@ public final class ParkourVisualRenderer implements WorldRenderEvents.AfterTrans
         face(vc, e, light, r, g, b, a, s, 0, -s, -s, 0, -s, -s, h, -s, s, h, -s, 0, 0, -1);
         face(vc, e, light, r, g, b, a, -s, 0, -s, -s, 0, s, -s, h, s, -s, h, -s, -1, 0, 0);
         face(vc, e, light, r, g, b, a, s, 0, s, s, 0, -s, s, h, -s, s, h, s, 1, 0, 0);
+    }
+
+    private static void crystalCube(VertexConsumer vc, MatrixStack.Entry e, int light, int r, int g, int b, int a, float s) {
+        face(vc, e, light, r, g, b, a, -s, -s, s, s, -s, s, s, s, s, -s, s, s, 0, 0, 1);
+        face(vc, e, light, r, g, b, a, s, -s, -s, -s, -s, -s, -s, s, -s, s, s, -s, 0, 0, -1);
+        face(vc, e, light, r, g, b, a, -s, -s, -s, -s, -s, s, -s, s, s, -s, s, -s, -1, 0, 0);
+        face(vc, e, light, r, g, b, a, s, -s, s, s, -s, -s, s, s, -s, s, s, s, 1, 0, 0);
+        face(vc, e, light, r, g, b, a, -s, s, s, s, s, s, s, s, -s, -s, s, -s, 0, 1, 0);
+        face(vc, e, light, r, g, b, a, -s, -s, -s, s, -s, -s, s, -s, s, -s, -s, s, 0, -1, 0);
     }
 
     private static void face(
