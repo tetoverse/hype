@@ -188,11 +188,26 @@ public final class ParkourManager {
 
     public void stopRun() {
         running = false;
+        elapsedTicks = 0;
+        currentCheckpoint = 0;
+        falls = 0;
+        progressPercent = 0.0;
         activeEffectsSummary = "";
         peakYThisLeg = Double.NEGATIVE_INFINITY;
+        lastPlayerY = 0;
         prevFallDistance = 0.0f;
+        activeStepIndex = 0;
+        stepCombo = 0;
         pendingAutoRegenTicks = 0;
         slimeLaunchCooldownTicks = 0;
+        lastZone = SkyParkourCourse.ZoneTheme.SAKURA_ISLES;
+        smoothedSkyTime = SkyParkourCourse.ZoneTheme.SAKURA_ISLES.targetTimeOfDay;
+    }
+
+    public void onServerStopping() {
+        stopRun();
+        clearSkyCourse();
+        completions = 0;
     }
 
     /**

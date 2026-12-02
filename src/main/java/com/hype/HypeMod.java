@@ -69,8 +69,7 @@ public class HypeMod implements ModInitializer {
             SpiralMapBuilder.get().cancel();
             SkyParkourBuilder.get().resetForServerStop();
             PitArenaManager.get().onServerStopping();
-            ParkourManager.get().stopRun();
-            ParkourManager.get().clearSkyCourse();
+            ParkourManager.get().onServerStopping();
             LiveService.get().getState().clearStudioBanner();
             LiveService.get().getActionQueue().clear();
             HypeTntTracker.clear();

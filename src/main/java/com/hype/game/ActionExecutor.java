@@ -64,24 +64,25 @@ public final class ActionExecutor {
         String avatarUrl = event != null ? event.avatarUrl() : "";
         String giftLabel = event != null && !event.giftName().isBlank() ? event.giftName() : "";
         int count = Math.max(1, spec.intValue);
+        ServerWorld pitWorld = PitArenaManager.get().resolveArenaWorld(server, world);
 
         switch (spec.type) {
-            case SPAWN_TNT_NORMAL -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.NORMAL, count, sender, avatarUrl, giftLabel);
-            case SPAWN_TNT_FAST -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.FAST, count, sender, avatarUrl, giftLabel);
-            case SPAWN_TNT_MEGA -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.MEGA, count, sender, avatarUrl, giftLabel);
-            case SPAWN_TNT_RAIN -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.RAIN, count, sender, avatarUrl, giftLabel);
-            case SPAWN_TNT_CLUSTER -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.CLUSTER, count, sender, avatarUrl, giftLabel);
-            case SPAWN_TNT_DRILL -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.DRILL, count, sender, avatarUrl, giftLabel);
-            case SPAWN_TNT_NUKE -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.NUKE, count, sender, avatarUrl, giftLabel);
-            case PIT_FILL_BLOCKS -> PitArenaManager.get().fillBlocks(world, count, avatarUrl, sender);
-            case PIT_REMOVE_BLOCKS -> PitArenaManager.get().removeBlocks(world, count);
-            case PIT_CLEAR -> PitArenaManager.get().clearPit(world);
-            case PIT_RESET -> PitArenaManager.get().resetRound(world);
+            case SPAWN_TNT_NORMAL -> PitArenaManager.get().spawnTnt(pitWorld, PitArenaManager.TntType.NORMAL, count, sender, avatarUrl, giftLabel);
+            case SPAWN_TNT_FAST -> PitArenaManager.get().spawnTnt(pitWorld, PitArenaManager.TntType.FAST, count, sender, avatarUrl, giftLabel);
+            case SPAWN_TNT_MEGA -> PitArenaManager.get().spawnTnt(pitWorld, PitArenaManager.TntType.MEGA, count, sender, avatarUrl, giftLabel);
+            case SPAWN_TNT_RAIN -> PitArenaManager.get().spawnTnt(pitWorld, PitArenaManager.TntType.RAIN, count, sender, avatarUrl, giftLabel);
+            case SPAWN_TNT_CLUSTER -> PitArenaManager.get().spawnTnt(pitWorld, PitArenaManager.TntType.CLUSTER, count, sender, avatarUrl, giftLabel);
+            case SPAWN_TNT_DRILL -> PitArenaManager.get().spawnTnt(pitWorld, PitArenaManager.TntType.DRILL, count, sender, avatarUrl, giftLabel);
+            case SPAWN_TNT_NUKE -> PitArenaManager.get().spawnTnt(pitWorld, PitArenaManager.TntType.NUKE, count, sender, avatarUrl, giftLabel);
+            case PIT_FILL_BLOCKS -> PitArenaManager.get().fillBlocks(pitWorld, count, avatarUrl, sender);
+            case PIT_REMOVE_BLOCKS -> PitArenaManager.get().removeBlocks(pitWorld, count);
+            case PIT_CLEAR -> PitArenaManager.get().clearPit(pitWorld);
+            case PIT_RESET -> PitArenaManager.get().resetRound(pitWorld);
             case PIT_WIN_DELTA -> PitArenaManager.get().addWins(spec.intValue);
             case PIT_LOSE_DELTA -> PitArenaManager.get().addLosses(spec.intValue);
-            case PIT_SHIELD -> PitArenaManager.get().activateShield(world, spec.durationSec, sender);
-            case PIT_DEFUSE_TNT -> PitArenaManager.get().defuseActiveTnt(world, sender);
-            case PIT_WELCOME_SPARK -> PitArenaManager.get().triggerPitWelcome(world, sender, avatarUrl);
+            case PIT_SHIELD -> PitArenaManager.get().activateShield(pitWorld, spec.durationSec, sender);
+            case PIT_DEFUSE_TNT -> PitArenaManager.get().defuseActiveTnt(pitWorld, sender);
+            case PIT_WELCOME_SPARK -> PitArenaManager.get().triggerPitWelcome(pitWorld, sender, avatarUrl);
 
             case PARKOUR_KNOCKBACK -> ParkourManager.get().applyKnockback(player, spec.doubleValue);
             case PARKOUR_GLASS_WALL -> ParkourManager.get().placeTempGlassWall(world, player);
