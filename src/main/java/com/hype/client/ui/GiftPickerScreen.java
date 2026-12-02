@@ -195,8 +195,8 @@ public class GiftPickerScreen extends Screen {
         int py = (this.height - panelH) / 2;
 
         HypeUiTheme.drawStudioCard(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentWarn(), true);
-        ctx.fill(px + 3, py + 1, px + panelW - 1, py + 24, HypeUiTheme.panel());
-        ctx.fill(px + 3, py + 24, px + panelW - 1, py + 25, HypeUiTheme.border());
+        ctx.fill(px + 3, py + 2, px + panelW - 2, py + 24, HypeUiTheme.panel());
+        ctx.fill(px + 3, py + 24, px + panelW - 2, py + 25, HypeUiTheme.border());
         TitleScreenStudioHelper.drawBrandHeaderLogo(ctx, px + 10, py + 6, false);
         ctx.drawText(this.textRenderer, HypeText.tr("Hediye Kataloğu", "Gift Catalog"), px + 60, py + 8, HypeUiTheme.textPrimary(), false);
 
@@ -246,6 +246,9 @@ public class GiftPickerScreen extends Screen {
             int bg = selected ? 0xFF1F2722 : (hovered ? HypeUiTheme.panelRaised() : HypeUiTheme.panel());
             int bd = selected ? HypeUiTheme.accentPositive() : (hovered ? railCol : HypeUiTheme.border());
             HypeUiTheme.drawStudioCard(ctx, cx, cy, cardW, cardH, bg, bd, railCol, false);
+            if (hovered || selected) {
+                HypeUiTheme.drawHeaderSweepGlint(ctx, cx + 3, cy + 1, cardW - 6, 12, System.currentTimeMillis());
+            }
 
             String coinStr = g.coins() + "c";
             int cw = this.textRenderer.getWidth(coinStr) + 8;
@@ -281,6 +284,7 @@ public class GiftPickerScreen extends Screen {
         }
 
         super.render(ctx, mouseX, mouseY, delta);
+        HypePixelParticles.tickAndRender(ctx, HypePixelParticles.CHANNEL_UI);
         for (FlatButton b : actionButtons) {
             if (b.visible && b.isHovered() && b.getTooltipText() != null && !b.getTooltipText().isBlank()) {
                 HypeUiTheme.drawTooltipBox(ctx, this.textRenderer, mouseX, mouseY, this.width, this.height, List.of(b.getTooltipText()), HypeUiTheme.accentPositive());
