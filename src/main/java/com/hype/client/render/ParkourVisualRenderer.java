@@ -20,6 +20,8 @@ import net.minecraft.util.Identifier;
 import net.minecraft.util.math.Vec3d;
 import org.joml.Matrix4f;
 
+import java.util.List;
+
 /**
  * Renders a subtle translucent vertical studio beacon and distance marker over the next
  * active Spiral Parkour checkpoint or Finish crown so viewers and runners can spot the route.
@@ -51,9 +53,10 @@ public final class ParkourVisualRenderer implements WorldRenderEvents.AfterTrans
             return;
         }
 
-        var cps = cfg.parkour.checkpoints;
+        List<HypeConfig.Pos3> rawCps = cfg.parkour.checkpoints;
+        List<HypeConfig.Pos3> cps = rawCps != null ? List.copyOf(rawCps) : List.of();
         int cpIdx = pk.getCurrentCheckpoint();
-        boolean isFinish = (cps == null || cpIdx >= cps.size());
+        boolean isFinish = (cpIdx < 0 || cpIdx >= cps.size());
         HypeConfig.Pos3 target = isFinish ? cfg.parkour.finishPos : cps.get(cpIdx);
         if (target == null) return;
 

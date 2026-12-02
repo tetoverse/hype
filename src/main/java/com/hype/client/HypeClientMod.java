@@ -6,10 +6,12 @@ import com.hype.client.avatar.AvatarBlockEntityRenderer;
 import com.hype.client.avatar.AvatarTextureCache;
 import com.hype.client.avatar.MvpBillboardBlockEntityRenderer;
 import com.hype.client.hud.HypeHudRenderer;
+import com.hype.client.render.HypeTntVisualHelper;
 import com.hype.client.render.ParkourVisualRenderer;
 import com.hype.client.render.PitVisualRenderer;
 import com.hype.client.ui.HypeSettingsScreen;
 import com.hype.config.ConfigManager;
+import com.hype.game.pit.PitArenaManager;
 import com.hype.license.LicenseManager;
 import com.hype.live.LiveService;
 import com.hype.media.TtsService;
@@ -73,6 +75,11 @@ public class HypeClientMod implements ClientModInitializer {
             if (conn.autoConnectOnJoin && !conn.username.isBlank()) {
                 LiveService.get().connect();
             }
+        });
+
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            HypeTntVisualHelper.clearCache();
+            PitArenaManager.get().clearPopups();
         });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {

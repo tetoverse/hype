@@ -23,9 +23,18 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class HypeTntVisualHelper {
     private static final Identifier PURE_WHITE_TEX = Identifier.of("hype", "textures/misc/white.png");
-    private static final Map<Integer, Integer> MAX_SEEN_FUSE = new ConcurrentHashMap<>();
+    private static final int MAX_SEEN_FUSE = 512;
+    private static final long STALE_FUSE_ENTRY_MS = 30_000L;
+
+    private record FuseEntry(int maxFuse, long lastSeenMs) {}
+
+    private static final Map<Integer, FuseEntry> SEEN_FUSE = new ConcurrentHashMap<>();
 
     private HypeTntVisualHelper() {}
+
+    public static void clearCache() {
+        SEEN_FUSE.clear();
+    }
 
     public static boolean renderTntHologram(
         TntEntity tnt,
@@ -46,13 +55,29 @@ public final class HypeTntVisualHelper {
 
         int fuse = Math.max(0, tnt.getFuse());
         int id = tnt.getId();
-        int maxFuse = MAX_SEEN_FUSE.compute(id, (k, prev) -> {
+        long nowMs = System.currentTimeMillis();
+        FuseEntry fuseEntry = SEEN_FUSE.compute(id, (k, prev) -> {
             int baseline = Math.max(18, fuse);
-            return prev == null ? baseline : Math.max(prev, baseline);
+            int max = prev == null ? baseline : Math.max(prev.maxFuse(), baseline);
+            return new FuseEntry(max, nowMs);
         });
-        if (MAX_SEEN_FUSE.size() > 512) {
-            MAX_SEEN_FUSE.clear();
-            MAX_SEEN_FUSE.put(id, maxFuse);
+        int maxFuse = fuseEntry.maxFuse();
+        if (SEEN_FUSE.size() > MAX_SEEN_FUSE) {
+            SEEN_FUSE.entrySet().removeIf(e -> e.getKey() != id && (nowMs - e.getValue().lastSeenMs()) > STALE_FUSE_ENTRY_MS);
+            while (SEEN_FUSE.size() > MAX_SEEN_FUSE) {
+                Integer oldestKey = null;
+                long oldestTs = Long.MAX_VALUE;
+                for (var e : SEEN_FUSE.entrySet()) {
+                    if (e.getKey() == id) continue;
+                    long ts = e.getValue().lastSeenMs();
+                    if (ts < oldestTs) {
+                        oldestTs = ts;
+                        oldestKey = e.getKey();
+                    }
+                }
+                if (oldestKey == null) break;
+                SEEN_FUSE.remove(oldestKey);
+            }
         }
 
         float smoothFuse = Math.max(0.0f, fuse - tickDelta);

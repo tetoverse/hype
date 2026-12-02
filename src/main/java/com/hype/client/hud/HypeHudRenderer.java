@@ -183,9 +183,13 @@ public final class HypeHudRenderer implements HudRenderCallback {
             }
             case "goal_bar" -> new WidgetSize(192, 40);
             case "leaderboard" -> {
-                int count = mode == GameModeType.PIT_TNT && hud.leaderboardShowMvpDestroyers
-                    ? Math.max(PitArenaManager.get().getRoundTopDestroyers(hud.leaderboardMaxRows).size(),
-                        LiveService.get().getState().getTopGifters(hud.leaderboardMaxRows).size())
+                boolean pitMode = mode == GameModeType.PIT_TNT && hud.leaderboardShowMvpDestroyers;
+                int destroyerCount = pitMode
+                    ? PitArenaManager.get().getRoundTopDestroyers(hud.leaderboardMaxRows).size()
+                    : 0;
+                boolean showMvp = pitMode && (destroyerCount > 0 || previewMode);
+                int count = showMvp
+                    ? (destroyerCount > 0 ? destroyerCount : 3)
                     : LiveService.get().getState().getTopGifters(hud.leaderboardMaxRows).size();
                 int rows = previewMode
                     ? Math.max(2, Math.min(hud.leaderboardMaxRows, count == 0 ? 3 : count))
@@ -684,7 +688,8 @@ public final class HypeHudRenderer implements HudRenderCallback {
         ctx.drawText(tr, "S", 28, trackBot - 5, HypeUiTheme.textSecondary(), false);
 
         // Checkpoint horizontal notches
-        var cps = cfg.parkour.checkpoints;
+        List<HypeConfig.Pos3> rawCps = cfg.parkour.checkpoints;
+        List<HypeConfig.Pos3> cps = rawCps != null ? List.copyOf(rawCps) : List.of();
         int activeCp = previewMode ? (skyMode ? 1 : 4) : pk.getCurrentCheckpoint();
         if (skyMode) {
             for (int i = 0; i < 3; i++) {
@@ -695,9 +700,11 @@ public final class HypeHudRenderer implements HudRenderCallback {
                 ctx.fill(11, cy, 22, cy + 1, notchCol);
                 ctx.drawText(tr, String.valueOf(i + 1), 27, cy - 3, notchCol, false);
             }
-        } else if (cps != null && !cps.isEmpty()) {
+        } else if (!cps.isEmpty()) {
             for (int i = 0; i < cps.size(); i++) {
-                double cNorm = Math.max(0.0, Math.min(1.0, (double) (cps.get(i).y - startY) / spanY));
+                HypeConfig.Pos3 cpPos = cps.get(i);
+                if (cpPos == null) continue;
+                double cNorm = Math.max(0.0, Math.min(1.0, (double) (cpPos.y - startY) / spanY));
                 int cy = trackBot - (int) Math.round(trackH * cNorm);
                 boolean passed = (i + 1) <= activeCp;
                 int notchCol = passed ? HypeUiTheme.accentPositive() : HypeUiTheme.textSecondary();

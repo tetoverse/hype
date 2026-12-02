@@ -35,6 +35,7 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Downloads, decodes (PNG/JPEG/WebP via TwelveMonkeys), scales, and caches
@@ -71,6 +72,7 @@ public final class AvatarTextureCache {
     private static final Map<String, Identifier> CACHE = new LinkedHashMap<>(64, 0.75f, true);
     private static final Set<String> IN_FLIGHT = ConcurrentHashMap.newKeySet();
     private static final Map<String, Long> FAILED_UNTIL = new ConcurrentHashMap<>();
+    private static final AtomicLong CACHE_GENERATION = new AtomicLong(0L);
 
     private AvatarTextureCache() {}
 
@@ -92,7 +94,8 @@ public final class AvatarTextureCache {
         }
         if (IN_FLIGHT.add(url)) {
             int res = Math.max(16, Math.min(256, ConfigManager.get().config().pit.avatarResolution));
-            DOWNLOADER.submit(() -> fetchAndUpload(url, res));
+            long requestGen = CACHE_GENERATION.get();
+            DOWNLOADER.submit(() -> fetchAndUpload(url, res, requestGen));
         }
         return DEFAULT_TEXTURE;
     }
@@ -106,17 +109,27 @@ public final class AvatarTextureCache {
         }
     }
 
-    private static void fetchAndUpload(String url, int size) {
+    private static void fetchAndUpload(String url, int size, long requestGen) {
         try {
+            if (CACHE_GENERATION.get() != requestGen) {
+                return;
+            }
             BufferedImage img;
             if (url.startsWith("sim://")) {
                 img = renderSimulatedAvatar(url.substring("sim://".length()), size);
             } else {
                 img = downloadAndDecode(url);
             }
+            if (CACHE_GENERATION.get() != requestGen) {
+                return;
+            }
             if (img == null) {
-                FAILED_UNTIL.put(url, System.currentTimeMillis() + FAILURE_COOLDOWN_MS);
-                IN_FLIGHT.remove(url);
+                synchronized (AvatarTextureCache.class) {
+                    if (CACHE_GENERATION.get() == requestGen) {
+                        FAILED_UNTIL.put(url, System.currentTimeMillis() + FAILURE_COOLDOWN_MS);
+                        IN_FLIGHT.remove(url);
+                    }
+                }
                 return;
             }
             NativeImage nativeImg = toNativeImage(img, size);
@@ -126,23 +139,37 @@ public final class AvatarTextureCache {
             MinecraftClient client = MinecraftClient.getInstance();
             if (client == null) {
                 nativeImg.close();
-                IN_FLIGHT.remove(url);
+                synchronized (AvatarTextureCache.class) {
+                    if (CACHE_GENERATION.get() == requestGen) {
+                        IN_FLIGHT.remove(url);
+                    }
+                }
                 return;
             }
             client.execute(() -> {
-                try {
-                    NativeImageBackedTexture tex = new NativeImageBackedTexture(nativeImg);
-                    client.getTextureManager().registerTexture(texId, tex);
-                    putCache(url, texId);
-                } catch (Exception e) {
-                    nativeImg.close();
-                } finally {
-                    IN_FLIGHT.remove(url);
+                synchronized (AvatarTextureCache.class) {
+                    if (CACHE_GENERATION.get() != requestGen) {
+                        nativeImg.close();
+                        return;
+                    }
+                    try {
+                        NativeImageBackedTexture tex = new NativeImageBackedTexture(nativeImg);
+                        client.getTextureManager().registerTexture(texId, tex);
+                        putCache(url, texId);
+                    } catch (Exception e) {
+                        nativeImg.close();
+                    } finally {
+                        IN_FLIGHT.remove(url);
+                    }
                 }
             });
         } catch (Throwable e) {
-            FAILED_UNTIL.put(url, System.currentTimeMillis() + FAILURE_COOLDOWN_MS);
-            IN_FLIGHT.remove(url);
+            synchronized (AvatarTextureCache.class) {
+                if (CACHE_GENERATION.get() == requestGen) {
+                    FAILED_UNTIL.put(url, System.currentTimeMillis() + FAILURE_COOLDOWN_MS);
+                    IN_FLIGHT.remove(url);
+                }
+            }
         }
     }
 
@@ -153,16 +180,20 @@ public final class AvatarTextureCache {
             if (it.hasNext()) {
                 Map.Entry<String, Identifier> oldest = it.next();
                 it.remove();
-                MinecraftClient.getInstance().getTextureManager().destroyTexture(oldest.getValue());
+                MinecraftClient mc = MinecraftClient.getInstance();
+                if (mc != null) {
+                    mc.getTextureManager().destroyTexture(oldest.getValue());
+                }
             }
         }
     }
 
     public static void clearCache() {
-        IN_FLIGHT.clear();
-        FAILED_UNTIL.clear();
         List<Identifier> toDestroy;
         synchronized (AvatarTextureCache.class) {
+            CACHE_GENERATION.incrementAndGet();
+            IN_FLIGHT.clear();
+            FAILED_UNTIL.clear();
             toDestroy = new ArrayList<>(CACHE.values());
             CACHE.clear();
         }
