@@ -131,7 +131,10 @@ public final class SpiralMapBuilder {
     }
 
     private void applyMapMetadata(SpiralMapLoader.SpiralMapData map, HypeConfig.Pos3 o) {
+        SkyParkourBuilder.get().cancel();
+        ParkourManager.get().clearSkyCourse();
         HypeConfig cfg = ConfigManager.get().config();
+        cfg.parkour.mapType = HypeConfig.ParkourMapType.SPIRAL;
         cfg.parkour.mapOrigin = o;
         cfg.parkour.useEmbeddedSpiralDefaults = true;
         cfg.parkour.startPos = map.spawn().offset(o);
@@ -203,12 +206,37 @@ public final class SpiralMapBuilder {
 
         if (placeCursor >= total) {
             restoreSigns(world);
+            decorateStartAndFinishGates(world);
             phase = BuildPhase.IDLE;
             progress = 1f;
             activeMap = null;
             resolvedPalette = null;
             ParkourManager.get().startRun(world);
             HypeMod.LOGGER.info("Finished building Spiral Parkour ({} blocks)", total);
+        }
+    }
+
+    private static void decorateStartAndFinishGates(ServerWorld world) {
+        HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
+        BlockState blackstone = Blocks.POLISHED_BLACKSTONE.getDefaultState();
+        BlockState gold = Blocks.GOLD_BLOCK.getDefaultState();
+        BlockState lantern = Blocks.SEA_LANTERN.getDefaultState();
+
+        if (pk.finishPos != null) {
+            BlockPos f = new BlockPos(pk.finishPos.x, pk.finishPos.y, pk.finishPos.z);
+            for (int dy = 0; dy <= 3; dy++) {
+                setIfAir(world, f.add(-2, dy, 0), dy == 3 ? lantern : blackstone);
+                setIfAir(world, f.add(2, dy, 0), dy == 3 ? lantern : blackstone);
+            }
+            for (int dx = -1; dx <= 1; dx++) {
+                setIfAir(world, f.add(dx, 3, 0), dx == 0 ? gold : blackstone);
+            }
+        }
+    }
+
+    private static void setIfAir(ServerWorld world, BlockPos p, BlockState state) {
+        if (world.getBlockState(p).isAir()) {
+            world.setBlockState(p, state, 3);
         }
     }
 
