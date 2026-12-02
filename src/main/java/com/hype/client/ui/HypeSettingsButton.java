@@ -23,6 +23,7 @@ public class HypeSettingsButton extends PressableWidget {
     private static final Identifier CROWN_ICON = Identifier.of(HypeMod.MOD_ID, "textures/gui/icons/crown.png");
 
     private final Runnable onPress;
+    private long pressUntilMs = 0L;
 
     public HypeSettingsButton(int x, int y, int width, int height, Runnable onPress) {
         super(x, y, width, height, Text.literal(HypeText.get("settings.button")));
@@ -31,18 +32,31 @@ public class HypeSettingsButton extends PressableWidget {
 
     @Override
     public void onPress() {
-        if (this.active && this.onPress != null) {
-            this.onPress.run();
+        if (this.active) {
+            this.pressUntilMs = System.currentTimeMillis() + 110L;
+            HypePixelParticles.spawnBurst(
+                HypePixelParticles.CHANNEL_UI,
+                getX() + getWidth() * 0.5,
+                getY() + getHeight() * 0.5,
+                10,
+                new int[]{HypeUiTheme.accentLive(), HypeUiTheme.accentWarn(), HypeUiTheme.textPrimary()},
+                20.0, 58.0, 42.0, 0.45,
+                HypePixelParticles.Shape.STAR
+            );
+            if (this.onPress != null) {
+                this.onPress.run();
+            }
         }
     }
 
     @Override
     protected void renderWidget(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        long nowMs = System.currentTimeMillis();
+        int yOff = nowMs < pressUntilMs ? 1 : 0;
         int x = getX();
-        int y = getY();
+        int y = getY() + yOff;
         int w = getWidth();
         int h = getHeight();
-        long nowMs = System.currentTimeMillis();
         boolean hovered = this.isHovered() && this.active;
 
         var liveStatus = LiveService.get().getState().getStatus();
@@ -90,8 +104,12 @@ public class HypeSettingsButton extends PressableWidget {
         ctx.fill(ledX + 1, ledY + 1, ledX + 2, ledY + 2, 0xFFF4F4F6);
 
         int rightUsed = 12;
+        if (isLive && w >= 128) {
+            HypeUiTheme.drawPixelEqBars(ctx, ledX - 15, y + (h - 8) / 2, 8, nowMs, 1, HypeUiTheme.accentPositive(), HypeUiTheme.accentWarn());
+            rightUsed += 16;
+        }
         if (isAdmin && w >= 108) {
-            int crownX = ledX - 11;
+            int crownX = ledX - rightUsed;
             int crownY = y + (h - 8) / 2;
             ctx.drawTexture(CROWN_ICON, crownX, crownY, 8, 8, 0, 0, 16, 16, 16, 16);
             rightUsed += 12;
