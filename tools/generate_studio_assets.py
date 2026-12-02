@@ -10,7 +10,11 @@ Deterministic generator for hype studio v2.1 flat matte textures:
    Never touches Video Options or Sodium/Iris textures.
 """
 
+import glob
+import io
 import json
+import sys
+import zipfile
 from pathlib import Path
 from PIL import Image, ImageDraw
 
@@ -21,11 +25,12 @@ MISC_DIR = ASSETS_HYPE / "misc"
 BLOCK_DIR = ASSETS_HYPE / "block"
 PACK_DIR = ROOT / "src" / "main" / "resources" / "resourcepacks" / "hype_studio_pack"
 MC_GUI = PACK_DIR / "assets" / "minecraft" / "textures" / "gui"
-SPRITES_WIDGET = MC_GUI / "sprites" / "widget"
-SPRITES_HUD = MC_GUI / "sprites" / "hud"
+MC_SPRITES = MC_GUI / "sprites"
+SPRITES_WIDGET = MC_SPRITES / "widget"
+SPRITES_HUD = MC_SPRITES / "hud"
 SPRITES_HEART = SPRITES_HUD / "heart"
-SPRITES_TOAST = MC_GUI / "sprites" / "toast"
-SPRITES_BOSS = MC_GUI / "sprites" / "boss_bar"
+SPRITES_TOAST = MC_SPRITES / "toast"
+SPRITES_BOSS = MC_SPRITES / "boss_bar"
 
 # Strictly flat matte studio palette
 C_BG_DARK = (17, 17, 21, 255)      # #111115
@@ -474,7 +479,336 @@ def generate_hud_icons():
     make_icon("bolt.png", draw_bolt)
 
 
+# Verified MC 1.21.1 dimension contract for generated pack verification (--verify)
+VANILLA_SPRITE_CONTRACT = {
+    "assets/minecraft/textures/gui/recipe_book.png": (256, 256),
+    "assets/minecraft/textures/gui/container/anvil.png": (256, 256),
+    "assets/minecraft/textures/gui/container/beacon.png": (256, 256),
+    "assets/minecraft/textures/gui/container/blast_furnace.png": (256, 256),
+    "assets/minecraft/textures/gui/container/brewing_stand.png": (256, 256),
+    "assets/minecraft/textures/gui/container/cartography_table.png": (256, 256),
+    "assets/minecraft/textures/gui/container/crafter.png": (256, 256),
+    "assets/minecraft/textures/gui/container/crafting_table.png": (256, 256),
+    "assets/minecraft/textures/gui/container/creative_inventory/tab_inventory.png": (256, 256),
+    "assets/minecraft/textures/gui/container/creative_inventory/tab_item_search.png": (256, 256),
+    "assets/minecraft/textures/gui/container/creative_inventory/tab_items.png": (256, 256),
+    "assets/minecraft/textures/gui/container/dispenser.png": (256, 256),
+    "assets/minecraft/textures/gui/container/enchanting_table.png": (256, 256),
+    "assets/minecraft/textures/gui/container/furnace.png": (256, 256),
+    "assets/minecraft/textures/gui/container/gamemode_switcher.png": (128, 128),
+    "assets/minecraft/textures/gui/container/generic_54.png": (256, 256),
+    "assets/minecraft/textures/gui/container/grindstone.png": (256, 256),
+    "assets/minecraft/textures/gui/container/hopper.png": (256, 256),
+    "assets/minecraft/textures/gui/container/horse.png": (256, 256),
+    "assets/minecraft/textures/gui/container/inventory.png": (256, 256),
+    "assets/minecraft/textures/gui/container/loom.png": (256, 256),
+    "assets/minecraft/textures/gui/container/shulker_box.png": (256, 256),
+    "assets/minecraft/textures/gui/container/smithing.png": (256, 256),
+    "assets/minecraft/textures/gui/container/smoker.png": (256, 256),
+    "assets/minecraft/textures/gui/container/stonecutter.png": (256, 256),
+    "assets/minecraft/textures/gui/container/villager.png": (512, 256),
+    "assets/minecraft/textures/gui/sprites/container/slot.png": (18, 18),
+    "assets/minecraft/textures/gui/sprites/container/bundle/background.png": (32, 32),
+    "assets/minecraft/textures/gui/sprites/container/inventory/effect_background_large.png": (120, 32),
+    "assets/minecraft/textures/gui/sprites/container/inventory/effect_background_small.png": (32, 32),
+    "assets/minecraft/textures/gui/sprites/gamemode_switcher/slot.png": (26, 26),
+    "assets/minecraft/textures/gui/sprites/gamemode_switcher/selection.png": (26, 26),
+    "assets/minecraft/textures/gui/sprites/hud/effect_background.png": (24, 24),
+    "assets/minecraft/textures/gui/sprites/hud/effect_background_ambient.png": (24, 24),
+    "assets/minecraft/textures/gui/sprites/hud/air.png": (9, 9),
+    "assets/minecraft/textures/gui/sprites/hud/air_bursting.png": (9, 9),
+    "assets/minecraft/textures/gui/sprites/hud/jump_bar_background.png": (182, 5),
+    "assets/minecraft/textures/gui/sprites/hud/jump_bar_cooldown.png": (182, 5),
+    "assets/minecraft/textures/gui/sprites/hud/jump_bar_progress.png": (182, 5),
+    "assets/minecraft/textures/gui/sprites/hud/hotbar.png": (182, 22),
+    "assets/minecraft/textures/gui/sprites/hud/hotbar_selection.png": (24, 23),
+}
+
+PRESERVE_BRIGHT_SPRITE_KEYWORDS = (
+    "sprites/icon/",
+    "sprites/server_list/",
+    "sprites/world_list/",
+    "sprites/container/beacon/confirm",
+    "sprites/container/beacon/cancel",
+    "sprites/container/anvil/error",
+    "sprites/container/grindstone/error",
+    "sprites/container/smithing/error",
+    "sprites/container/villager/out_of_stock",
+    "sprites/container/villager/trade_arrow",
+    "sprites/container/cartography_table/error",
+    "sprites/container/cartography_table/locked",
+    "sprites/container/loom/error",
+    "sprites/recipe_book/page_",
+    "sprites/recipe_book/filter_",
+    "sprites/recipe_book/furnace_filter_",
+    "sprites/hud/crosshair_attack_indicator_",
+    "sprites/hud/hotbar_attack_indicator_",
+)
+
+
+def find_mc_merged_jar() -> Path | None:
+    patterns = [
+        str(Path.home() / ".gradle" / "caches" / "fabric-loom" / "minecraftMaven" / "net" / "minecraft" / "minecraft-merged" / "*" / "minecraft-merged-*.jar"),
+        str(ROOT / ".gradle" / "loom-cache" / "**" / "*minecraft-merged*.jar"),
+    ]
+    for pat in patterns:
+        matches = sorted(glob.glob(pat, recursive=True))
+        for m in matches:
+            p = Path(m)
+            if p.is_file() and "-intermediary" not in p.name and "-sources" not in p.name:
+                return p
+    return None
+
+
+def _lerp_rgb(c0: tuple[int, int, int], c1: tuple[int, int, int], t: float) -> tuple[int, int, int]:
+    t = max(0.0, min(1.0, t))
+    return (
+        int(round(c0[0] + (c1[0] - c0[0]) * t)),
+        int(round(c0[1] + (c1[1] - c0[1]) * t)),
+        int(round(c0[2] + (c1[2] - c0[2]) * t)),
+    )
+
+
+def _map_neutral_luma(luma: float) -> tuple[int, int, int]:
+    # Discrete canonical MC gray ramp first for razor-sharp UI consistency
+    exact = {
+        255: (46, 46, 54),   # #2E2E36 highlight hairline
+        198: (26, 26, 32),   # #1A1A20 main panel body
+        139: (19, 19, 24),   # #131318 slot well / unselected tab
+        85: (14, 14, 19),    # #0E0E13 lower shadow bevel
+        55: (10, 10, 14),    # #0A0A0E deep shadow
+        0: (7, 7, 10),       # #07070A outer stroke
+    }
+    il = int(round(luma))
+    if il in exact:
+        return exact[il]
+    stops = [
+        (0.0, (7, 7, 10)),
+        (55.0, (10, 10, 14)),
+        (85.0, (14, 14, 19)),
+        (139.0, (19, 19, 24)),
+        (198.0, (26, 26, 32)),
+        (255.0, (46, 46, 54)),
+    ]
+    for i in range(len(stops) - 1):
+        k0, c0 = stops[i]
+        k1, c1 = stops[i + 1]
+        if k0 <= luma <= k1:
+            return _lerp_rgb(c0, c1, (luma - k0) / max(1.0, k1 - k0))
+    return (26, 26, 32)
+
+
+def remap_vanilla_texture(img: Image.Image, rel_path: str) -> Image.Image:
+    rgba = img.convert("RGBA")
+    w, h = rgba.size
+    out = rgba.copy()
+    px = out.load()
+    preserve_bright = any(k in rel_path for k in PRESERVE_BRIGHT_SPRITE_KEYWORDS)
+    is_anvil = rel_path.endswith("gui/container/anvil.png")
+
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            # Clear Mojang red placeholder rectangle behind anvil text field
+            if is_anvil and (r, g, b) == (255, 0, 0) and 58 <= x <= 170 and 19 <= y <= 36:
+                px[x, y] = (14, 14, 19, a)
+                continue
+
+            mx, mn = max(r, g, b), min(r, g, b)
+            sat = mx - mn
+            luma = 0.299 * r + 0.587 * g + 0.114 * b
+
+            if preserve_bright:
+                # Keep bright foreground white glyphs luminous while muting dark/panel backing
+                if sat <= 18 and luma < 215:
+                    nr, ng, nb = _map_neutral_luma(luma)
+                    px[x, y] = (nr, ng, nb, a)
+                elif sat <= 18 and luma >= 215:
+                    px[x, y] = (236, 236, 240, a)
+                continue
+
+            if sat <= 18:
+                nr, ng, nb = _map_neutral_luma(luma)
+                px[x, y] = (nr, ng, nb, a)
+            elif sat <= 56 and 45 <= luma <= 190 and r >= b:
+                # Subtle warm parchment (enchanting table / loom / cartography paper)
+                nr, ng, nb = _map_neutral_luma(luma * 0.72)
+                px[x, y] = (min(255, nr + 7), min(255, ng + 5), max(0, nb - 2), a)
+            # Crisp colored elements (flames, brewing bubbles, emeralds, progress arrows) kept intact
+    return out
+
+
+def generate_bespoke_ui_sprites():
+    # Crisp Gamemode Switcher (F3+F4) 128x128 with UV content at (0..125, 0..75)
+    switcher = Image.new("RGBA", (128, 128), C_TRANSPARENT)
+    sd = ImageDraw.Draw(switcher)
+    sd.rectangle([0, 0, 124, 74], fill=C_BORDER)
+    sd.rectangle([1, 1, 123, 73], fill=(16, 16, 21, 246))
+    sd.rectangle([1, 1, 123, 1], fill=C_CRIMSON)
+    sd.rectangle([2, 58, 122, 72], fill=(22, 22, 29, 255))
+    target = MC_GUI / "container" / "gamemode_switcher.png"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    switcher.save(target)
+
+    # Gamemode Switcher 26x26 slot & active selection ring
+    sw_dir = MC_SPRITES / "gamemode_switcher"
+    sw_dir.mkdir(parents=True, exist_ok=True)
+    gslot = Image.new("RGBA", (26, 26), C_TRANSPARENT)
+    gd = ImageDraw.Draw(gslot)
+    gd.rectangle([0, 0, 25, 25], fill=C_BORDER)
+    gd.rectangle([1, 1, 24, 24], fill=(22, 22, 28, 255))
+    gslot.save(sw_dir / "slot.png")
+
+    gsel = Image.new("RGBA", (26, 26), C_TRANSPARENT)
+    gsd = ImageDraw.Draw(gsel)
+    gsd.rectangle([0, 0, 25, 25], outline=C_CRIMSON, width=2)
+    gsel.save(sw_dir / "selection.png")
+
+    # Shared 18x18 recessed obsidian container slot
+    slot_path = MC_SPRITES / "container" / "slot.png"
+    slot_path.parent.mkdir(parents=True, exist_ok=True)
+    slot = Image.new("RGBA", (18, 18), (19, 19, 24, 255))
+    sld = ImageDraw.Draw(slot)
+    sld.line([(0, 0), (16, 0)], fill=(10, 10, 14, 255))
+    sld.line([(0, 0), (0, 16)], fill=(10, 10, 14, 255))
+    sld.line([(1, 17), (17, 17)], fill=C_BORDER)
+    sld.line([(17, 1), (17, 17)], fill=C_BORDER)
+    slot.save(slot_path)
+
+    # Bundle 32x32 matte background
+    bundle_bg = MC_SPRITES / "container" / "bundle" / "background.png"
+    bundle_bg.parent.mkdir(parents=True, exist_ok=True)
+    bimg = Image.new("RGBA", (32, 32), C_BG_ALT)
+    bd = ImageDraw.Draw(bimg)
+    bd.rectangle([0, 0, 31, 31], outline=C_BORDER, width=1)
+    bimg.save(bundle_bg)
+
+    # Inventory & HUD potion effect cards
+    inv_eff_dir = MC_SPRITES / "container" / "inventory"
+    inv_eff_dir.mkdir(parents=True, exist_ok=True)
+    for fname, (ew, eh), accent in (
+        ("effect_background_large.png", (120, 32), C_CRIMSON),
+        ("effect_background_small.png", (32, 32), C_CRIMSON),
+    ):
+        ef = Image.new("RGBA", (ew, eh), C_BG_ALT)
+        ed = ImageDraw.Draw(ef)
+        ed.rectangle([0, 0, ew - 1, eh - 1], outline=C_BORDER, width=1)
+        ed.rectangle([1, 1, 2, eh - 2], fill=accent)
+        ef.save(inv_eff_dir / fname)
+
+    for fname, accent in (
+        ("effect_background.png", C_BORDER),
+        ("effect_background_ambient.png", C_BORDER_GOLD),
+    ):
+        ef = Image.new("RGBA", (24, 24), C_BG_ALT)
+        ed = ImageDraw.Draw(ef)
+        ed.rectangle([0, 0, 23, 23], outline=accent, width=1)
+        ef.save(SPRITES_HUD / fname)
+
+    # Mount jump bar (182x5) matching matte XP bar
+    for fname, fill in (
+        ("jump_bar_background.png", C_BG_DARK),
+        ("jump_bar_cooldown.png", C_BORDER_GOLD),
+        ("jump_bar_progress.png", C_CYAN_SOFT),
+    ):
+        jb = Image.new("RGBA", (182, 5), C_OUTLINE)
+        jd = ImageDraw.Draw(jb)
+        jd.rectangle([1, 1, 180, 3], fill=fill)
+        jb.save(SPRITES_HUD / fname)
+
+    # Underwater air bubbles (9x9)
+    air = Image.new("RGBA", (9, 9), C_TRANSPARENT)
+    ad = ImageDraw.Draw(air)
+    ad.ellipse([0, 0, 8, 8], fill=(16, 40, 56, 220), outline=C_CYAN_SOFT)
+    ad.rectangle([2, 2, 3, 3], fill=C_TEXT)
+    air.save(SPRITES_HUD / "air.png")
+
+    air_b = Image.new("RGBA", (9, 9), C_TRANSPARENT)
+    abd = ImageDraw.Draw(air_b)
+    abd.ellipse([1, 1, 7, 7], outline=C_CRIMSON)
+    abd.point([(1, 1), (7, 1), (1, 7), (7, 7)], fill=C_TEXT)
+    air_b.save(SPRITES_HUD / "air_bursting.png")
+
+
+def generate_containers_and_extra_sprites():
+    jar = find_mc_merged_jar()
+    if jar is None:
+        print("WARN: MC 1.21.1 merged Yarn jar not found; skipping vanilla extraction step (existing pack files kept).")
+        generate_bespoke_ui_sprites()
+        return
+
+    extracted_prefixes = (
+        "assets/minecraft/textures/gui/container/",
+        "assets/minecraft/textures/gui/sprites/container/",
+        "assets/minecraft/textures/gui/sprites/gamemode_switcher/",
+        "assets/minecraft/textures/gui/sprites/recipe_book/",
+        "assets/minecraft/textures/gui/sprites/world_list/",
+        "assets/minecraft/textures/gui/sprites/server_list/",
+        "assets/minecraft/textures/gui/sprites/icon/",
+        "assets/minecraft/textures/gui/sprites/hud/crosshair_attack_indicator_",
+        "assets/minecraft/textures/gui/sprites/hud/hotbar_attack_indicator_",
+    )
+    extra_exact = {
+        "assets/minecraft/textures/gui/recipe_book.png",
+    }
+
+    processed = 0
+    with zipfile.ZipFile(jar) as z:
+        for entry in sorted(z.namelist()):
+            if not (entry in extra_exact or any(entry.startswith(p) for p in extracted_prefixes)):
+                continue
+            out_path = PACK_DIR / entry
+            out_path.parent.mkdir(parents=True, exist_ok=True)
+            if entry.endswith(".mcmeta"):
+                out_path.write_bytes(z.read(entry))
+                processed += 1
+            elif entry.endswith(".png"):
+                im = Image.open(io.BytesIO(z.read(entry)))
+                themed = remap_vanilla_texture(im, entry)
+                themed.save(out_path)
+                processed += 1
+
+    # Overlay bespoke crisp UI pieces on top of extracted/remapped targets
+    generate_bespoke_ui_sprites()
+    print(f"Processed {processed} container & UI sprites from {jar.name}")
+
+
+def verify_pack_assets() -> int:
+    errors: list[str] = []
+    for rel, expected_size in sorted(VANILLA_SPRITE_CONTRACT.items()):
+        p = PACK_DIR / rel
+        if not p.is_file():
+            errors.append(f"MISSING: {rel}")
+            continue
+        with Image.open(p) as im:
+            if im.size != expected_size:
+                errors.append(f"SIZE MISMATCH {rel}: got {im.size}, expected {expected_size}")
+
+    for meta in sorted(PACK_DIR.rglob("*.mcmeta")):
+        try:
+            json.loads(meta.read_text(encoding="utf-8"))
+        except Exception as exc:
+            errors.append(f"INVALID MCMETA {meta.relative_to(PACK_DIR)}: {exc}")
+
+    # Verify required containers exist cleanly
+    if not (PACK_DIR / "pack.mcmeta").is_file():
+        errors.append("MISSING pack.mcmeta")
+
+    if errors:
+        for e in errors:
+            print(f"[FAIL] {e}")
+        return 1
+    png_count = len(list(PACK_DIR.rglob("*.png")))
+    meta_count = len(list(PACK_DIR.rglob("*.mcmeta")))
+    print(f"[OK] Verified hype_studio_pack: {png_count} PNGs, {meta_count} .mcmeta files, 0 contract errors.")
+    return 0
+
+
 def main():
+    if "--verify" in sys.argv:
+        raise SystemExit(verify_pack_assets())
     ensure_dirs()
     generate_pack_mcmeta()
     generate_hype_misc_and_block()
@@ -483,8 +817,10 @@ def main():
     generate_toasts_and_boss_bars()
     generate_menu_backgrounds()
     generate_hud_icons()
+    generate_containers_and_extra_sprites()
     print(f"Generated hype visual assets in {ASSETS_HYPE}")
     print(f"Generated built-in resource pack in {PACK_DIR}")
+    raise SystemExit(verify_pack_assets())
 
 
 if __name__ == "__main__":
