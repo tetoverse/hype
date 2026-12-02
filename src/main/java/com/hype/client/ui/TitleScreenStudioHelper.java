@@ -12,7 +12,7 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.widget.PressableWidget;
 import net.minecraft.resource.InputSupplier;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
@@ -41,13 +41,12 @@ public final class TitleScreenStudioHelper {
     public static void drawBrandHeaderLogo(DrawContext ctx, int x, int y, boolean withTag) {
         RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
-        ctx.drawTexture(MARK_LIGHT_TEX, x, y, 12, 12, 0, 0, 256, 256, 256, 256);
-        ctx.drawTexture(WORDMARK_TEX, x + 16, y - 1, 35, 14, 0, 0, 1024, 416, 1024, 416);
+        ctx.drawTexture(WORDMARK_TEX, x, y - 1, 40, 16, 0, 0, 1024, 416, 1024, 416);
         RenderSystem.disableBlend();
         if (withTag) {
             TextRenderer tr = MinecraftClient.getInstance().textRenderer;
             if (tr != null) {
-                ctx.drawText(tr, "STUDIO", x + 55, y + 3, HypeUiTheme.textSecondary(), false);
+                ctx.drawText(tr, "STUDIO", x + 44, y + 3, HypeUiTheme.textSecondary(), false);
             }
         }
     }
@@ -168,7 +167,7 @@ public final class TitleScreenStudioHelper {
         ctx.fill(0, height - 20, width, height - 19, HypeUiTheme.border());
 
         if (tr != null) {
-            int bx = 10 + 56;
+            int bx = 10 + 48;
             String badge = "TikTok LIVE";
             int bw = tr.getWidth(badge) + 8;
             if (bx + bw + 124 < width) {
@@ -179,8 +178,10 @@ public final class TitleScreenStudioHelper {
                 }
             }
 
-            String foot = "hype studio v" + HypeMod.MOD_VERSION + "  •  Fabric 1.21.1  •  " +
-                (LicenseManager.isActivated() ? HypeText.tr("Lisans Aktif", "Licensed") : HypeText.tr("Aktivasyon Gerekli", "Unlicensed"));
+            String licStatus = LicenseManager.isActivated()
+                ? (HypeText.tr("Lisans: ", "License: ") + LicenseManager.formatPlanLabel(HypeText.isTurkish()) + " (" + LicenseManager.formatRemainingTime(HypeText.isTurkish()) + ")")
+                : HypeText.tr("Aktivasyon Gerekli", "Unlicensed");
+            String foot = "hype studio v" + HypeMod.MOD_VERSION + "  •  Fabric 1.21.1  •  " + licStatus;
             ctx.drawText(tr, foot, 10, height - 13, 0xFF7D7D8C, false);
         }
     }
@@ -192,7 +193,7 @@ public final class TitleScreenStudioHelper {
         GameModeType mode = ConfigManager.get().config().system.activeGameMode;
         String modeTxt = mode != null ? mode.label(HypeText.isTurkish()) : "";
 
-        int brandW = 54;
+        int brandW = 44;
         int contentW = brandW + tr.getWidth(status) + (modeTxt.isEmpty() ? 0 : tr.getWidth(modeTxt) + 18) + 32;
         int pillW = Math.min(width - 16, contentW);
         int x = 8;
@@ -217,21 +218,46 @@ public final class TitleScreenStudioHelper {
         }
     }
 
-    public static ButtonWidget createTitleSettingsButton(Screen parent, int width) {
-        String label = HypeText.get("settings.button");
-        int bw = Math.max(96, Math.min(126, label.length() * 6 + 20));
+    private static int titleSettingsWidth() {
+        return LicenseManager.isAdmin() ? 128 : 116;
+    }
+
+    public static PressableWidget createTitleSettingsButton(Screen parent, int width) {
+        int bw = Math.min(titleSettingsWidth(), Math.max(88, width - 16));
         int bx = Math.max(8, width - bw - 8);
-        int by = 4;
-        return ButtonWidget.builder(Text.literal(label), btn -> {
+        int by = 6;
+        return new HypeSettingsButton(bx, by, bw, 22, () -> {
             if (LicenseManager.isActivated()) {
                 MinecraftClient.getInstance().setScreen(new HypeSettingsScreen(parent, false));
             }
-        }).dimensions(bx, by, bw, 20).build();
+        });
     }
 
-    public static ButtonWidget createPauseSettingsButton(Screen parent, int bx, int by, int bw, int bh) {
-        return ButtonWidget.builder(Text.literal(HypeText.get("settings.button")), btn ->
+    public static PressableWidget createResumeLastWorldButton(Screen parent, int width) {
+        if (!LicenseManager.isActivated() || width < 480) return null;
+        String latest = HypeWorldListBadgeHelper.findMostRecentStudioWorld().orElse(null);
+        if (latest == null) return null;
+
+        int settingsW = titleSettingsWidth();
+        int settingsX = Math.max(8, width - settingsW - 8);
+
+        String label = HypeText.tr("Son Stüdyo", "Resume Studio");
+        int rw = Math.max(88, label.length() * 6 + 24);
+        int rx = settingsX - rw - 6;
+        if (rx < 220) return null;
+
+        return new FlatButton(rx, 6, rw, 22, Text.literal(label), () -> {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            if (mc != null) {
+                mc.createIntegratedServerLoader().start(latest, () -> mc.setScreen(parent));
+            }
+        }).icon(Identifier.of(HypeMod.MOD_ID, "textures/gui/icons/clock.png"))
+          .accent(HypeUiTheme.accentPositive());
+    }
+
+    public static PressableWidget createPauseSettingsButton(Screen parent, int bx, int by, int bw, int bh) {
+        return new HypeSettingsButton(bx, by, bw, bh, () ->
             MinecraftClient.getInstance().setScreen(new HypeSettingsScreen(parent, true))
-        ).dimensions(bx, by, bw, bh).build();
+        );
     }
 }

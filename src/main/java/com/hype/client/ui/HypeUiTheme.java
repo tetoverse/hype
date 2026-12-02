@@ -79,28 +79,162 @@ public final class HypeUiTheme {
     }
 
     /**
-     * Studio telemetry card: obsidian outer shadow edge, matte panel fill, 1px border,
-     * subtle top inner highlight, optional left accent rail and corner L-brackets (zero gradients).
+     * Studio telemetry card: stepped Minecraft pixel shadow, matte panel fill, 1px pixel bevel border,
+     * subtle top-left highlight / bottom-right shadow rim, optional left accent rail and 2x2 corner studs (zero gradients).
      */
     public static void drawStudioCard(
         DrawContext ctx, int x, int y, int w, int h,
         int bgArgb, int borderArgb, int accentRailArgb, boolean cornerBrackets
     ) {
-        ctx.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xCC08080B);
+        // Hard 1px pixel drop shadow + outer dark silhouette (authentic MC UI edge)
+        ctx.fill(x - 1, y - 1, x + w + 1, y + h + 1, 0xD807070A);
+        ctx.fill(x + 1, y + 1, x + w + 2, y + h + 2, 0xAA040406);
         ctx.fill(x, y, x + w, y + h, bgArgb);
         drawBorder(ctx, x, y, w, h, borderArgb);
-        if (w > 4 && h > 3) {
-            ctx.fill(x + 1, y + 1, x + w - 1, y + 2, 0x1EFFFFFF);
+        if (w > 4 && h > 4) {
+            // Subtle crisp top-left inner highlight & bottom-right shadow bevel
+            ctx.fill(x + 1, y + 1, x + w - 1, y + 2, 0x24FFFFFF);
+            ctx.fill(x + 1, y + 2, x + 2, y + h - 1, 0x14FFFFFF);
+            ctx.fill(x + 1, y + h - 2, x + w - 1, y + h - 1, 0x2E000000);
         }
         if (accentRailArgb != 0 && w >= 4 && h >= 4) {
             ctx.fill(x, y, x + 3, y + h, accentRailArgb);
+            ctx.fill(x + 3, y + 1, x + 4, y + h - 1, 0x36000000);
         }
         if (cornerBrackets && w >= 16 && h >= 14) {
             int bCol = accentRailArgb != 0 ? accentRailArgb : borderArgb;
-            ctx.fill(x + w - 5, y, x + w, y + 1, bCol);
-            ctx.fill(x + w - 1, y, x + w, y + 5, bCol);
-            ctx.fill(x + w - 5, y + h - 1, x + w, y + h, bCol);
-            ctx.fill(x + w - 1, y + h - 5, x + w, y + h, bCol);
+            // Stepped pixel brackets & corner rivets
+            ctx.fill(x + w - 6, y, x + w, y + 1, bCol);
+            ctx.fill(x + w - 1, y, x + w, y + 6, bCol);
+            ctx.fill(x + w - 6, y + h - 1, x + w, y + h, bCol);
+            ctx.fill(x + w - 1, y + h - 6, x + w, y + h, bCol);
+            ctx.fill(x + w - 3, y + 2, x + w - 2, y + 3, 0x66FFFFFF);
+            ctx.fill(x + w - 3, y + h - 3, x + w - 2, y + h - 2, 0x44FFFFFF);
+        }
+    }
+
+    /**
+     * Classic Minecraft alternating 1px pixel dither divider rule.
+     */
+    public static void drawPixelDitherRule(DrawContext ctx, int x, int y, int w, int colorA, int colorB) {
+        for (int dx = 0; dx < w; dx += 2) {
+            ctx.fill(x + dx, y, x + dx + 1, y + 1, colorA);
+            if (dx + 1 < w) {
+                ctx.fill(x + dx + 1, y, x + dx + 2, y + 1, colorB);
+            }
+        }
+    }
+
+    /**
+     * Animated Minecraft pixel equalizer bars (4 crisp 2px columns stepping purely on integer pixels).
+     */
+    public static void drawPixelEqBars(DrawContext ctx, int x, int y, int maxH, long nowMs, int activityBoost, int baseCol, int peakCol) {
+        int bars = 4;
+        long step = nowMs / (activityBoost > 1 ? 85L : 140L);
+        for (int i = 0; i < bars; i++) {
+            long phase = (step + i * 3L) % 6L;
+            int raw = (int) (phase <= 3 ? phase : (6 - phase));
+            int h = Math.max(2, Math.min(maxH, 2 + raw * (activityBoost > 0 ? 2 : 1)));
+            int bx = x + i * 3;
+            int by = y + maxH - h;
+            ctx.fill(bx, by, bx + 2, y + maxH, h >= maxH - 1 ? peakCol : baseCol);
+            ctx.fill(bx, by, bx + 2, by + 1, 0xFFE8E8F0);
+        }
+    }
+
+    /**
+     * Authentic Minecraft pixel cross star sparkles (+ twinkle cycling crisply on integer coordinates).
+     */
+    public static void drawPixelSparkles(DrawContext ctx, int x, int y, int w, int h, long nowMs, int count, int colA, int colB) {
+        if (w < 12 || h < 10 || count <= 0) return;
+        for (int i = 0; i < count; i++) {
+            long cycle = ((nowMs + i * 310L) % 1400L);
+            if (cycle > 820L) continue;
+            // Deterministic border/corner positions around box
+            int sx = x + 3 + ((i * 53 + (int) ((nowMs / 1400L) * 17L)) % Math.max(6, w - 7));
+            int sy = (i % 2 == 0) ? (y + 1 + (i % 3)) : (y + h - 3 - (i % 2));
+            int col = (i % 2 == 0) ? colA : colB;
+            if (cycle < 220L || cycle > 600L) {
+                // Single crisp twinkle pixel
+                ctx.fill(sx, sy, sx + 1, sy + 1, col);
+            } else {
+                // 3x3 pixel '+' star sparkle
+                ctx.fill(sx, sy, sx + 1, sy + 1, 0xFFF8F8FA);
+                ctx.fill(sx - 1, sy, sx, sy + 1, col);
+                ctx.fill(sx + 1, sy, sx + 2, sy + 1, col);
+                ctx.fill(sx, sy - 1, sx + 1, sy, col);
+                ctx.fill(sx, sy + 1, sx + 1, sy + 2, col);
+            }
+        }
+    }
+
+    /**
+     * Chasing stadium pixel marquee along card border for urgent timers, goals, and mega alerts.
+     */
+    public static void drawAnimatedMarqueeBorder(DrawContext ctx, int x, int y, int w, int h, long nowMs, int litCol) {
+        if (w < 8 || h < 8) return;
+        int phase = (int) ((nowMs / 75L) % 6L);
+        for (int dx = 0; dx < w; dx += 2) {
+            if (((dx / 2 + phase) % 3) == 0) {
+                ctx.fill(x + dx, y, Math.min(x + w, x + dx + 2), y + 1, litCol);
+            }
+            if ((((w - dx) / 2 + phase) % 3) == 0) {
+                ctx.fill(x + dx, y + h - 1, Math.min(x + w, x + dx + 2), y + h, litCol);
+            }
+        }
+        for (int dy = 1; dy < h - 1; dy += 2) {
+            if (((dy / 2 + phase) % 3) == 0) {
+                ctx.fill(x + w - 1, y + dy, x + w, Math.min(y + h - 1, y + dy + 2), litCol);
+            }
+            if ((((h - dy) / 2 + phase) % 3) == 0) {
+                ctx.fill(x, y + dy, x + 1, Math.min(y + h - 1, y + dy + 2), litCol);
+            }
+        }
+    }
+
+    /**
+     * Subtle 2px bright pixel shine sweep traveling across a card header strip every 2.8s.
+     */
+    public static void drawHeaderSweepGlint(DrawContext ctx, int x, int y, int w, int h, long nowMs) {
+        long mod = nowMs % 2800L;
+        if (mod > 520L || w < 20 || h < 4) return;
+        int sx = x + (int) Math.round((mod / 520.0) * (w - 4));
+        ctx.fill(sx, y, Math.min(x + w, sx + 2), y + Math.max(1, h - 1), 0x26FFFFFF);
+        ctx.fill(Math.min(x + w - 1, sx + 2), y + 1, Math.min(x + w, sx + 3), y + h, 0x16FFFFFF);
+    }
+
+    /**
+     * Compact integer-pixel sparkline histogram (columns inside a bordered mini well).
+     */
+    public static void drawPixelSparkline(DrawContext ctx, int x, int y, int w, int h, int[] buckets, int lowCol, int highCol) {
+        if (buckets == null || buckets.length == 0 || w < 10 || h < 4) return;
+        int maxVal = 2;
+        for (int v : buckets) {
+            if (v > maxVal) maxVal = v;
+        }
+        int colW = Math.max(1, (w - (buckets.length - 1)) / buckets.length);
+        int step = colW + 1;
+        for (int i = 0; i < buckets.length; i++) {
+            int cx = x + i * step;
+            if (cx + colW > x + w) break;
+            int v = buckets[i];
+            int bh = v == 0 ? 1 : Math.max(2, Math.round((h * Math.min(maxVal, v)) / (float) maxVal));
+            int col = v == 0 ? 0xFF282834 : (bh >= h - 1 ? highCol : lowCol);
+            ctx.fill(cx, y + h - bh, cx + colW, y + h, col);
+        }
+    }
+
+    /**
+     * Crisp 4-frame rotating Minecraft pixel spinner for active queues.
+     */
+    public static void drawPixelSpinner(DrawContext ctx, int x, int y, long nowMs, int col) {
+        int frame = (int) ((nowMs / 130L) % 4L);
+        ctx.fill(x + 2, y + 2, x + 4, y + 4, 0xFFF4F4F6);
+        switch (frame) {
+            case 0 -> { ctx.fill(x + 2, y, x + 4, y + 2, col); ctx.fill(x + 2, y + 4, x + 4, y + 6, col); }
+            case 1 -> { ctx.fill(x + 4, y, x + 6, y + 2, col); ctx.fill(x, y + 4, x + 2, y + 6, col); }
+            case 2 -> { ctx.fill(x + 4, y + 2, x + 6, y + 4, col); ctx.fill(x, y + 2, x + 2, y + 4, col); }
+            default -> { ctx.fill(x, y, x + 2, y + 2, col); ctx.fill(x + 4, y + 4, x + 6, y + 6, col); }
         }
     }
 
@@ -127,7 +261,7 @@ public final class HypeUiTheme {
     }
 
     /**
-     * Segmented broadcast telemetry bar with crisp 25/50/75% tick marks and 1px leading cap (zero gradients).
+     * Minecraft-crisp discrete pixel-cell bar with stepped sweep glint & 25/50/75% notches (zero gradients).
      */
     public static void drawSegmentedBar(DrawContext ctx, int x, int y, int w, int h, double progress, int trackColor, int fillColor, int borderColor) {
         ctx.fill(x, y, x + w, y + h, trackColor);
@@ -135,16 +269,31 @@ public final class HypeUiTheme {
         int innerW = Math.max(0, w - 2);
         int fillW = (int) Math.round(innerW * clamped);
         if (fillW > 0) {
-            ctx.fill(x + 1, y + 1, x + 1 + fillW, y + h - 1, fillColor);
+            // Discrete 3px pixel cells separated by 1px dark joints when bar is wide enough
+            int sweepOffset = (int) ((System.currentTimeMillis() / 70L) % Math.max(12, innerW + 10));
+            if (innerW >= 24 && h >= 6) {
+                for (int dx = 0; dx < fillW; dx += 4) {
+                    int cw = Math.min(3, fillW - dx);
+                    int cellX = x + 1 + dx;
+                    boolean glint = (dx >= sweepOffset - 2 && dx <= sweepOffset + 2);
+                    int col = glint ? 0xFFF2F2F6 : fillColor;
+                    ctx.fill(cellX, y + 1, cellX + cw, y + h - 1, col);
+                    if (!glint && h >= 6) {
+                        ctx.fill(cellX, y + 1, cellX + cw, y + 2, 0x2CFFFFFF);
+                    }
+                }
+            } else {
+                ctx.fill(x + 1, y + 1, x + 1 + fillW, y + h - 1, fillColor);
+            }
             if (fillW >= 2 && h >= 5) {
                 int capX = x + fillW;
-                ctx.fill(capX, y + 1, capX + 1, y + h - 1, 0xFFF0F0F2);
+                ctx.fill(capX, y + 1, capX + 1, y + h - 1, 0xFFF4F4F6);
             }
         }
         if (innerW >= 32 && h >= 6) {
             for (int q = 1; q <= 3; q++) {
                 int tx = x + 1 + (innerW * q) / 4;
-                ctx.fill(tx, y + 1, tx + 1, y + h - 1, 0x55101014);
+                ctx.fill(tx, y + 1, tx + 1, y + h - 1, 0x7709090D);
             }
         }
         drawBorder(ctx, x, y, w, h, borderColor);
