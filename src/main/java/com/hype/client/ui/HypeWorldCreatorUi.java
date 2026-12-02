@@ -122,7 +122,8 @@ public class HypeWorldCreatorUi {
 
         this.controlsY = showSubToggle ? (cardY + cardH + 38) : (cardY + cardH + 22);
         int fieldW = Math.max(120, panelW - 180);
-        nameField = new TextFieldWidget(tr, px + 16, controlsY, fieldW, 20, Text.empty());
+        nameField = new StudioTextField(tr, px + 16, controlsY, fieldW, 20, Text.empty())
+            .focusAccent(modeAccent(selectedMode));
         nameField.setMaxLength(40);
         nameField.setText(worldName);
         nameField.setChangedListener(text -> {
@@ -205,7 +206,8 @@ public class HypeWorldCreatorUi {
             "Otomatik: Temiz Void haritası, öğlen güneşli hava, doğal mob kapalı, eşya koruma açık.",
             "Auto setup: Clean Void world, noon clear sky, natural mob spawn off, keepInventory on."
         );
-        ctx.drawText(tr, trim(tr, info, panelW - 32), px + 16, lblY + 24, 0xFF828292, false);
+        HypeUiTheme.drawMetricWell(ctx, px + 16, lblY + 23, panelW - 32, 16);
+        ctx.drawText(tr, trim(tr, info, panelW - 42), px + 21, lblY + 27, 0xFF8C8C9E, false);
 
         for (Element child : host.hype$asScreen().children()) {
             if (child instanceof Drawable drawable) {
