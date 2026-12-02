@@ -162,6 +162,12 @@ public class HudEditorScreen extends Screen {
             if (wl != null) {
                 wl.scale = Math.max(0.6f, Math.min(1.8f, wl.scale + (float) (verticalAmount * 0.05)));
                 ConfigManager.get().saveConfig();
+                HypePixelParticles.spawnBurst(
+                    HypePixelParticles.CHANNEL_UI,
+                    mouseX, mouseY, 4,
+                    new int[]{HypeUiTheme.accentWarn(), 0xFFF8F8FA},
+                    12.0, 34.0, 15.0, 0.35, HypePixelParticles.Shape.SPARK
+                );
                 return true;
             }
         }
@@ -227,9 +233,23 @@ public class HudEditorScreen extends Screen {
         String active = draggingId != null ? draggingId : hitTest(mouseX, mouseY);
         if (active != null && lastBounds.containsKey(active)) {
             int[] b = lastBounds.get(active);
-            HypeUiTheme.drawChamferedBorder(ctx, b[0] - 2, b[1] - 2, b[2] + 4, b[3] + 4, 3, HypeUiTheme.accentWarn());
+            int bx0 = b[0] - 2;
+            int by0 = b[1] - 2;
+            int bw0 = b[2] + 4;
+            int bh0 = b[3] + 4;
+            HypeUiTheme.drawChamferedBorder(ctx, bx0, by0, bw0, bh0, 3, HypeUiTheme.accentWarn());
+            // Crisp 4-corner pixel reticle ticks
+            int rCol = draggingId != null ? 0xFFF8F8FA : HypeUiTheme.accentWarn();
+            ctx.fill(bx0 - 2, by0 - 2, bx0 + 3, by0 - 1, rCol);
+            ctx.fill(bx0 - 2, by0 - 2, bx0 - 1, by0 + 3, rCol);
+            ctx.fill(bx0 + bw0 - 3, by0 - 2, bx0 + bw0 + 2, by0 - 1, rCol);
+            ctx.fill(bx0 + bw0 + 1, by0 - 2, bx0 + bw0 + 2, by0 + 3, rCol);
+            ctx.fill(bx0 - 2, by0 + bh0 + 1, bx0 + 3, by0 + bh0 + 2, rCol);
+            ctx.fill(bx0 - 2, by0 + bh0 - 3, bx0 - 1, by0 + bh0 + 2, rCol);
+            ctx.fill(bx0 + bw0 - 3, by0 + bh0 + 1, bx0 + bw0 + 2, by0 + bh0 + 2, rCol);
+            ctx.fill(bx0 + bw0 + 1, by0 + bh0 - 3, bx0 + bw0 + 2, by0 + bh0 + 2, rCol);
             if (draggingId != null) {
-                HypeUiTheme.drawAnimatedMarqueeBorder(ctx, b[0] - 2, b[1] - 2, b[2] + 4, b[3] + 4, System.currentTimeMillis(), 0xFFF8F8FA);
+                HypeUiTheme.drawAnimatedMarqueeBorder(ctx, bx0, by0, bw0, bh0, System.currentTimeMillis(), 0xFFF8F8FA);
             }
             HypeConfig.WidgetLayout wl = ConfigManager.get().config().hud.widgets.get(active);
             if (wl != null) {
@@ -261,6 +281,7 @@ public class HudEditorScreen extends Screen {
         HypeUiTheme.drawStudioCard(ctx, barX - 4, this.height - 34, barW + 8, 28, HypeUiTheme.bg(), HypeUiTheme.border(), 0, true);
 
         super.render(ctx, mouseX, mouseY, delta);
+        HypePixelParticles.spawnAmbientMotes(HypePixelParticles.CHANNEL_UI, this.width, this.height, 14, new int[]{HypeUiTheme.accentWarn(), HypeUiTheme.accentPositive(), 0xFF64647A});
         HypePixelParticles.tickAndRender(ctx, HypePixelParticles.CHANNEL_UI);
         for (FlatButton b : toolbarButtons) {
             if (b.visible && b.isHovered() && b.getTooltipText() != null && !b.getTooltipText().isBlank()) {
