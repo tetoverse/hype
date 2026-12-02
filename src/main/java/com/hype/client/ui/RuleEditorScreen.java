@@ -315,7 +315,7 @@ public class RuleEditorScreen extends Screen {
         int py = (this.height - panelH) / 2;
 
         HypeUiTheme.drawStudioCard(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentWarn(), true);
-        ctx.fill(px + 3, py + 1, px + panelW - 1, py + 28, HypeUiTheme.panel());
+        ctx.fill(px + 3, py + 2, px + panelW - 2, py + 28, HypeUiTheme.panel());
         TitleScreenStudioHelper.drawBrandHeaderLogo(ctx, px + 12, py + 8, false);
         String statusStr = draft.enabled ? "ON" : "OFF";
         String actStr = draft.actions.size() + " " + HypeText.tr("aksiyon", "act");
@@ -349,6 +349,7 @@ public class RuleEditorScreen extends Screen {
         for (FlatButton fb : footerButtons) {
             fb.render(ctx, mouseX, mouseY, delta);
         }
+        HypePixelParticles.tickAndRender(ctx, HypePixelParticles.CHANNEL_UI);
         if (form != null) {
             form.renderTooltips(ctx, mouseX, mouseY, this.width, this.height);
         }
