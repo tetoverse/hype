@@ -90,6 +90,17 @@ public abstract class ExplosionMixin {
         }
 
         PitArenaManager pit = PitArenaManager.get();
+        if (pit.isArenaBuilt()
+            && pit.isArenaWorld(this.world)
+            && pit.isShieldActive()
+            && pit.isNearArena(this.x, this.y, this.z, 24.0)) {
+            this.affectedBlocks.clear();
+            if (this.world instanceof ServerWorld sw) {
+                pit.onShieldDeflect(sw, this.x, this.y, this.z);
+            }
+            return;
+        }
+
         boolean nearArena = pit.isArenaBuilt()
             && pit.isArenaWorld(this.world)
             && ConfigManager.get().config().pit.protectArena
@@ -100,19 +111,17 @@ public abstract class ExplosionMixin {
             }
         }
 
-        if (this.hype$meta != null
-            && this.world instanceof ServerWorld sw
-            && !this.hype$meta.senderName().isBlank()
-            && !this.affectedBlocks.isEmpty()) {
+        if (this.hype$meta != null && this.world instanceof ServerWorld sw) {
             int destroyed = 0;
             for (BlockPos p : this.affectedBlocks) {
                 if (!sw.getBlockState(p).isAir()) {
                     destroyed++;
                 }
             }
-            if (destroyed > 0) {
+            if (destroyed > 0 && !this.hype$meta.senderName().isBlank()) {
                 pit.recordBlocksDestroyed(sw, this.hype$meta.senderName(), this.hype$meta.senderAvatarUrl(), destroyed);
             }
+            pit.onTrackedTntDetonated(sw, this.x, this.y, this.z, this.hype$meta, destroyed);
         }
     }
 }

@@ -22,7 +22,9 @@ public final class HypeTntTracker {
         int impactFuseTicks,
         int pitFloorY,
         AtomicBoolean landedTriggered,
-        long createdAtMs
+        long createdAtMs,
+        PitArenaManager.TntType tntType,
+        boolean subMunition
     ) {}
 
     private static final Map<UUID, TntMeta> TRACKED = new ConcurrentHashMap<>();
@@ -30,7 +32,8 @@ public final class HypeTntTracker {
     private HypeTntTracker() {}
 
     public static void track(UUID uuid, float power, boolean noBlockDamage, boolean pitProtected, boolean damagePlayers) {
-        trackPit(uuid, power, noBlockDamage, pitProtected, damagePlayers, "", "", false, 18, 0);
+        trackPitTyped(uuid, power, noBlockDamage, pitProtected, damagePlayers, "", "", false, 18, 0,
+            PitArenaManager.TntType.NORMAL, false);
     }
 
     public static void trackPit(
@@ -45,6 +48,24 @@ public final class HypeTntTracker {
         int impactFuseTicks,
         int pitFloorY
     ) {
+        trackPitTyped(uuid, power, noBlockDamage, pitProtected, damagePlayers, senderName, senderAvatarUrl,
+            waitsForLanding, impactFuseTicks, pitFloorY, PitArenaManager.TntType.NORMAL, false);
+    }
+
+    public static void trackPitTyped(
+        UUID uuid,
+        float power,
+        boolean noBlockDamage,
+        boolean pitProtected,
+        boolean damagePlayers,
+        String senderName,
+        String senderAvatarUrl,
+        boolean waitsForLanding,
+        int impactFuseTicks,
+        int pitFloorY,
+        PitArenaManager.TntType tntType,
+        boolean subMunition
+    ) {
         if (uuid == null) return;
         TRACKED.put(uuid, new TntMeta(
             power,
@@ -57,7 +78,9 @@ public final class HypeTntTracker {
             Math.max(4, impactFuseTicks),
             pitFloorY,
             new AtomicBoolean(false),
-            System.currentTimeMillis()
+            System.currentTimeMillis(),
+            tntType == null ? PitArenaManager.TntType.NORMAL : tntType,
+            subMunition
         ));
         if (TRACKED.size() > 1000) {
             long cutoff = System.currentTimeMillis() - 120_000L;
