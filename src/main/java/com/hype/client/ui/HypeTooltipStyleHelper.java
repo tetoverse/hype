@@ -18,26 +18,25 @@ public final class HypeTooltipStyleHelper {
         int iw = Math.max(8, width + 6);
         int ih = Math.max(8, height + 6);
 
-        int bg = 0xF0121217;
-        int outer = 0xFF0A0A0E;
+        int bg = 0xF2121217;
+        int outer = 0xE007070A;
         int border = HypeUiTheme.border();
         int topAccent = HypeUiTheme.accentLive();
+        int cut = (iw >= 14 && ih >= 14) ? 2 : 1;
 
-        // Outer silhouette + vertical/horizontal side strips matching MC tooltip geometry
-        ctx.fill(ix, iy - 1, ix + iw, iy + ih + 1, z, bg);
-        ctx.fill(ix - 1, iy, ix + iw + 1, iy + ih, z, bg);
+        // Chamfered pixel silhouette + matte studio fill + crisp 1px chamfered border
+        HypeUiTheme.drawChamferedRectZ(ctx, ix - 1, iy - 1, iw + 2, ih + 2, cut + 1, z, outer);
+        HypeUiTheme.drawChamferedRectZ(ctx, ix, iy, iw, ih, cut, z, bg);
+        HypeUiTheme.drawChamferedBorderZ(ctx, ix, iy, iw, ih, cut, z, border);
 
-        // Crisp 1px outer dark edge + hairline studio border
-        ctx.fill(ix - 1, iy - 1, ix + iw + 1, iy, z, outer);
-        ctx.fill(ix - 1, iy + ih, ix + iw + 1, iy + ih + 1, z, outer);
-        ctx.fill(ix - 1, iy, ix, iy + ih, z, outer);
-        ctx.fill(ix + iw, iy, ix + iw + 1, iy + ih, z, outer);
-
-        // Inner hairline frame
-        ctx.fill(ix, iy, ix + iw, iy + 1, z, topAccent);
-        ctx.fill(ix, iy + ih - 1, ix + iw, iy + ih, z, border);
-        ctx.fill(ix, iy + 1, ix + 1, iy + ih - 1, z, border);
-        ctx.fill(ix + iw - 1, iy + 1, ix + iw, iy + ih - 1, z, border);
+        // Top highlight hairline & left accent rail inside chamfered bounds
+        if (iw > cut * 2 + 2) {
+            ctx.fill(ix + cut, iy, ix + iw - cut, iy + 1, z, topAccent);
+            ctx.fill(ix + cut + 1, iy + 1, ix + iw - cut - 1, iy + 2, z, 0x1EFFFFFF);
+        }
+        if (ih > cut * 2 + 2) {
+            ctx.fill(ix, iy + cut, ix + 2, iy + ih - cut, z, topAccent);
+        }
         return true;
     }
 }
