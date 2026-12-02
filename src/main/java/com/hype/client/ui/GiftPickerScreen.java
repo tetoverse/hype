@@ -129,7 +129,7 @@ public class GiftPickerScreen extends Screen {
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
         int next = scrollY - (int) Math.round(verticalAmount * 22.0);
-        scrollY = Math.max(0, lastMaxScroll > 0 ? Math.min(lastMaxScroll, next) : next);
+        scrollY = Math.max(0, Math.min(Math.max(0, lastMaxScroll), next));
         return true;
     }
 
