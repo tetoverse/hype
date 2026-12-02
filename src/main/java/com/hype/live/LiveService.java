@@ -366,8 +366,9 @@ public final class LiveService {
             if (cfg.hud.goalAutoRepeat) {
                 state.pushFeed("GOAL: " + currentTarget, 2);
                 enqueueMatches(LiveEvent.goalReached(), cfg);
-                long step = Math.max(1, cfg.hud.goalTarget);
-                goalCycleIndex = (int) (currentGoalProgress / step) + 1;
+                long step = Math.max(1L, cfg.hud.goalTarget);
+                long cycles = Math.max(0L, currentGoalProgress / step);
+                goalCycleIndex = cycles >= Integer.MAX_VALUE ? Integer.MAX_VALUE : (int) (cycles + 1L);
             } else if (!goalTriggeredThisCycle) {
                 goalTriggeredThisCycle = true;
                 state.pushFeed("GOAL: " + currentTarget, 2);

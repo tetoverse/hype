@@ -3,19 +3,19 @@ package com.hype.live;
 import com.hype.config.ActionSpec;
 import com.hype.config.HypeConfig;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ConcurrentLinkedDeque;
 
 /**
  * Lag-safe rate-limited queue draining actions on server ticks without freezing the game.
  */
 public class ActionQueue {
-    private final ConcurrentLinkedDeque<QueuedAction> queue = new ConcurrentLinkedDeque<>();
+    private final ArrayDeque<QueuedAction> queue = new ArrayDeque<>();
     private double actionBudget = 0.0;
     private double tntBudget = 0.0;
 
-    public void enqueue(QueuedAction action, int maxQueueSize) {
+    public synchronized void enqueue(QueuedAction action, int maxQueueSize) {
         if (action == null || action.spec() == null) return;
         int cap = Math.max(10, maxQueueSize);
         while (queue.size() >= cap) {
@@ -24,18 +24,19 @@ public class ActionQueue {
         queue.addLast(action);
     }
 
-    public List<QueuedAction> drainTick(HypeConfig.SystemConfig sysConfig, double dtSeconds) {
+    public synchronized List<QueuedAction> drainTick(HypeConfig.SystemConfig sysConfig, double dtSeconds) {
         List<QueuedAction> out = new ArrayList<>();
-        if (queue.isEmpty()) {
-            actionBudget = Math.min(sysConfig.maxActionsPerSecond, actionBudget + sysConfig.maxActionsPerSecond * dtSeconds);
-            tntBudget = Math.min(sysConfig.maxTntPerSecond, tntBudget + sysConfig.maxTntPerSecond * dtSeconds);
+        if (sysConfig == null) {
             return out;
         }
-
+        double dt = Math.max(0.0, dtSeconds);
         double maxAct = Math.max(1, sysConfig.maxActionsPerSecond);
         double maxTnt = Math.max(1, sysConfig.maxTntPerSecond);
-        actionBudget = Math.min(maxAct, actionBudget + maxAct * dtSeconds);
-        tntBudget = Math.min(maxTnt, tntBudget + maxTnt * dtSeconds);
+        actionBudget = Math.min(maxAct, actionBudget + maxAct * dt);
+        tntBudget = Math.min(maxTnt, tntBudget + maxTnt * dt);
+        if (queue.isEmpty()) {
+            return out;
+        }
 
         List<QueuedAction> deferredTnt = new ArrayList<>();
         QueuedAction remainderToRequeue = null;
@@ -80,21 +81,21 @@ public class ActionQueue {
         return out;
     }
 
-    public int getPendingCount() {
+    public synchronized int getPendingCount() {
         return queue.size();
     }
 
-    public int getPendingTntCount() {
+    public synchronized int getPendingTntCount() {
         int count = 0;
         for (QueuedAction qa : queue) {
-            if (qa.spec().type.isTntAction()) {
+            if (qa.spec() != null && qa.spec().type != null && qa.spec().type.isTntAction()) {
                 count += Math.max(1, qa.spec().intValue);
             }
         }
         return count;
     }
 
-    public void clear() {
+    public synchronized void clear() {
         queue.clear();
     }
 }
