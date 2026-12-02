@@ -19,7 +19,8 @@ public final class HypePixelParticles {
         STAR,
         DIAMOND,
         HEART,
-        CONFETTI
+        CONFETTI,
+        RING
     }
 
     public static final class Particle {
@@ -128,6 +129,31 @@ public final class HypePixelParticles {
         }
     }
 
+    /**
+     * Spawns an expanding stepped-pixel shockwave ring plus optional radial sparks.
+     */
+    public static void spawnRadialRing(
+        String channel,
+        double cx,
+        double cy,
+        int maxRadiusPx,
+        int ringColor,
+        int sparkCount,
+        int[] sparkPalette,
+        double lifeSec
+    ) {
+        spawn(channel, new Particle(cx, cy, 0.0, 0.0, 0.0, 0.0, ringColor, Math.max(4, maxRadiusPx), lifeSec, Shape.RING));
+        if (sparkCount > 0 && sparkPalette != null && sparkPalette.length > 0) {
+            ThreadLocalRandom rng = ThreadLocalRandom.current();
+            for (int i = 0; i < sparkCount; i++) {
+                double angle = (Math.PI * 2.0 * i) / sparkCount + rng.nextDouble(-0.18, 0.18);
+                double speed = rng.nextDouble(28.0, 62.0);
+                int col = sparkPalette[i % sparkPalette.length];
+                spawn(channel, new Particle(cx, cy, Math.cos(angle) * speed, Math.sin(angle) * speed, 15.0, 1.8, col, 1, lifeSec * 0.9, Shape.STAR));
+            }
+        }
+    }
+
     public static void spawnAmbientMotes(String channel, int screenW, int screenH, int targetCount, int[] palette) {
         if (palette == null || palette.length == 0 || screenW <= 10 || screenH <= 10) return;
         List<Particle> list = listFor(channel);
@@ -224,6 +250,17 @@ public final class HypePixelParticles {
                         ctx.fill(ix, iy, ix + 1, iy + 1, HypeUiTheme.withAlpha(0xFFF8F8FA, alpha));
                     }
                     case HEART -> HypeUiTheme.drawPixelHeart(ctx, ix - 2, iy - 2, col);
+                    case RING -> {
+                        int r = Math.max(2, (int) Math.round(p.size * prog));
+                        // Stepped 8-point pixel diamond/octagon ring
+                        for (int dx = -r; dx <= r; dx++) {
+                            int dy = r - Math.abs(dx);
+                            ctx.fill(ix + dx, iy - dy, ix + dx + 1, iy - dy + 1, col);
+                            if (dy != 0) {
+                                ctx.fill(ix + dx, iy + dy, ix + dx + 1, iy + dy + 1, col);
+                            }
+                        }
+                    }
                 }
             }
         }
