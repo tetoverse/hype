@@ -255,6 +255,20 @@ public class SettingsForm {
         cursorY += 24;
     }
 
+    public void palettePreviewRow(String label, List<Supplier<String>> hexSuppliers) {
+        rowBands.add(new RowBand(cursorY - 1, 22));
+        labels.add(new LabelItem(cursorY + 6, Math.max(20, width - 170), () -> label, HypeUiTheme::textSecondary, false));
+        int count = hexSuppliers == null ? 0 : hexSuppliers.size();
+        int totalW = count * 20 - 4;
+        int sx = x + width - Math.max(20, totalW) - 8;
+        if (hexSuppliers != null) {
+            for (int i = 0; i < count; i++) {
+                swatches.add(new SwatchItem(cursorY + 2, sx + i * 20, hexSuppliers.get(i)));
+            }
+        }
+        cursorY += 24;
+    }
+
     public void renderLabels(DrawContext ctx) {
         for (int i = 0; i < rowBands.size(); i++) {
             RowBand rb = rowBands.get(i);
