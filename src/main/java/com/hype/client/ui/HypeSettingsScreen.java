@@ -1538,15 +1538,14 @@ public class HypeSettingsScreen extends Screen {
         int pillX = px + sideW + 28 + this.textRenderer.getWidth(tabTitle);
         boolean hasToast = System.currentTimeMillis() < toastUntilMs && !toastMsg.isBlank();
         if (!hasToast && pillX + this.textRenderer.getWidth(modeLabel) + 20 < px + panelW) {
-            pillX += HypeUiTheme.drawPill(ctx, this.textRenderer, pillX, py + 8, modeLabel, 0xFF1F1F27, HypeUiTheme.border(), HypeUiTheme.textSecondary()) + 4;
+            pillX += HypeUiTheme.drawHexPill(ctx, this.textRenderer, pillX, py + 7, modeLabel, 0xFF1F1F27, HypeUiTheme.border(), HypeUiTheme.textSecondary()) + 4;
             String liveBadge = live ? ("LIVE • " + liveSt.getViewers()) : "OFFLINE";
             int lbW = this.textRenderer.getWidth(liveBadge) + 12;
             if (pillX + lbW + 8 < px + panelW) {
-                HypeUiTheme.drawPixelHexBadge(ctx, pillX, py + 7, lbW, 13,
+                HypeUiTheme.drawHexPill(ctx, this.textRenderer, pillX, py + 7, liveBadge,
                     live ? 0xFF33181C : 0xFF181820,
-                    live ? HypeUiTheme.accentLive() : HypeUiTheme.border());
-                ctx.drawText(this.textRenderer, liveBadge, pillX + 6, py + 10,
-                    live ? HypeUiTheme.textPrimary() : HypeUiTheme.textSecondary(), false);
+                    live ? HypeUiTheme.accentLive() : HypeUiTheme.border(),
+                    live ? HypeUiTheme.textPrimary() : HypeUiTheme.textSecondary());
             }
         }
         if (hasToast) {
