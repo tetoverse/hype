@@ -254,4 +254,24 @@ class VisualOverhaulTest {
             }
         }
     }
+
+    @Test
+    void uiScreensUseStudioTextFieldAndThemeColorHelpersHandleEdgeCases() throws IOException {
+        assertEquals(0xFF141417, com.hype.client.ui.HypeUiTheme.parseHex(null, 0x141417));
+        assertEquals(0xFF141417, com.hype.client.ui.HypeUiTheme.parseHex("invalid", 0x141417));
+        assertEquals(0xFFC94040, com.hype.client.ui.HypeUiTheme.parseHex("#C94040", 0x141417));
+        assertEquals(0x80C94040, com.hype.client.ui.HypeUiTheme.parseHex("80C94040", 0x141417));
+        assertEquals(0x00141417, com.hype.client.ui.HypeUiTheme.withAlpha(0xFF141417, -0.5f));
+        assertEquals(0xFF141417, com.hype.client.ui.HypeUiTheme.withAlpha(0xFF141417, 2.0f));
+
+        Path uiDir = Path.of("src/main/java/com/hype/client/ui");
+        try (Stream<Path> s = Files.walk(uiDir)) {
+            for (Path p : s.filter(p -> p.toString().endsWith(".java")).toList()) {
+                if (p.getFileName().toString().equals("StudioTextField.java")) continue;
+                String src = Files.readString(p, StandardCharsets.UTF_8);
+                assertFalse(src.contains("new TextFieldWidget("),
+                    "UI screens should use StudioTextField instead of raw TextFieldWidget: " + p);
+            }
+        }
+    }
 }
