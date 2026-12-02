@@ -156,6 +156,7 @@ public class RuleEngine {
         ActionSpec copy = spec.copy();
         switch (spec.type) {
             case SPAWN_TNT_NORMAL, SPAWN_TNT_FAST, SPAWN_TNT_MEGA, SPAWN_TNT_RAIN,
+                 SPAWN_TNT_CLUSTER, SPAWN_TNT_DRILL, SPAWN_TNT_NUKE,
                  PIT_FILL_BLOCKS, PIT_REMOVE_BLOCKS, PARKOUR_SAFE_TNT ->
                 copy.intValue = Math.max(1, spec.intValue) * multiplier;
             default -> {

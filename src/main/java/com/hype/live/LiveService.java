@@ -137,6 +137,11 @@ public final class LiveService {
         handleIncomingEvent(LiveEvent.comment(u, "sim://" + u, text));
     }
 
+    public void simulateJoin(String user) {
+        String u = (user == null || user.isBlank()) ? "SimViewer" : user;
+        handleIncomingEvent(LiveEvent.join(u, "sim://" + u));
+    }
+
     public void testRule(HypeRule rule) {
         if (rule == null || rule.actions == null) return;
         HypeConfig cfg = ConfigManager.get().config();
@@ -188,6 +193,7 @@ public final class LiveService {
         HypeConfig cfg = ConfigManager.get().config();
 
         updateLatestAvatarIfConfigured(event, cfg.pit);
+        recordPodiumSupporter(event, cfg);
         List<QueuedAction> matched = enqueueMatches(event, cfg);
         updateStatsAndFeed(event, matched, cfg);
         if (event.type() == LiveEventType.GIFT
@@ -225,18 +231,37 @@ public final class LiveService {
                         av,
                         isSpotlight,
                         dur,
-                        Math.max(1, cfg.hud.giftAlertMaxCards)
+                        Math.max(1, cfg.hud.giftAlertMaxCards),
+                        cfg.hud.giftComboWindowMs
                     );
                 }
             }
             case LIKE -> {
                 state.addLikes(event.count());
-                state.pushFeed(event.effectiveName() + " +" + event.count() + " like", av, 1);
+                String msg = "+" + event.count() + HypeText.tr(" beğeni", " like");
+                state.pushFeed(event.effectiveName() + " " + msg, av, 1);
+                String actionSummary = summarizeQueuedActions(matched);
+                state.pushGiftAlert(event.effectiveName(), msg, actionSummary, 0, av, false, 2.0f, Math.max(1, cfg.hud.giftAlertMaxCards), 0);
             }
-            case FOLLOW -> state.pushFeed(event.effectiveName() + " +follow", av, 1);
-            case SHARE -> state.pushFeed(event.effectiveName() + " +share", av, 1);
-            case COMMENT -> state.pushFeed(event.effectiveName() + ": " + trimText(event.commentText(), 24), av, 0);
-            case JOIN -> state.pushFeed(event.effectiveName() + " joined", av, 0);
+            case FOLLOW -> {
+                String msg = HypeText.tr("Takip Etti!", "Followed!");
+                state.pushFeed(event.effectiveName() + HypeText.tr(" +takip", " +follow"), av, 1);
+                String actionSummary = summarizeQueuedActions(matched);
+                state.pushGiftAlert(event.effectiveName(), msg, actionSummary, 0, av, false, 2.2f, Math.max(1, cfg.hud.giftAlertMaxCards), 0);
+            }
+            case SHARE -> {
+                String msg = HypeText.tr("Yayını Paylaştı!", "Shared Stream!");
+                state.pushFeed(event.effectiveName() + HypeText.tr(" +paylaşım", " +share"), av, 1);
+                String actionSummary = summarizeQueuedActions(matched);
+                state.pushGiftAlert(event.effectiveName(), msg, actionSummary, 0, av, false, 2.0f, Math.max(1, cfg.hud.giftAlertMaxCards), 0);
+            }
+            case COMMENT -> {
+                String txt = trimText(event.commentText(), 28);
+                state.pushFeed(event.effectiveName() + ": " + trimText(event.commentText(), 24), av, 0);
+                String actionSummary = summarizeQueuedActions(matched);
+                state.pushGiftAlert(event.effectiveName(), txt, actionSummary, 0, av, false, 2.2f, Math.max(1, cfg.hud.giftAlertMaxCards), 0);
+            }
+            case JOIN -> state.pushFeed(event.effectiveName() + HypeText.tr(" katıldı", " joined"), av, 0);
             default -> {
             }
         }
@@ -262,14 +287,22 @@ public final class LiveService {
                 case SPAWN_TNT_FAST -> cnt + "x " + (tr ? "Hızlı TNT" : "Fast TNT");
                 case SPAWN_TNT_MEGA -> (cnt > 1 ? cnt + "x " : "") + "MEGA TNT";
                 case SPAWN_TNT_RAIN -> (cnt > 1 ? cnt + "x " : "") + (tr ? "TNT Yağmuru" : "TNT Rain");
+                case SPAWN_TNT_CLUSTER -> (cnt > 1 ? cnt + "x " : "") + (tr ? "Küme TNT" : "Cluster TNT");
+                case SPAWN_TNT_DRILL -> (cnt > 1 ? cnt + "x " : "") + (tr ? "Matkap TNT" : "Drill TNT");
+                case SPAWN_TNT_NUKE -> (cnt > 1 ? cnt + "x " : "") + (tr ? "Nükleer TNT" : "Nuke TNT");
                 case PIT_FILL_BLOCKS -> "+" + cnt + " " + (tr ? "Blok" : "Blocks");
                 case PIT_REMOVE_BLOCKS -> "-" + cnt + " " + (tr ? "Blok" : "Blocks");
+                case PIT_SHIELD -> tr ? "Enerji Kalkanı" : "Energy Shield";
+                case PIT_DEFUSE_TNT -> tr ? "TNT İmha" : "Defuse TNT";
+                case PIT_WELCOME_SPARK -> tr ? "Hoş Geldin" : "Welcome";
                 case PARKOUR_KNOCKBACK -> tr ? "İtme" : "Knockback";
                 case PARKOUR_GLASS_WALL -> tr ? "Cam Duvar" : "Glass Wall";
                 case PARKOUR_VANISH_UNDER -> tr ? "Blok Sil" : "Vanish";
                 case PARKOUR_ICE_FLOOR -> tr ? "Buz Zemin" : "Ice Floor";
                 case PARKOUR_EFFECT -> (spec.stringValue == null || spec.stringValue.isBlank()) ? "Efekt" : spec.stringValue.toUpperCase(Locale.ROOT);
                 case PARKOUR_SAFE_TNT -> cnt + "x Safe TNT";
+                case PARKOUR_GOLDEN_BRIDGE -> tr ? "Altın Köprü" : "Gold Bridge";
+                case PARKOUR_WELCOME_SPARK -> tr ? "Hoş Geldin" : "Welcome";
                 case FIREWORK -> tr ? "Havai Fişek" : "Firework";
                 default -> spec.type.label(tr);
             };
@@ -290,6 +323,24 @@ public final class LiveService {
             state.setLatestAvatar(event.effectiveName(), event.avatarUrl());
         } else if (shouldUpdate && state.getLatestAvatarUrl().isBlank()) {
             state.setLatestAvatar(event.effectiveName(), "sim://" + event.effectiveName());
+        }
+    }
+
+    private static void recordPodiumSupporter(LiveEvent event, HypeConfig cfg) {
+        if (cfg.system.activeGameMode != GameModeType.PIT_TNT) return;
+        int weight = switch (event.type()) {
+            case GIFT -> Math.max(1, event.totalCoins());
+            case LIKE -> Math.max(1, event.count());
+            case FOLLOW -> 5;
+            case SHARE -> 3;
+            case COMMENT -> 1;
+            default -> 0;
+        };
+        if (weight > 0) {
+            String av = (event.avatarUrl() != null && !event.avatarUrl().isBlank())
+                ? event.avatarUrl()
+                : ("sim://" + event.effectiveName());
+            com.hype.game.pit.PitArenaManager.get().recordLiveSupporter(event.effectiveName(), av, weight);
         }
     }
 
