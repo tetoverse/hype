@@ -171,7 +171,7 @@ public class HypeSettingsScreen extends Screen {
                     clearAndInit();
                 },
                 () -> activeTab == tab
-            ).icon(tab.icon);
+            ).icon(tab.icon).tooltip(HypeText.get(tab.key));
             if (tab == Tab.CONNECTION) {
                 if (pendingQ > 0) {
                     tb.badge(String.valueOf(pendingQ), 0xFF2B2416, HypeUiTheme.accentWarn());
@@ -194,7 +194,8 @@ public class HypeSettingsScreen extends Screen {
                 ConfigManager.get().saveConfig();
                 MinecraftClient.getInstance().setScreen(parent);
             }
-        ).accent(HypeUiTheme.accentPositive());
+        ).accent(HypeUiTheme.accentPositive())
+         .tooltip(HypeText.tr("Ayarları kaydet ve kapat", "Save settings and close"));
         addDrawableChild(closeBtn);
         chromeButtons.add(closeBtn);
 
@@ -1433,6 +1434,7 @@ public class HypeSettingsScreen extends Screen {
             }
         }
         if (form != null && !form.isInsideViewport(mouseX, mouseY)) {
+            setFocused(null);
             return false;
         }
         if (form != null && form.handleMouseClicked(mouseX, mouseY, button)) {
@@ -1525,7 +1527,8 @@ public class HypeSettingsScreen extends Screen {
             }
         }
         if (hasToast) {
-            int maxToastW = Math.max(40, panelW - sideW - 118);
+            int titleEnd = px + sideW + 26 + this.textRenderer.getWidth(tabTitle);
+            int maxToastW = Math.max(40, (px + panelW - 8) - titleEnd - 12);
             String shownToast = this.textRenderer.getWidth(toastMsg) <= maxToastW
                 ? toastMsg
                 : this.textRenderer.trimToWidth(toastMsg, Math.max(24, maxToastW - 6)) + "..";
@@ -1548,6 +1551,17 @@ public class HypeSettingsScreen extends Screen {
         // Sidebar chrome rendered once cleanly outside scissor
         for (FlatButton b : chromeButtons) {
             b.render(ctx, mouseX, mouseY, delta);
+        }
+        boolean showedTip = false;
+        for (FlatButton b : chromeButtons) {
+            if (b.visible && b.isHovered() && b.getTooltipText() != null && !b.getTooltipText().isBlank()) {
+                HypeUiTheme.drawTooltipBox(ctx, this.textRenderer, mouseX, mouseY, this.width, this.height, List.of(b.getTooltipText()), HypeUiTheme.accentLive());
+                showedTip = true;
+                break;
+            }
+        }
+        if (!showedTip && form != null) {
+            form.renderTooltips(ctx, mouseX, mouseY, this.width, this.height);
         }
     }
 }
