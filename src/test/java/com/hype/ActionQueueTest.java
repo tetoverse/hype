@@ -55,4 +55,22 @@ class ActionQueueTest {
         assertEquals(4, tick2.get(0).spec().intValue);
         assertEquals(7, queue.getPendingTntCount());
     }
+
+    @Test
+    void ignoresNullActionTypeWithoutNpe() {
+        ActionQueue queue = new ActionQueue();
+        LiveEvent ev = LiveEvent.follow("User", "");
+        ActionSpec broken = new ActionSpec();
+        broken.type = null;
+        queue.enqueue(new QueuedAction(broken, ev, 1000L), 20);
+        queue.enqueue(new QueuedAction(ActionSpec.simple(ActionType.FIREWORK, 1), ev, 1000L), 20);
+
+        HypeConfig.SystemConfig sys = new HypeConfig.SystemConfig();
+        sys.maxActionsPerSecond = 10;
+        sys.maxTntPerSecond = 10;
+
+        List<QueuedAction> drained = queue.drainTick(sys, 1.0);
+        assertEquals(1, drained.size());
+        assertEquals(ActionType.FIREWORK, drained.get(0).spec().type);
+    }
 }

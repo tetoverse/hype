@@ -16,7 +16,7 @@ public class ActionQueue {
     private double tntBudget = 0.0;
 
     public synchronized void enqueue(QueuedAction action, int maxQueueSize) {
-        if (action == null || action.spec() == null) return;
+        if (action == null || action.spec() == null || action.spec().type == null) return;
         int cap = Math.max(10, maxQueueSize);
         while (queue.size() >= cap) {
             queue.pollFirst();
@@ -43,6 +43,7 @@ public class ActionQueue {
         while (actionBudget >= 1.0 && !queue.isEmpty()) {
             QueuedAction next = queue.pollFirst();
             if (next == null) break;
+            if (next.spec().type == null) continue;
             if (next.spec().type.isTntAction()) {
                 if (tntBudget >= 1.0) {
                     int total = Math.max(1, next.spec().intValue);
