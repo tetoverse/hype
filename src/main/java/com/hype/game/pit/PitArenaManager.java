@@ -1319,9 +1319,9 @@ public final class PitArenaManager {
         String who = (senderName == null || senderName.isBlank()) ? "Viewer" : senderName;
         fillBlocks(world, 1, avatarUrl, who);
         HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
-        double cx = pit.arenaOrigin.x + 1 + pit.width / 2.0;
-        double cy = pit.arenaOrigin.y + pit.height + 1.5;
-        double cz = pit.arenaOrigin.z + 1 + pit.depth / 2.0;
+        double cx = pit.arenaOrigin.x + 1 + clampedWidth(pit) / 2.0;
+        double cy = pit.arenaOrigin.y + clampedHeight(pit) + 1.5;
+        double cz = pit.arenaOrigin.z + 1 + clampedDepth(pit) / 2.0;
         world.spawnParticles(ParticleTypes.CHERRY_LEAVES, cx, cy, cz, 8, 1.2, 0.6, 1.2, 0.02);
         world.playSound(null, BlockPos.ofFloored(cx, cy, cz), SoundEvents.ENTITY_EXPERIENCE_ORB_PICKUP, SoundCategory.MASTER, 0.45f, 1.45f);
         for (ServerPlayerEntity p : world.getPlayers()) {
