@@ -92,17 +92,16 @@ public class RuleEditorScreen extends Screen {
 
         switch (draft.triggerType) {
             case GIFT_NAME -> {
-                form.cycleRow(HypeText.tr("Hediye Seç", "Pick Gift"), () -> draft.giftName + " (" + GiftCatalog.lookupCoins(draft.giftName) + ")", () -> {
-                    int idx = -1;
-                    for (int i = 0; i < GiftCatalog.POPULAR.size(); i++) {
-                        if (GiftCatalog.POPULAR.get(i).name().equalsIgnoreCase(draft.giftName)) {
-                            idx = i;
-                            break;
-                        }
-                    }
-                    draft.giftName = GiftCatalog.POPULAR.get((idx + 1) % GiftCatalog.POPULAR.size()).name();
-                    clearAndInit();
-                });
+                form.buttonRow(List.of(
+                    new SettingsForm.ButtonDef(
+                        HypeText.tr("Katalogdan Seç: ", "Browse Catalog: ") + draft.giftName + " (" + GiftCatalog.lookupCoins(draft.giftName) + "c)",
+                        HypeUiTheme.accentWarn(),
+                        () -> MinecraftClient.getInstance().setScreen(new GiftPickerScreen(this, draft.giftName, picked -> {
+                            draft.giftName = picked;
+                            clearAndInit();
+                        }))
+                    )
+                ));
                 form.stringRow(HypeText.tr("Özel Hediye (* = Hepsi)", "Gift Name (* = Any)"), draft.giftName, 96, v -> draft.giftName = v);
             }
             case GIFT_COIN_RANGE -> {
@@ -153,7 +152,9 @@ public class RuleEditorScreen extends Screen {
             if (act.type == ActionType.TITLE_ANNOUNCE) {
                 form.stringRow("  " + HypeText.tr("Alt Başlık (opsiyonel)", "Subtitle (optional)"), act.stringValue2, 120, v -> act.stringValue2 = v);
             }
-            if (act.type == ActionType.PARKOUR_EFFECT) {
+            if (act.type == ActionType.PARKOUR_EFFECT
+                    || act.type == ActionType.PARKOUR_GOLDEN_BRIDGE
+                    || act.type == ActionType.PIT_SHIELD) {
                 form.intRow("  " + HypeText.tr("Süre (sn)", "Duration (sec)"), () -> act.durationSec, 1, 1, 120, v -> act.durationSec = v);
             }
             if (act.type == ActionType.PARKOUR_KNOCKBACK) {
@@ -230,9 +231,10 @@ public class RuleEditorScreen extends Screen {
     private static boolean needsIntParam(ActionType type) {
         return switch (type) {
             case SPAWN_TNT_NORMAL, SPAWN_TNT_FAST, SPAWN_TNT_MEGA, SPAWN_TNT_RAIN,
+                 SPAWN_TNT_CLUSTER, SPAWN_TNT_DRILL, SPAWN_TNT_NUKE,
                  PIT_FILL_BLOCKS, PIT_REMOVE_BLOCKS, PIT_WIN_DELTA, PIT_LOSE_DELTA,
                  PARKOUR_CHECKPOINT_BACK, PARKOUR_CHECKPOINT_FORWARD, PARKOUR_SAFE_TNT,
-                 SPAWN_MOB, GIVE_ITEM, FIREWORK -> true;
+                 PARKOUR_GOLDEN_BRIDGE, SPAWN_MOB, GIVE_ITEM, FIREWORK -> true;
             default -> false;
         };
     }
