@@ -12,10 +12,11 @@ import io.github.jwdeveloper.tiktok.api.messages.webcast.WebcastSocialMessage;
 import io.github.jwdeveloper.tiktok.client.TikTokLive;
 
 import java.time.Duration;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -35,6 +36,7 @@ public class DirectTikTokProvider implements LiveProvider {
     });
 
     private final AtomicLong generation = new AtomicLong(0);
+    private final Object clientLock = new Object();
     private volatile LiveClient client;
     private volatile Thread connectThread;
     private volatile boolean connected;
@@ -124,21 +126,26 @@ public class DirectTikTokProvider implements LiveProvider {
                     })
                     .onEvent(TikTokUnhandledSocialEvent.class, (lc, ev) -> {
                         if (generation.get() != gen || ev == null) return;
-                        WebcastSocialMessage msg = ev.getData();
-                        if (msg == null) return;
-                        User u = msg.hasUser() ? User.map(msg.getUser()) : null;
-                        String key = (msg.hasCommon() && msg.getCommon().hasDisplayText())
-                            ? msg.getCommon().getDisplayText().getKey()
-                            : "";
-                        String lower = key == null ? "" : key.toLowerCase(Locale.ROOT);
-                        if (lower.contains("follow")) {
-                            listener.onEvent(LiveEvent.follow(userName(u), avatarUrl(u)));
-                        } else if (lower.contains("like")) {
-                            listener.onEvent(LiveEvent.like(userName(u), avatarUrl(u), 1));
-                        } else if (lower.contains("share")) {
-                            listener.onEvent(LiveEvent.share(userName(u), avatarUrl(u)));
-                        } else if (lower.contains("join")) {
-                            listener.onEvent(LiveEvent.join(userName(u), avatarUrl(u)));
+                        try {
+                            WebcastSocialMessage msg = ev.getData();
+                            if (msg == null) return;
+                            User u = (msg.hasUser() && msg.getUser() != null) ? User.map(msg.getUser()) : null;
+                            String key = (msg.hasCommon() && msg.getCommon() != null
+                                && msg.getCommon().hasDisplayText() && msg.getCommon().getDisplayText() != null)
+                                ? msg.getCommon().getDisplayText().getKey()
+                                : "";
+                            String lower = key == null ? "" : key.toLowerCase(Locale.ROOT);
+                            if (lower.contains("follow")) {
+                                listener.onEvent(LiveEvent.follow(userName(u), avatarUrl(u)));
+                            } else if (lower.contains("like")) {
+                                listener.onEvent(LiveEvent.like(userName(u), avatarUrl(u), 1));
+                            } else if (lower.contains("share")) {
+                                listener.onEvent(LiveEvent.share(userName(u), avatarUrl(u)));
+                            } else if (lower.contains("join")) {
+                                listener.onEvent(LiveEvent.join(userName(u), avatarUrl(u)));
+                            }
+                        } catch (Exception e) {
+                            HypeMod.LOGGER.debug("Ignoring malformed TikTokUnhandledSocialEvent: {}", e.getMessage());
                         }
                     });
 
@@ -178,10 +185,12 @@ public class DirectTikTokProvider implements LiveProvider {
                 }
 
                 LiveClient built = builder.build();
-                if (generation.get() != gen) {
-                    return;
+                synchronized (clientLock) {
+                    if (generation.get() != gen) {
+                        return;
+                    }
+                    this.client = built;
                 }
-                this.client = built;
                 built.connect();
             } catch (Exception e) {
                 if (generation.get() != gen) return;
@@ -198,15 +207,19 @@ public class DirectTikTokProvider implements LiveProvider {
 
     @Override
     public void disconnect() {
-        generation.incrementAndGet();
-        connected = false;
-        Thread ct = this.connectThread;
-        this.connectThread = null;
+        LiveClient current;
+        Thread ct;
+        synchronized (clientLock) {
+            generation.incrementAndGet();
+            connected = false;
+            ct = this.connectThread;
+            this.connectThread = null;
+            current = this.client;
+            this.client = null;
+        }
         if (ct != null) {
             ct.interrupt();
         }
-        LiveClient current = this.client;
-        this.client = null;
         if (current != null) {
             executor.submit(() -> {
                 try {
@@ -247,10 +260,24 @@ public class DirectTikTokProvider implements LiveProvider {
      * (single-send streakable, multi-step streakable, and non-streakable) without drops or double counts.
      */
     public static final class StepComboTracker {
-        private final Map<String, Integer> comboProgress = new ConcurrentHashMap<>();
-        private final Set<String> comboFinishedPendingGift = ConcurrentHashMap.newKeySet();
+        private static final int MAX_ENTRIES = 1024;
+        private final Map<String, Integer> comboProgress = new LinkedHashMap<>(64, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<String, Integer> eldest) {
+                return size() > MAX_ENTRIES;
+            }
+        };
+        private final Set<String> comboFinishedPendingGift = Collections.newSetFromMap(
+            new LinkedHashMap<>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {
+                    return size() > MAX_ENTRIES;
+                }
+            }
+        );
 
         public synchronized int onComboEvent(String key, int comboCount, GiftComboStateType state) {
+            if (key == null) return 0;
             int combo = Math.max(1, comboCount);
             if (state == GiftComboStateType.Finished) {
                 int prev = comboProgress.getOrDefault(key, 0);
@@ -264,6 +291,7 @@ public class DirectTikTokProvider implements LiveProvider {
         }
 
         public synchronized int onGiftEvent(String key, int comboCount) {
+            if (key == null) return Math.max(1, comboCount);
             if (comboFinishedPendingGift.remove(key)) {
                 return 0;
             }
