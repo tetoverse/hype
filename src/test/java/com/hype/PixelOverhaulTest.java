@@ -77,7 +77,7 @@ class PixelOverhaulTest {
 
         String btnSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/FlatButton.java"), StandardCharsets.UTF_8);
         assertTrue(btnSrc.contains("drawChamferedRect("), "FlatButton should use pixel-chamfered frames");
-        assertTrue(btnSrc.contains("HypePixelParticles.spawnBurst"), "FlatButton should emit particle burst on click");
+        assertTrue(btnSrc.contains("HypePixelParticles.spawnRadialRing"), "FlatButton should emit radial ring burst on click");
 
         // Every screen hosting FlatButton must tick & render CHANNEL_UI so click bursts never orphan
         for (String screenPath : new String[]{
@@ -123,6 +123,30 @@ class PixelOverhaulTest {
 
         String titleHelperSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/TitleScreenStudioHelper.java"), StandardCharsets.UTF_8);
         assertTrue(titleHelperSrc.contains("drawChamferedRect("), "TitleScreenStudioHelper should use chamfered studio badges");
+
+        assertDoesNotThrow(() -> HypeUiTheme.drawPixelHexBadge(null, 0, 0, 12, 10, 0xFF111116, 0xFFD4A338));
+        assertDoesNotThrow(() -> HypeUiTheme.drawPixelScrollbar(null, 0, 0, 4, 40, 0, 10, 40, 80, false, 0xFFD4A338));
+        assertTrue(formSrc.contains("drawPixelScrollbar("), "SettingsForm should use drawPixelScrollbar");
+        assertTrue(settingsSrc.contains("drawRibbonBanner("), "HypeSettingsScreen should use drawRibbonBanner for toasts");
+        assertTrue(hudSrc.contains("spawnRadialRing("), "HypeHudRenderer should emit radial shockwave rings");
+
+        String giftSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/GiftPickerScreen.java"), StandardCharsets.UTF_8);
+        assertTrue(giftSrc.contains("drawPixelHexBadge("), "GiftPickerScreen should use drawPixelHexBadge for coin pills");
+        assertTrue(giftSrc.contains("drawPixelScrollbar("), "GiftPickerScreen should use drawPixelScrollbar");
+
+        String pitVisSrc = Files.readString(Path.of("src/main/java/com/hype/client/render/PitVisualRenderer.java"), StandardCharsets.UTF_8);
+        assertTrue(pitVisSrc.contains("crestY"), "PitVisualRenderer should render pixel-diamond crest above popups");
+    }
+
+    @Test
+    void radialRingSpawnsAndExpiresCleanly() {
+        HypePixelParticles.clear("test_chan");
+        HypePixelParticles.spawnRadialRing("test_chan", 64.0, 64.0, 20, 0xFFD4A338, 6, new int[]{0xFFD4A338, 0xFFF8F8FA}, 0.5);
+        assertEquals(7, HypePixelParticles.count("test_chan"));
+        for (int i = 0; i < 10; i++) {
+            HypePixelParticles.step("test_chan", 0.08);
+        }
+        assertEquals(0, HypePixelParticles.count("test_chan"));
     }
 
     @Test
