@@ -103,6 +103,9 @@ public final class LicenseManager {
                 currentPayload = verified;
                 state = LicenseState.VALID;
                 statusErrorKey = "";
+            } else {
+                statusErrorKey = "INVALID_SIGNATURE";
+                state = LicenseState.UNLICENSED;
             }
         } else if (!res.networkError) {
             statusErrorKey = res.errorCode;
@@ -191,6 +194,9 @@ public final class LicenseManager {
                         statusErrorKey = "";
                         return;
                     }
+                    statusErrorKey = "INVALID_SIGNATURE";
+                    state = LicenseState.UNLICENSED;
+                    return;
                 }
                 if (res.networkError) {
                     tryOfflineGrace(stored, hwid);

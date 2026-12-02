@@ -17,9 +17,11 @@ import java.util.concurrent.BlockingQueue;
  */
 public final class TtsService {
     private static final TtsService INSTANCE = new TtsService();
+    private static final long FAILURE_BACKOFF_MS = 10_000L;
     private final BlockingQueue<SpeechJob> queue = new ArrayBlockingQueue<>(16);
     private final Object synthLock = new Object();
     private volatile boolean started = false;
+    private volatile long nextRetryAtMs = 0L;
     private volatile Process psProcess;
     private volatile BufferedWriter psStdin;
 
@@ -53,6 +55,7 @@ public final class TtsService {
         if (text == null || text.isBlank()) return;
         String os = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
         if (!os.contains("win")) return;
+        if (System.currentTimeMillis() < nextRetryAtMs) return;
 
         HypeConfig.SystemConfig sys = ConfigManager.get().config().system;
         int maxQ = Math.max(1, Math.min(16, sys.ttsMaxQueue));
@@ -83,12 +86,16 @@ public final class TtsService {
         while (!Thread.currentThread().isInterrupted()) {
             try {
                 SpeechJob job = queue.take();
+                if (System.currentTimeMillis() < nextRetryAtMs) {
+                    continue;
+                }
                 sendToSynth(job);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 break;
             } catch (Exception e) {
                 HypeMod.LOGGER.debug("TTS worker error: {}", e.getMessage());
+                nextRetryAtMs = System.currentTimeMillis() + FAILURE_BACKOFF_MS;
                 closeSynth();
             }
         }
@@ -125,6 +132,7 @@ public final class TtsService {
 
     public void shutdown() {
         queue.clear();
+        nextRetryAtMs = 0L;
         synchronized (synthLock) {
             closeSynth();
         }

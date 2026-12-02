@@ -65,19 +65,22 @@ public final class HwidProvider {
         if (!os.contains("win")) {
             return "";
         }
+        Process p = null;
         try {
-            Process p = new ProcessBuilder(
+            p = new ProcessBuilder(
                 "reg", "query",
                 "HKLM\\SOFTWARE\\Microsoft\\Cryptography",
                 "/v", "MachineGuid"
             ).redirectErrorStream(true).start();
+            String guid = "";
             try (BufferedReader br = new BufferedReader(new InputStreamReader(p.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = br.readLine()) != null) {
                     if (line.contains("MachineGuid")) {
                         String[] parts = line.trim().split("\\s+");
                         if (parts.length > 0) {
-                            return parts[parts.length - 1].trim();
+                            guid = parts[parts.length - 1].trim();
+                            break;
                         }
                     }
                 }
@@ -85,7 +88,12 @@ public final class HwidProvider {
             if (!p.waitFor(2, TimeUnit.SECONDS)) {
                 p.destroyForcibly();
             }
+            return guid;
         } catch (Exception ignored) {
+        } finally {
+            if (p != null && p.isAlive()) {
+                p.destroyForcibly();
+            }
         }
         return "";
     }
