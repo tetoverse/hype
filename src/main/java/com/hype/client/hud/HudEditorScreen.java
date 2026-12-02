@@ -27,6 +27,7 @@ public class HudEditorScreen extends Screen {
     private int dragOffsetX = 0;
     private int dragOffsetY = 0;
     private boolean showVerticalGuide;
+    private final List<FlatButton> toolbarButtons = new ArrayList<>();
 
     public HudEditorScreen(Screen parent) {
         super(Text.literal("hype HUD"));
@@ -47,33 +48,40 @@ public class HudEditorScreen extends Screen {
 
     @Override
     protected void init() {
+        toolbarButtons.clear();
         int barW = Math.min(440, this.width - 16);
         int gap = 4;
         int bw = (barW - gap * 4) / 5;
         int bx = (this.width - barW) / 2;
         int by = this.height - 30;
 
-        addDrawableChild(new FlatButton(bx, by, bw, 20, Text.literal(HypeText.tr("16:9 Yatay", "16:9 Wide")), () -> {
+        FlatButton b1 = new FlatButton(bx, by, bw, 20, Text.literal(HypeText.tr("16:9 Yatay", "16:9 Wide")), () -> {
             ConfigManager.get().config().hud.applyPreset(HypeConfig.HudPreset.HORIZONTAL_16_9);
             ConfigManager.get().saveConfig();
             showVerticalGuide = false;
-        }));
-        addDrawableChild(new FlatButton(bx + (bw + gap), by, bw, 20, Text.literal(HypeText.tr("9:16 Dikey", "9:16 Tall")), () -> {
+        }).tooltip(HypeText.tr("Yatay 16:9 yayın düzenini uygula", "Apply 16:9 horizontal layout"));
+        FlatButton b2 = new FlatButton(bx + (bw + gap), by, bw, 20, Text.literal(HypeText.tr("9:16 Dikey", "9:16 Tall")), () -> {
             ConfigManager.get().config().hud.applyPreset(HypeConfig.HudPreset.VERTICAL_9_16);
             ConfigManager.get().saveConfig();
             showVerticalGuide = true;
-        }));
-        addDrawableChild(new FlatButton(bx + (bw + gap) * 2, by, bw, 20, Text.literal(HypeText.tr("9:16 Çerçeve", "9:16 Frame")), () ->
+        }).tooltip(HypeText.tr("Dikey 9:16 TikTok düzenini uygula", "Apply 9:16 vertical TikTok layout"));
+        FlatButton b3 = new FlatButton(bx + (bw + gap) * 2, by, bw, 20, Text.literal(HypeText.tr("9:16 Çerçeve", "9:16 Frame")), () ->
             showVerticalGuide = !showVerticalGuide, () -> showVerticalGuide
-        ));
-        addDrawableChild(new FlatButton(bx + (bw + gap) * 3, by, bw, 20, Text.literal(HypeText.get("common.reset")), () -> {
+        ).tooltip(HypeText.tr("9:16 güvenli alan kılavuzunu aç/kapat", "Toggle 9:16 safe-frame guide"));
+        FlatButton b4 = new FlatButton(bx + (bw + gap) * 3, by, bw, 20, Text.literal(HypeText.get("common.reset")), () -> {
             ConfigManager.get().config().hud.applyPreset(ConfigManager.get().config().hud.preset);
             ConfigManager.get().saveConfig();
-        }));
-        addDrawableChild(new FlatButton(bx + (bw + gap) * 4, by, bw, 20, Text.literal(HypeText.get("common.save")), () -> {
+        }).tooltip(HypeText.tr("Mevcut düzeni varsayılana sıfırla", "Reset current layout preset"));
+        FlatButton b5 = new FlatButton(bx + (bw + gap) * 4, by, bw, 20, Text.literal(HypeText.get("common.save")), () -> {
             ConfigManager.get().saveConfig();
             MinecraftClient.getInstance().setScreen(parent);
-        }).accent(HypeUiTheme.accentPositive()));
+        }).accent(HypeUiTheme.accentPositive())
+         .tooltip(HypeText.tr("HUD düzenini kaydet ve çık", "Save HUD layout and exit"));
+
+        for (FlatButton b : List.of(b1, b2, b3, b4, b5)) {
+            addDrawableChild(b);
+            toolbarButtons.add(b);
+        }
     }
 
     @Override
@@ -240,5 +248,11 @@ public class HudEditorScreen extends Screen {
         HypeUiTheme.drawStudioCard(ctx, barX - 4, this.height - 34, barW + 8, 28, HypeUiTheme.bg(), HypeUiTheme.border(), 0, true);
 
         super.render(ctx, mouseX, mouseY, delta);
+        for (FlatButton b : toolbarButtons) {
+            if (b.visible && b.isHovered() && b.getTooltipText() != null && !b.getTooltipText().isBlank()) {
+                HypeUiTheme.drawTooltipBox(ctx, this.textRenderer, mouseX, mouseY, this.width, this.height, List.of(b.getTooltipText()), HypeUiTheme.accentPositive());
+                break;
+            }
+        }
     }
 }
