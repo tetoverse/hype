@@ -170,4 +170,15 @@ class PitOverhaulTest {
             assertFalse(src.contains("TitleFadeS2CPacket"), rel + " must not use vanilla TitleFadeS2CPacket");
         }
     }
+
+    @Test
+    void clampedPitDimensionsMatchBuiltArena() {
+        HypeConfig.PitConfig pit = new HypeConfig.PitConfig();
+        pit.width = 99;
+        pit.depth = 1;
+        pit.height = 100;
+        assertEquals(31, PitArenaManager.clampedWidth(pit));
+        assertEquals(3, PitArenaManager.clampedDepth(pit));
+        assertEquals(48, PitArenaManager.clampedHeight(pit));
+    }
 }

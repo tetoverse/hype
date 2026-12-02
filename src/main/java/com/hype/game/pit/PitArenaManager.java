@@ -177,6 +177,18 @@ public final class PitArenaManager {
         return INSTANCE;
     }
 
+    public static int clampedWidth(HypeConfig.PitConfig pit) {
+        return Math.max(3, Math.min(31, pit.width));
+    }
+
+    public static int clampedDepth(HypeConfig.PitConfig pit) {
+        return Math.max(3, Math.min(31, pit.depth));
+    }
+
+    public static int clampedHeight(HypeConfig.PitConfig pit) {
+        return Math.max(3, Math.min(48, pit.height));
+    }
+
     public void loadFromConfig(ServerWorld world) {
         if (world != null) {
             this.arenaWorldKey = world.getRegistryKey();
@@ -185,7 +197,7 @@ public final class PitArenaManager {
         this.arenaBuilt = pit.arenaBuilt;
         this.wins = Math.max(0, pit.savedWins);
         this.losses = Math.max(0, pit.savedLosses);
-        this.totalVolume = Math.max(1, Math.max(3, pit.width) * Math.max(3, pit.depth) * Math.max(3, pit.height));
+        this.totalVolume = Math.max(1, clampedWidth(pit) * clampedDepth(pit) * clampedHeight(pit));
         this.highestFilledY = pit.arenaOrigin.y + 1;
         if (this.remainingTicks <= 0) {
             this.remainingTicks = Math.max(20, pit.roundDurationSec * 20);
@@ -389,11 +401,11 @@ public final class PitArenaManager {
         if (!arenaBuilt || pos == null) return false;
         HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
         int minX = pit.arenaOrigin.x + 1;
-        int maxX = pit.arenaOrigin.x + Math.max(3, pit.width);
+        int maxX = pit.arenaOrigin.x + clampedWidth(pit);
         int minY = pit.arenaOrigin.y + 1;
-        int maxY = pit.arenaOrigin.y + Math.max(3, pit.height);
+        int maxY = pit.arenaOrigin.y + clampedHeight(pit);
         int minZ = pit.arenaOrigin.z + 1;
-        int maxZ = pit.arenaOrigin.z + Math.max(3, pit.depth);
+        int maxZ = pit.arenaOrigin.z + clampedDepth(pit);
         return pos.getX() >= minX && pos.getX() <= maxX
             && pos.getY() >= minY && pos.getY() <= maxY
             && pos.getZ() >= minZ && pos.getZ() <= maxZ;
@@ -420,11 +432,11 @@ public final class PitArenaManager {
         if (!arenaBuilt) return false;
         HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
         double minX = pit.arenaOrigin.x - margin;
-        double maxX = pit.arenaOrigin.x + Math.max(3, pit.width) + 1 + margin;
+        double maxX = pit.arenaOrigin.x + clampedWidth(pit) + 1 + margin;
         double minY = pit.arenaOrigin.y - margin;
-        double maxY = pit.arenaOrigin.y + Math.max(3, pit.height) + pit.platformOffsetY + margin;
+        double maxY = pit.arenaOrigin.y + clampedHeight(pit) + pit.platformOffsetY + margin;
         double minZ = pit.arenaOrigin.z - margin;
-        double maxZ = pit.arenaOrigin.z + Math.max(3, pit.depth) + 1 + margin;
+        double maxZ = pit.arenaOrigin.z + clampedDepth(pit) + 1 + margin;
         return x >= minX && x <= maxX
             && y >= minY && y <= maxY
             && z >= minZ && z <= maxZ;
@@ -946,7 +958,7 @@ public final class PitArenaManager {
         clearPit(world);
         resetRoundDestroyers();
         HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
-        totalVolume = Math.max(1, Math.max(3, pit.width) * Math.max(3, pit.depth) * Math.max(3, pit.height));
+        totalVolume = Math.max(1, clampedWidth(pit) * clampedDepth(pit) * clampedHeight(pit));
         remainingTicks = Math.max(20, pit.roundDurationSec * 20);
         roundEnded = false;
         pendingResetTicks = -1;
@@ -958,9 +970,9 @@ public final class PitArenaManager {
     public void clearPit(ServerWorld world) {
         if (world == null) return;
         HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
-        int w = Math.max(3, pit.width);
-        int d = Math.max(3, pit.depth);
-        int h = Math.max(3, pit.height);
+        int w = clampedWidth(pit);
+        int d = clampedDepth(pit);
+        int h = clampedHeight(pit);
         int ox = pit.arenaOrigin.x;
         int oy = pit.arenaOrigin.y;
         int oz = pit.arenaOrigin.z;
@@ -1019,9 +1031,9 @@ public final class PitArenaManager {
             buildArena(world, any != null ? any.getBlockPos() : BlockPos.ORIGIN);
         }
         HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
-        int w = Math.max(3, pit.width);
-        int d = Math.max(3, pit.depth);
-        int h = Math.max(3, pit.height);
+        int w = clampedWidth(pit);
+        int d = clampedDepth(pit);
+        int h = clampedHeight(pit);
         int ox = pit.arenaOrigin.x;
         int oy = pit.arenaOrigin.y;
         int oz = pit.arenaOrigin.z;
@@ -1059,9 +1071,9 @@ public final class PitArenaManager {
     public int removeBlocks(ServerWorld world, int count) {
         if (world == null || !arenaBuilt) return 0;
         HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
-        int w = Math.max(3, pit.width);
-        int d = Math.max(3, pit.depth);
-        int h = Math.max(3, pit.height);
+        int w = clampedWidth(pit);
+        int d = clampedDepth(pit);
+        int h = clampedHeight(pit);
         int ox = pit.arenaOrigin.x;
         int oy = pit.arenaOrigin.y;
         int oz = pit.arenaOrigin.z;
@@ -1106,9 +1118,9 @@ public final class PitArenaManager {
         int totalToSpawn = Math.max(1, prof.count) * Math.max(1, multiplier);
         totalToSpawn = Math.min(totalToSpawn, 64);
 
-        int w = Math.max(3, pit.width);
-        int d = Math.max(3, pit.depth);
-        int h = Math.max(3, pit.height);
+        int w = clampedWidth(pit);
+        int d = clampedDepth(pit);
+        int h = clampedHeight(pit);
         double centerX = pit.arenaOrigin.x + 1 + w / 2.0;
         double centerZ = pit.arenaOrigin.z + 1 + d / 2.0;
         double capSpawnY = pit.arenaOrigin.y + h + Math.max(3.0, prof.spawnHeight);
@@ -1211,9 +1223,9 @@ public final class PitArenaManager {
         int sec = durationSec > 0 ? durationSec : Math.max(3, pit.shieldDurationSec);
         shieldRemainingTicks = sec * 20;
 
-        int w = Math.max(3, pit.width);
-        int d = Math.max(3, pit.depth);
-        int h = Math.max(3, pit.height);
+        int w = clampedWidth(pit);
+        int d = clampedDepth(pit);
+        int h = clampedHeight(pit);
         int ox = pit.arenaOrigin.x;
         int oy = pit.arenaOrigin.y;
         int oz = pit.arenaOrigin.z;
@@ -1245,9 +1257,9 @@ public final class PitArenaManager {
     private void removeShieldCanopy(ServerWorld world) {
         if (world == null) return;
         HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
-        int w = Math.max(3, pit.width);
-        int d = Math.max(3, pit.depth);
-        int h = Math.max(3, pit.height);
+        int w = clampedWidth(pit);
+        int d = clampedDepth(pit);
+        int h = clampedHeight(pit);
         int canopyY = pit.arenaOrigin.y + h + 2;
         BlockState air = Blocks.AIR.getDefaultState();
         for (int x = 1; x <= w; x++) {
@@ -1274,9 +1286,9 @@ public final class PitArenaManager {
         int ox = pit.arenaOrigin.x;
         int oy = pit.arenaOrigin.y;
         int oz = pit.arenaOrigin.z;
-        int w = Math.max(3, pit.width);
-        int d = Math.max(3, pit.depth);
-        int h = Math.max(3, pit.height);
+        int w = clampedWidth(pit);
+        int d = clampedDepth(pit);
+        int h = clampedHeight(pit);
         Box pitBox = new Box(ox - 2, oy, oz - 2, ox + w + 4.0, oy + h + 38.0, oz + d + 4.0);
         int defused = pendingRainDrops.size() + pendingDrillBlasts.size();
         pendingRainDrops.clear();
@@ -1367,9 +1379,9 @@ public final class PitArenaManager {
 
     private int carveTopInteriorLayers(ServerWorld world, int layerCount) {
         HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
-        int w = Math.max(3, pit.width);
-        int d = Math.max(3, pit.depth);
-        int h = Math.max(3, pit.height);
+        int w = clampedWidth(pit);
+        int d = clampedDepth(pit);
+        int h = clampedHeight(pit);
         int ox = pit.arenaOrigin.x;
         int oy = pit.arenaOrigin.y;
         int oz = pit.arenaOrigin.z;
@@ -1666,9 +1678,9 @@ public final class PitArenaManager {
      */
     private void scanPitInterior(ServerWorld world, HypeConfig.PitConfig pit, boolean convertNonAvatar) {
         if (world == null) return;
-        int w = Math.max(3, pit.width);
-        int d = Math.max(3, pit.depth);
-        int h = Math.max(3, pit.height);
+        int w = clampedWidth(pit);
+        int d = clampedDepth(pit);
+        int h = clampedHeight(pit);
         int ox = pit.arenaOrigin.x;
         int oy = pit.arenaOrigin.y;
         int oz = pit.arenaOrigin.z;
