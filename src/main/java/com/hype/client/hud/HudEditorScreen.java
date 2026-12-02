@@ -194,18 +194,33 @@ public class HudEditorScreen extends Screen {
 
         lastBounds = HypeHudRenderer.get().renderAllWidgets(ctx, this.textRenderer, this.width, this.height, true);
 
+        if (draggingId != null && lastBounds.containsKey(draggingId)) {
+            int[] db = lastBounds.get(draggingId);
+            int cx = db[0] + db[2] / 2;
+            int cy = db[1] + db[3] / 2;
+            if (Math.abs(cx - this.width / 2) <= 8) {
+                ctx.fill(this.width / 2, 0, this.width / 2 + 1, this.height, 0x883FA363);
+            }
+            if (Math.abs(cy - this.height / 2) <= 8) {
+                ctx.fill(0, this.height / 2, this.width, this.height / 2 + 1, 0x883FA363);
+            }
+        }
+
         String active = draggingId != null ? draggingId : hitTest(mouseX, mouseY);
         if (active != null && lastBounds.containsKey(active)) {
             int[] b = lastBounds.get(active);
             HypeUiTheme.drawBorder(ctx, b[0] - 1, b[1] - 1, b[2] + 2, b[3] + 2, HypeUiTheme.accentWarn());
             HypeConfig.WidgetLayout wl = ConfigManager.get().config().hud.widgets.get(active);
             if (wl != null) {
-                String badge = active + " " + String.format(Locale.ROOT, "%.2fx", wl.scale) + (wl.enabled ? " [ON]" : " [OFF]");
-                int bw = this.textRenderer.getWidth(badge) + 8;
+                String badge = active
+                    + " • " + Math.round(wl.x * 100) + "%," + Math.round(wl.y * 100) + "%"
+                    + " • " + String.format(Locale.ROOT, "%.2fx", wl.scale)
+                    + (wl.enabled ? " [ON]" : " [OFF]");
+                int bw = this.textRenderer.getWidth(badge) + 10;
                 int bx = Math.max(2, Math.min(this.width - bw - 2, b[0]));
-                int by = b[1] > 16 ? (b[1] - 15) : (b[1] + b[3] + 3);
-                HypeUiTheme.drawStudioCard(ctx, bx, by, bw, 13, HypeUiTheme.bg(), HypeUiTheme.accentWarn(), 0, false);
-                ctx.drawText(this.textRenderer, badge, bx + 4, by + 3, HypeUiTheme.textPrimary(), false);
+                int by = b[1] > 18 ? (b[1] - 16) : (b[1] + b[3] + 3);
+                HypeUiTheme.drawStudioCard(ctx, bx, by, bw, 14, HypeUiTheme.bg(), HypeUiTheme.accentWarn(), wl.enabled ? HypeUiTheme.accentPositive() : HypeUiTheme.accentLive(), false);
+                ctx.drawText(this.textRenderer, badge, bx + 5, by + 3, HypeUiTheme.textPrimary(), false);
             }
         }
 
