@@ -274,7 +274,26 @@ public class RuleEditorScreen extends Screen {
         if (form != null && !form.isInsideViewport(mouseX, mouseY)) {
             return false;
         }
+        if (form != null && form.handleMouseClicked(mouseX, mouseY, button)) {
+            return true;
+        }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+        if (form != null && form.handleMouseDragged(mouseX, mouseY, button)) {
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (form != null && form.handleMouseReleased(button)) {
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
@@ -297,17 +316,31 @@ public class RuleEditorScreen extends Screen {
         HypeUiTheme.drawStudioCard(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentWarn(), true);
         ctx.fill(px + 3, py + 1, px + panelW - 1, py + 28, HypeUiTheme.panel());
         TitleScreenStudioHelper.drawBrandHeaderLogo(ctx, px + 12, py + 8, false);
+        String statusStr = draft.enabled ? "ON" : "OFF";
+        String actStr = draft.actions.size() + " " + HypeText.tr("aksiyon", "act");
+        int pillRightW = this.textRenderer.getWidth(statusStr) + this.textRenderer.getWidth(actStr) + 28;
         String title = HypeText.tr("Kural Düzenleyici", "Rule Editor") + " • " + draft.name;
-        if (this.textRenderer.getWidth(title) > panelW - 80) {
-            title = this.textRenderer.trimToWidth(title, Math.max(40, panelW - 86)) + "..";
+        int maxTitleW = Math.max(40, panelW - 80 - pillRightW);
+        if (this.textRenderer.getWidth(title) > maxTitleW) {
+            title = this.textRenderer.trimToWidth(title, Math.max(24, maxTitleW - 6)) + "..";
         }
-        ctx.drawText(this.textRenderer, title, px + 70, py + 11, HypeUiTheme.textPrimary(), false);
+        ctx.drawText(this.textRenderer, title, px + 62, py + 11, HypeUiTheme.textPrimary(), false);
+
+        int stW = this.textRenderer.getWidth(statusStr) + 8;
+        int acW = this.textRenderer.getWidth(actStr) + 8;
+        int rx = px + panelW - 10 - acW;
+        HypeUiTheme.drawPill(ctx, this.textRenderer, rx, py + 8, actStr, 0xFF1A1A22, HypeUiTheme.border(), HypeUiTheme.accentWarn());
+        HypeUiTheme.drawPill(ctx, this.textRenderer, rx - stW - 4, py + 8, statusStr,
+            draft.enabled ? 0xFF183022 : 0xFF1F1F26,
+            draft.enabled ? HypeUiTheme.accentPositive() : HypeUiTheme.border(),
+            draft.enabled ? HypeUiTheme.accentPositive() : HypeUiTheme.textSecondary());
+
         ctx.fill(px + 1, py + 28, px + panelW - 1, py + 29, HypeUiTheme.border());
         ctx.fill(px + 1, py + panelH - 34, px + panelW - 1, py + panelH - 33, HypeUiTheme.border());
 
         ctx.enableScissor(px + 2, py + 30, px + panelW - 2, py + panelH - 35);
         if (form != null) {
-            form.renderLabels(ctx);
+            form.renderLabels(ctx, mouseX, mouseY);
             form.renderWidgets(ctx, mouseX, mouseY, delta);
         }
         ctx.disableScissor();
