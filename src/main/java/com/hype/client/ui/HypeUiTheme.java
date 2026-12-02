@@ -306,4 +306,88 @@ public final class HypeUiTheme {
         ctx.drawText(tr, s, x + 4, y + 2, textColor, false);
         return pw;
     }
+
+    /**
+     * Crisp 5x5 studio status indicator dot with optional stepped pulse ring.
+     */
+    public static void drawStatusDot(DrawContext ctx, int x, int y, int color, boolean pulse) {
+        ctx.fill(x, y, x + 5, y + 5, 0xFF0A0A0E);
+        ctx.fill(x + 1, y + 1, x + 4, y + 4, color);
+        if (pulse && ((System.currentTimeMillis() / 650L) & 1L) == 0L) {
+            ctx.fill(x + 1, y, x + 4, y + 1, color);
+            ctx.fill(x + 1, y + 4, x + 4, y + 5, color);
+            ctx.fill(x, y + 1, x + 1, y + 4, color);
+            ctx.fill(x + 4, y + 1, x + 5, y + 4, color);
+        }
+    }
+
+    /**
+     * Studio section header banner with left accent rail, title, and pixel dither rule.
+     */
+    public static void drawSectionBanner(DrawContext ctx, TextRenderer tr, int x, int y, int w, String title, int accentCol) {
+        ctx.fill(x, y, x + w, y + 14, panel());
+        ctx.fill(x, y, x + 2, y + 14, accentCol);
+        ctx.fill(x + 2, y + 1, x + w, y + 2, 0x10FFFFFF);
+        drawPixelDitherRule(ctx, x, y + 13, w, border(), 0xFF121217);
+        String shown = tr.getWidth(title) > Math.max(20, w - 12)
+            ? tr.trimToWidth(title, Math.max(12, w - 18)) + ".."
+            : title;
+        ctx.drawText(tr, shown, x + 6, y + 3, textPrimary(), false);
+    }
+
+    /**
+     * Flat matte studio toggle switch (sliding pill track + crisp thumb block + ON/OFF label).
+     */
+    public static void drawStudioToggleSwitch(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h, boolean on, boolean hovered, boolean active) {
+        int trackBg = !active ? 0xFF131318 : (on ? 0xFF162C1F : 0xFF16161C);
+        int trackBd = !active ? 0xFF22222A : (on ? accentPositive() : (hovered ? 0xFF525262 : border()));
+        drawPanel(ctx, x, y, w, h, trackBg, trackBd);
+        if (active && w > 4 && h > 4) {
+            ctx.fill(x + 1, y + 1, x + w - 1, y + 2, 0x14FFFFFF);
+        }
+        int thumbW = Math.max(12, Math.min(20, w / 3));
+        int thumbH = Math.max(6, h - 4);
+        int thumbX = on ? (x + w - thumbW - 2) : (x + 2);
+        int thumbY = y + 2;
+        int thumbBg = !active ? 0xFF2A2A34 : (on ? accentPositive() : (hovered ? 0xFF4A4A58 : 0xFF343440));
+        int thumbBd = !active ? 0xFF363642 : (on ? 0xFF6CD490 : 0xFF565666);
+        drawPanel(ctx, thumbX, thumbY, thumbW, thumbH, thumbBg, thumbBd);
+        if (active) {
+            ctx.fill(thumbX + 1, thumbY + 1, thumbX + thumbW - 1, thumbY + 2, 0x30FFFFFF);
+        }
+        String lbl = on ? "ON" : "OFF";
+        int lw = tr.getWidth(lbl);
+        int lx = on ? (x + Math.max(4, (w - thumbW - 4 - lw) / 2)) : (x + thumbW + 4 + Math.max(2, (w - thumbW - 6 - lw) / 2));
+        int ly = y + (h - 8) / 2;
+        int lCol = !active ? 0xFF5A5A66 : (on ? 0xFF9DE6B7 : textSecondary());
+        ctx.drawText(tr, lbl, lx, ly, lCol, false);
+    }
+
+    /**
+     * Crisp flat matte studio tooltip box clamped inside screen bounds (zero gradients).
+     */
+    public static void drawTooltipBox(DrawContext ctx, TextRenderer tr, int mouseX, int mouseY, int screenW, int screenH, java.util.List<String> lines, int accentCol) {
+        if (lines == null || lines.isEmpty()) return;
+        int maxW = 0;
+        for (String line : lines) {
+            if (line != null) {
+                maxW = Math.max(maxW, tr.getWidth(line));
+            }
+        }
+        int boxW = maxW + 14;
+        int boxH = lines.size() * 10 + 8;
+        int bx = mouseX + 10;
+        int by = mouseY - boxH - 4;
+        if (bx + boxW > screenW - 4) bx = Math.max(4, mouseX - boxW - 8);
+        if (by < 4) by = Math.min(screenH - boxH - 4, mouseY + 14);
+        drawStudioCard(ctx, bx, by, boxW, boxH, 0xF2121217, border(), accentCol != 0 ? accentCol : accentWarn(), false);
+        int ly = by + 4;
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            if (line != null) {
+                ctx.drawText(tr, line, bx + 7, ly, i == 0 ? textPrimary() : textSecondary(), false);
+            }
+            ly += 10;
+        }
+    }
 }
