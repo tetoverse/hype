@@ -316,10 +316,14 @@ public class RuleEditorScreen extends Screen {
 
         HypeUiTheme.drawStudioCard(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentWarn(), true);
         ctx.fill(px + 3, py + 2, px + panelW - 2, py + 28, HypeUiTheme.panel());
+        long nowMs = System.currentTimeMillis();
+        HypeUiTheme.drawHeaderSweepGlint(ctx, px + 3, py + 2, panelW - 5, 26, nowMs);
         TitleScreenStudioHelper.drawBrandHeaderLogo(ctx, px + 12, py + 8, false);
         String statusStr = draft.enabled ? "ON" : "OFF";
         String actStr = draft.actions.size() + " " + HypeText.tr("aksiyon", "act");
-        int pillRightW = this.textRenderer.getWidth(statusStr) + this.textRenderer.getWidth(actStr) + 28;
+        int stW = this.textRenderer.getWidth(statusStr) + 12;
+        int acW = this.textRenderer.getWidth(actStr) + 12;
+        int pillRightW = stW + acW + 16;
         String title = HypeText.tr("Kural Düzenleyici", "Rule Editor") + " • " + draft.name;
         int maxTitleW = Math.max(40, panelW - 80 - pillRightW);
         if (this.textRenderer.getWidth(title) > maxTitleW) {
@@ -327,17 +331,17 @@ public class RuleEditorScreen extends Screen {
         }
         ctx.drawText(this.textRenderer, title, px + 62, py + 11, HypeUiTheme.textPrimary(), false);
 
-        int stW = this.textRenderer.getWidth(statusStr) + 8;
-        int acW = this.textRenderer.getWidth(actStr) + 8;
         int rx = px + panelW - 10 - acW;
-        HypeUiTheme.drawPill(ctx, this.textRenderer, rx, py + 8, actStr, 0xFF1A1A22, HypeUiTheme.border(), HypeUiTheme.accentWarn());
-        HypeUiTheme.drawPill(ctx, this.textRenderer, rx - stW - 4, py + 8, statusStr,
+        HypeUiTheme.drawPixelHexBadge(ctx, rx, py + 8, acW, 13, 0xFF1A1A22, HypeUiTheme.accentWarn());
+        ctx.drawText(this.textRenderer, actStr, rx + 6, py + 11, HypeUiTheme.accentWarn(), false);
+        int stCol = draft.enabled ? HypeUiTheme.accentPositive() : HypeUiTheme.textSecondary();
+        HypeUiTheme.drawPixelHexBadge(ctx, rx - stW - 4, py + 8, stW, 13,
             draft.enabled ? 0xFF183022 : 0xFF1F1F26,
-            draft.enabled ? HypeUiTheme.accentPositive() : HypeUiTheme.border(),
-            draft.enabled ? HypeUiTheme.accentPositive() : HypeUiTheme.textSecondary());
+            draft.enabled ? HypeUiTheme.accentPositive() : HypeUiTheme.border());
+        ctx.drawText(this.textRenderer, statusStr, rx - stW + 2, py + 11, stCol, false);
 
-        ctx.fill(px + 1, py + 28, px + panelW - 1, py + 29, HypeUiTheme.border());
-        ctx.fill(px + 1, py + panelH - 34, px + panelW - 1, py + panelH - 33, HypeUiTheme.border());
+        HypeUiTheme.drawPixelDitherRule(ctx, px + 3, py + 28, panelW - 5, HypeUiTheme.border(), 0xFF121217);
+        HypeUiTheme.drawPixelDitherRule(ctx, px + 3, py + panelH - 34, panelW - 5, HypeUiTheme.border(), 0xFF121217);
 
         ctx.enableScissor(px + 2, py + 30, px + panelW - 2, py + panelH - 35);
         if (form != null) {
@@ -349,6 +353,10 @@ public class RuleEditorScreen extends Screen {
         for (FlatButton fb : footerButtons) {
             fb.render(ctx, mouseX, mouseY, delta);
         }
+        HypePixelParticles.spawnAmbientMotes(
+            HypePixelParticles.CHANNEL_UI, this.width, this.height, 10,
+            new int[]{HypeUiTheme.accentWarn(), HypeUiTheme.accentPositive(), HypeUiTheme.border()}
+        );
         HypePixelParticles.tickAndRender(ctx, HypePixelParticles.CHANNEL_UI);
         if (form != null) {
             form.renderTooltips(ctx, mouseX, mouseY, this.width, this.height);
