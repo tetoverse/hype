@@ -161,19 +161,19 @@ public class RuleEditorScreen extends Screen {
                 form.doubleRow("  " + HypeText.tr("İtme Gücü", "Strength"), () -> act.doubleValue, 0.1, 0.1, 5.0, v -> act.doubleValue = v);
             }
             form.buttonRow(List.of(
-                new SettingsForm.ButtonDef("^", 0, () -> {
+                new SettingsForm.ButtonDef("^", 0, HypeText.tr("Yukarı taşı", "Move up"), () -> {
                     if (idx > 0) {
                         Collections.swap(draft.actions, idx, idx - 1);
                         clearAndInit();
                     }
                 }),
-                new SettingsForm.ButtonDef("v", 0, () -> {
+                new SettingsForm.ButtonDef("v", 0, HypeText.tr("Aşağı taşı", "Move down"), () -> {
                     if (idx + 1 < draft.actions.size()) {
                         Collections.swap(draft.actions, idx, idx + 1);
                         clearAndInit();
                     }
                 }),
-                new SettingsForm.ButtonDef(HypeText.tr("Sil", "Remove"), HypeUiTheme.accentLive(), () -> {
+                new SettingsForm.ButtonDef(HypeText.tr("Sil", "Remove"), HypeUiTheme.accentLive(), HypeText.tr("Bu aksiyonu kaldır", "Remove this action"), () -> {
                     if (idx < draft.actions.size()) {
                         draft.actions.remove(idx);
                         clearAndInit();
@@ -272,6 +272,7 @@ public class RuleEditorScreen extends Screen {
             }
         }
         if (form != null && !form.isInsideViewport(mouseX, mouseY)) {
+            setFocused(null);
             return false;
         }
         if (form != null && form.handleMouseClicked(mouseX, mouseY, button)) {
@@ -347,6 +348,9 @@ public class RuleEditorScreen extends Screen {
 
         for (FlatButton fb : footerButtons) {
             fb.render(ctx, mouseX, mouseY, delta);
+        }
+        if (form != null) {
+            form.renderTooltips(ctx, mouseX, mouseY, this.width, this.height);
         }
     }
 }
