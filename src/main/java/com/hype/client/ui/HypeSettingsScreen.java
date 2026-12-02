@@ -113,6 +113,9 @@ public class HypeSettingsScreen extends Screen {
     }
 
     private final List<FlatButton> chromeButtons = new ArrayList<>();
+    private float tabRailY = -1f;
+    private int activeTabBtnY = -1;
+    private int activeTabBtnH = 18;
 
     public HypeSettingsScreen(Screen parent, boolean pauseGame) {
         super(Text.literal("hype settings"));
@@ -183,6 +186,10 @@ public class HypeSettingsScreen extends Screen {
             }
             addDrawableChild(tb);
             chromeButtons.add(tb);
+            if (tab == activeTab) {
+                activeTabBtnY = ty;
+                activeTabBtnH = tabH;
+            }
             ty += tabStep;
         }
 
@@ -1534,9 +1541,11 @@ public class HypeSettingsScreen extends Screen {
                 : this.textRenderer.trimToWidth(toastMsg, Math.max(24, maxToastW - 6)) + "..";
             int tw = this.textRenderer.getWidth(shownToast) + 12;
             int tx = px + panelW - tw - 8;
-            HypeUiTheme.drawPanel(ctx, tx, py + 7, tw, 14, 0xFF16161C, toastColor != 0 ? toastColor : HypeUiTheme.border());
-            ctx.fill(tx, py + 7, tx + 2, py + 21, toastColor != 0 ? toastColor : HypeUiTheme.accentPositive());
-            ctx.drawText(this.textRenderer, shownToast, tx + 6, py + 10, toastColor != 0 ? toastColor : HypeUiTheme.textPrimary(), false);
+            int tCol = toastColor != 0 ? toastColor : HypeUiTheme.accentPositive();
+            HypeUiTheme.drawChamferedRect(ctx, tx, py + 7, tw, 14, 2, 0xFF16161C);
+            HypeUiTheme.drawChamferedBorder(ctx, tx, py + 7, tw, 14, 2, tCol);
+            ctx.fill(tx, py + 9, tx + 2, py + 19, tCol);
+            ctx.drawText(this.textRenderer, shownToast, tx + 6, py + 10, tCol, false);
         }
         ctx.fill(px + sideW + 1, py + 26, px + panelW - 1, py + 27, HypeUiTheme.border());
 
@@ -1552,6 +1561,19 @@ public class HypeSettingsScreen extends Screen {
         for (FlatButton b : chromeButtons) {
             b.render(ctx, mouseX, mouseY, delta);
         }
+        // Smoothly gliding active-tab pixel rail
+        if (activeTabBtnY > 0) {
+            if (tabRailY < 0f) tabRailY = activeTabBtnY;
+            tabRailY += (activeTabBtnY - tabRailY) * Math.min(1f, delta * 0.45f);
+            int ry = Math.round(tabRailY);
+            ctx.fill(px + 4, ry + 2, px + 6, ry + activeTabBtnH - 2, HypeUiTheme.accentLive());
+            ctx.fill(px + 4, ry + 2, px + 5, ry + 4, 0xFFF8F8FA);
+        }
+        HypePixelParticles.spawnAmbientMotes(
+            HypePixelParticles.CHANNEL_UI, this.width, this.height, 14,
+            new int[]{HypeUiTheme.accentLive(), HypeUiTheme.accentWarn(), HypeUiTheme.border()}
+        );
+        HypePixelParticles.tickAndRender(ctx, HypePixelParticles.CHANNEL_UI);
         boolean showedTip = false;
         for (FlatButton b : chromeButtons) {
             if (b.visible && b.isHovered() && b.getTooltipText() != null && !b.getTooltipText().isBlank()) {
