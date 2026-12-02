@@ -107,7 +107,11 @@ public abstract class ExplosionMixin {
             && pit.isNearArena(this.x, this.y, this.z, 48.0);
         if ((this.hype$meta != null && this.hype$meta.pitProtected()) || nearArena) {
             if (pit.isArenaBuilt()) {
-                this.affectedBlocks.removeIf(pos -> !pit.isInsidePitInterior(pos));
+                for (int i = this.affectedBlocks.size() - 1; i >= 0; i--) {
+                    if (!pit.isInsidePitInterior(this.affectedBlocks.get(i))) {
+                        this.affectedBlocks.remove(i);
+                    }
+                }
             }
         }
 
