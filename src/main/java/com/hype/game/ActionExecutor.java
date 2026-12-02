@@ -24,9 +24,6 @@ import net.minecraft.entity.projectile.FireworkRocketEntity;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.Items;
-import net.minecraft.network.packet.s2c.play.SubtitleS2CPacket;
-import net.minecraft.network.packet.s2c.play.TitleFadeS2CPacket;
-import net.minecraft.network.packet.s2c.play.TitleS2CPacket;
 import net.minecraft.registry.Registries;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.command.ServerCommandSource;
@@ -73,12 +70,18 @@ public final class ActionExecutor {
             case SPAWN_TNT_FAST -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.FAST, count, sender, avatarUrl, giftLabel);
             case SPAWN_TNT_MEGA -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.MEGA, count, sender, avatarUrl, giftLabel);
             case SPAWN_TNT_RAIN -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.RAIN, count, sender, avatarUrl, giftLabel);
+            case SPAWN_TNT_CLUSTER -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.CLUSTER, count, sender, avatarUrl, giftLabel);
+            case SPAWN_TNT_DRILL -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.DRILL, count, sender, avatarUrl, giftLabel);
+            case SPAWN_TNT_NUKE -> PitArenaManager.get().spawnTnt(world, PitArenaManager.TntType.NUKE, count, sender, avatarUrl, giftLabel);
             case PIT_FILL_BLOCKS -> PitArenaManager.get().fillBlocks(world, count, avatarUrl, sender);
             case PIT_REMOVE_BLOCKS -> PitArenaManager.get().removeBlocks(world, count);
             case PIT_CLEAR -> PitArenaManager.get().clearPit(world);
             case PIT_RESET -> PitArenaManager.get().resetRound(world);
             case PIT_WIN_DELTA -> PitArenaManager.get().addWins(spec.intValue);
             case PIT_LOSE_DELTA -> PitArenaManager.get().addLosses(spec.intValue);
+            case PIT_SHIELD -> PitArenaManager.get().activateShield(world, spec.durationSec, sender);
+            case PIT_DEFUSE_TNT -> PitArenaManager.get().defuseActiveTnt(world, sender);
+            case PIT_WELCOME_SPARK -> PitArenaManager.get().triggerPitWelcome(world, sender, avatarUrl);
 
             case PARKOUR_KNOCKBACK -> ParkourManager.get().applyKnockback(player, spec.doubleValue);
             case PARKOUR_GLASS_WALL -> ParkourManager.get().placeTempGlassWall(world, player);
@@ -92,23 +95,23 @@ public final class ActionExecutor {
                     ParkourManager.get().spawnSafeTnt(world, player, sender);
                 }
             }
+            case PARKOUR_GOLDEN_BRIDGE -> ParkourManager.get().buildGoldenBridge(world, player, count, spec.durationSec, sender);
+            case PARKOUR_WELCOME_SPARK -> ParkourManager.get().triggerWelcomeSpark(world, player, sender);
 
             case SPAWN_MOB -> spawnNamedMob(world, player, spec.stringValue, Math.min(count, 10), sender);
             case GIVE_ITEM -> giveItem(player, spec.stringValue, Math.min(count, 64));
             case TITLE_ANNOUNCE -> {
-                if (player != null) {
-                    String msg = TtsService.formatTemplate(spec.stringValue, event);
-                    String sub = (spec.stringValue2 != null && !spec.stringValue2.isBlank())
-                        ? TtsService.formatTemplate(spec.stringValue2, event)
-                        : "";
-                    player.networkHandler.sendPacket(new TitleFadeS2CPacket(5, 45, 10));
-                    player.networkHandler.sendPacket(new TitleS2CPacket(Text.literal(msg)));
-                    player.networkHandler.sendPacket(new SubtitleS2CPacket(sub.isBlank() ? Text.empty() : Text.literal(sub)));
-                }
+                String msg = TtsService.formatTemplate(spec.stringValue, event);
+                String sub = (spec.stringValue2 != null && !spec.stringValue2.isBlank())
+                    ? TtsService.formatTemplate(spec.stringValue2, event)
+                    : "";
+                LiveService.get().getState().pushStudioBanner(
+                    msg, sub, HypeText.tr("DUYURU", "ALERT"), 0xFFD4A338, 3.2f
+                );
             }
             case PLAY_SOUND -> SoundService.play(world, spec.stringValue);
             case FIREWORK -> spawnFireworks(world, player, Math.min(count, 5));
-            case TTS_SPEAK -> TtsService.get().speakForEvent(event, spec.stringValue, true);
+            case TTS_SPEAK -> TtsService.get().speakForEvent(event, spec.stringValue, false);
             case RUN_COMMAND -> {
                 if (spec.stringValue != null && !spec.stringValue.isBlank()) {
                     String cmd = TtsService.formatTemplate(spec.stringValue, event).trim();
