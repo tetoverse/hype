@@ -32,9 +32,17 @@ public class StudioTextField extends TextFieldWidget {
         int border = !this.active
             ? 0xFF22222A
             : (this.isFocused() ? focusAccent : (this.isHovered() ? 0xFF525262 : HypeUiTheme.border()));
-        HypeUiTheme.drawBorder(ctx, x, y, w, h, border);
-        if (this.isFocused() && h > 2) {
-            ctx.fill(x, y, x + 2, y + h, focusAccent);
+        // Chamfered 2px pixel-corner studio frame + top hairline + animated left focus rail
+        HypeUiTheme.drawChamferedBorder(ctx, x, y, w, h, 2, border);
+        if (w > 6) {
+            ctx.fill(x + 2, y + 1, x + w - 2, y + 2, this.isFocused() ? HypeUiTheme.withAlpha(focusAccent, 0.25f) : 0x16FFFFFF);
+        }
+        if (this.isFocused() && h > 4) {
+            boolean pulse = ((System.currentTimeMillis() / 320L) & 1L) == 0L;
+            ctx.fill(x, y + 2, x + 2, y + h - 2, focusAccent);
+            if (pulse) {
+                ctx.fill(x + 1, y + 3, x + 2, y + h - 3, 0x99FFF8FA);
+            }
         }
     }
 }
