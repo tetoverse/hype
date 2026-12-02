@@ -25,8 +25,11 @@ public class GiftPickerScreen extends Screen {
     private GiftCatalog.Tier activeTier = GiftCatalog.Tier.ALL;
     private String searchQuery = "";
     private int scrollY = 0;
+    private boolean draggingScrollbar = false;
+    private int lastGridX, lastGridY, lastGridW, lastGridBottom, lastTotalH, lastViewH, lastMaxScroll;
     private TextFieldWidget searchBox;
     private final List<CardRect> cards = new ArrayList<>();
+    private final List<FlatButton> actionButtons = new ArrayList<>();
 
     public GiftPickerScreen(Screen parent, String currentSelection, Consumer<String> onSelected) {
         super(Text.literal(HypeText.tr("Hediye Kataloğu", "Gift Catalog")));
@@ -47,6 +50,7 @@ public class GiftPickerScreen extends Screen {
 
     @Override
     protected void init() {
+        actionButtons.clear();
         boolean tr = HypeText.isTurkish();
         int panelW = Math.min(540, this.width - 28);
         int panelH = Math.min(340, this.height - 28);
@@ -95,7 +99,7 @@ public class GiftPickerScreen extends Screen {
         addDrawableChild(searchBox);
         setInitialFocus(searchBox);
 
-        addDrawableChild(new FlatButton(
+        FlatButton anyBtn = new FlatButton(
             px + panelW - 14 - anyW,
             py + 54,
             anyW,
@@ -105,27 +109,41 @@ public class GiftPickerScreen extends Screen {
                 onSelected.accept("*");
                 close();
             }
-        ).accent(HypeUiTheme.accentPositive()));
+        ).accent(HypeUiTheme.accentPositive())
+         .tooltip(HypeText.tr("Tüm hediyeleri eşleştir (*)", "Match any gift (*)"));
+        addDrawableChild(anyBtn);
+        actionButtons.add(anyBtn);
 
-        addDrawableChild(new FlatButton(
+        FlatButton cancelBtn = new FlatButton(
             px + panelW - 92,
             py + panelH - 26,
             78,
             18,
             Text.literal(HypeText.get("common.cancel")),
             this::close
-        ));
+        );
+        addDrawableChild(cancelBtn);
+        actionButtons.add(cancelBtn);
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double horizontalAmount, double verticalAmount) {
-        scrollY = Math.max(0, scrollY - (int) Math.round(verticalAmount * 22.0));
+        int next = scrollY - (int) Math.round(verticalAmount * 22.0);
+        scrollY = Math.max(0, lastMaxScroll > 0 ? Math.min(lastMaxScroll, next) : next);
         return true;
     }
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
+            if (lastMaxScroll > 0) {
+                int barX = lastGridX + lastGridW + 4;
+                if (mouseX >= barX - 2 && mouseX <= barX + 6 && mouseY >= lastGridY && mouseY <= lastGridBottom) {
+                    draggingScrollbar = true;
+                    updateScrollFromMouse(mouseY);
+                    return true;
+                }
+            }
             for (CardRect c : cards) {
                 if (mouseX >= c.x() && mouseX <= c.x() + c.w() && mouseY >= c.y() && mouseY <= c.y() + c.h()) {
                     onSelected.accept(c.gift().name());
@@ -135,6 +153,32 @@ public class GiftPickerScreen extends Screen {
             }
         }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+        if (draggingScrollbar && button == 0) {
+            updateScrollFromMouse(mouseY);
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (draggingScrollbar && button == 0) {
+            draggingScrollbar = false;
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
+    }
+
+    private void updateScrollFromMouse(double my) {
+        if (lastMaxScroll <= 0 || lastViewH <= 0) return;
+        int thumbH = Math.max(16, (int) ((double) lastViewH * lastViewH / Math.max(1, lastTotalH)));
+        int trackSpan = Math.max(1, lastViewH - thumbH);
+        double norm = Math.max(0.0, Math.min(1.0, (my - lastGridY - thumbH / 2.0) / trackSpan));
+        scrollY = (int) Math.round(norm * lastMaxScroll);
     }
 
     @Override
@@ -176,6 +220,13 @@ public class GiftPickerScreen extends Screen {
         int viewH = Math.max(40, gridBottom - gridY);
         int maxScroll = Math.max(0, totalH - viewH);
         if (scrollY > maxScroll) scrollY = maxScroll;
+        this.lastGridX = gridX;
+        this.lastGridY = gridY;
+        this.lastGridW = gridW;
+        this.lastGridBottom = gridBottom;
+        this.lastTotalH = totalH;
+        this.lastViewH = viewH;
+        this.lastMaxScroll = maxScroll;
 
         cards.clear();
         ctx.enableScissor(gridX - 1, gridY, gridX + gridW + 1, gridBottom);
@@ -219,14 +270,23 @@ public class GiftPickerScreen extends Screen {
             ctx.fill(barX, gridY, barX + 3, gridBottom, 0xFF141419);
             int thumbH = Math.max(16, (int) ((double) viewH * viewH / Math.max(1, totalH)));
             int thumbY = gridY + (int) ((double) scrollY / Math.max(1, maxScroll) * (viewH - thumbH));
-            ctx.fill(barX, thumbY, barX + 3, thumbY + thumbH, HypeUiTheme.accentWarn());
+            boolean barHover = draggingScrollbar || (mouseX >= barX - 2 && mouseX <= barX + 5 && mouseY >= gridY && mouseY <= gridBottom);
+            ctx.fill(barX, thumbY, barX + 3, thumbY + thumbH, barHover ? HypeUiTheme.accentWarn() : 0xFF666678);
+            ctx.fill(barX, thumbY, barX + 3, thumbY + 1, 0xFFCBCBD6);
         }
 
         if (items.isEmpty()) {
-            ctx.drawText(this.textRenderer, HypeText.tr("Eşleşen hediye yok", "No matching gifts"), gridX + 6, gridY + 12, HypeUiTheme.textSecondary(), false);
+            HypeUiTheme.drawMetricWell(ctx, gridX, gridY + 4, gridW, 28);
+            ctx.drawText(this.textRenderer, HypeText.tr("Eşleşen hediye yok", "No matching gifts"), gridX + 10, gridY + 14, HypeUiTheme.textSecondary(), false);
         }
 
         super.render(ctx, mouseX, mouseY, delta);
+        for (FlatButton b : actionButtons) {
+            if (b.visible && b.isHovered() && b.getTooltipText() != null && !b.getTooltipText().isBlank()) {
+                HypeUiTheme.drawTooltipBox(ctx, this.textRenderer, mouseX, mouseY, this.width, this.height, List.of(b.getTooltipText()), HypeUiTheme.accentPositive());
+                break;
+            }
+        }
     }
 
     private static int tierColor(GiftCatalog.Tier tier) {
