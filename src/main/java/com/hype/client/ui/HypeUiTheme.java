@@ -453,11 +453,12 @@ public final class HypeUiTheme {
      */
     public static void drawPixelHexBadge(DrawContext ctx, int x, int y, int w, int h, int bgCol, int borderCol) {
         if (ctx == null || w < 8 || h < 6) return;
-        int cap = Math.max(2, Math.min(4, Math.min(h / 2, w / 5)));
+        int cap = Math.max(2, Math.min(4, Math.min((h - 1) / 2, w / 5)));
         double halfH = Math.max(1.0, (h - 1) / 2.0);
         for (int row = 0; row < h; row++) {
+            boolean centerRow = (row == h / 2) || (h % 2 == 0 && row == h / 2 - 1);
             double dist = Math.abs(row - halfH) / halfH;
-            int inset = (int) Math.round(dist * cap);
+            int inset = centerRow ? 0 : (int) Math.round(dist * cap);
             int rx0 = x + inset;
             int rx1 = x + w - inset;
             if (rx1 <= rx0) continue;
@@ -472,6 +473,18 @@ public final class HypeUiTheme {
                 }
             }
         }
+    }
+
+    /**
+     * Pixel-hexagonal text pill matching drawPill's return-width API.
+     */
+    public static int drawHexPill(DrawContext ctx, TextRenderer tr, int x, int y, String text, int bgCol, int borderCol, int textCol) {
+        if (tr == null || text == null) return 0;
+        int w = tr.getWidth(text) + 12;
+        if (ctx == null) return w;
+        drawPixelHexBadge(ctx, x, y, w, 13, bgCol, borderCol);
+        ctx.drawText(tr, text, x + 6, y + 3, textCol, false);
+        return w;
     }
 
     /**
