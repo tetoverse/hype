@@ -21,7 +21,9 @@ import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.World;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Incrementally builds the embedded Spiral Parkour Challenge map without freezing the server.
@@ -140,10 +142,11 @@ public final class SpiralMapBuilder {
         cfg.parkour.startPos = map.spawn().offset(o);
         cfg.parkour.finishPos = map.finish().offset(o);
         cfg.parkour.fallY = map.fallY() + o.y;
-        cfg.parkour.checkpoints = new ArrayList<>();
+        List<HypeConfig.Pos3> nextCheckpoints = new ArrayList<>(map.checkpoints().size());
         for (HypeConfig.Pos3 cp : map.checkpoints()) {
-            cfg.parkour.checkpoints.add(cp.offset(o));
+            nextCheckpoints.add(cp.offset(o));
         }
+        cfg.parkour.checkpoints = new CopyOnWriteArrayList<>(nextCheckpoints);
         ConfigManager.get().switchGameMode(GameModeType.PARKOUR);
     }
 

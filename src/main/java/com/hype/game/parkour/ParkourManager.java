@@ -7,6 +7,7 @@ import com.hype.game.pit.HypeTntTracker;
 import com.hype.i18n.HypeText;
 import com.hype.live.LiveService;
 import it.unimi.dsi.fastutil.ints.IntList;
+import net.minecraft.block.BlockState;
 import net.minecraft.block.Blocks;
 import net.minecraft.component.DataComponentTypes;
 import net.minecraft.component.type.FireworkExplosionComponent;
@@ -31,6 +32,7 @@ import net.minecraft.util.math.Vec3d;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -130,7 +132,8 @@ public final class ParkourManager {
     }
 
     public int getTotalCheckpoints() {
-        return ConfigManager.get().config().parkour.checkpoints.size();
+        List<HypeConfig.Pos3> cps = ConfigManager.get().config().parkour.checkpoints;
+        return cps != null ? cps.size() : 0;
     }
 
     public int getFalls() {
@@ -254,8 +257,9 @@ public final class ParkourManager {
 
     public HypeConfig.Pos3 getRespawnPos() {
         HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
-        if (currentCheckpoint > 0 && currentCheckpoint <= pk.checkpoints.size()) {
-            return pk.checkpoints.get(currentCheckpoint - 1);
+        List<HypeConfig.Pos3> cps = pk.checkpoints;
+        if (cps != null && currentCheckpoint > 0 && currentCheckpoint <= cps.size()) {
+            return cps.get(currentCheckpoint - 1);
         }
         return pk.startPos;
     }
@@ -475,14 +479,18 @@ public final class ParkourManager {
         BlockPos p = player.getBlockPos();
         HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
         pk.useEmbeddedSpiralDefaults = false;
-        pk.checkpoints.add(new HypeConfig.Pos3(p.getX(), p.getY(), p.getZ()));
+        List<HypeConfig.Pos3> next = pk.checkpoints != null
+            ? new CopyOnWriteArrayList<>(pk.checkpoints)
+            : new CopyOnWriteArrayList<>();
+        next.add(new HypeConfig.Pos3(p.getX(), p.getY(), p.getZ()));
+        pk.checkpoints = next;
         ConfigManager.get().saveConfig();
     }
 
     public void clearCheckpoints() {
         HypeConfig.ParkourConfig pk = ConfigManager.get().config().parkour;
         pk.useEmbeddedSpiralDefaults = false;
-        pk.checkpoints.clear();
+        pk.checkpoints = new CopyOnWriteArrayList<>();
         currentCheckpoint = 0;
         ConfigManager.get().saveConfig();
     }
@@ -541,7 +549,8 @@ public final class ParkourManager {
         int durTicks = Math.max(20, pk.vanishBlockDurationSec * 20);
         BlockPos step = player.getSteppingPos();
         BlockPos under = !world.getBlockState(step).isAir() ? step : player.getBlockPos().down();
-        if (!world.getBlockState(under).isAir() && world.getBlockEntity(under) == null) {
+        BlockState state = world.getBlockState(under);
+        if (!isProtectedOrNonSolidBlock(world, under, state)) {
             world.spawnParticles(ParticleTypes.CRIT, under.getX() + 0.5, under.getY() + 0.9, under.getZ() + 0.5, 14, 0.35, 0.2, 0.35, 0.05);
             TemporaryBlockManager.get().setTemporaryBlock(world, under, Blocks.AIR.getDefaultState(), durTicks);
         }
@@ -556,12 +565,24 @@ public final class ParkourManager {
         for (int dx = -r; dx <= r; dx++) {
             for (int dz = -r; dz <= r; dz++) {
                 BlockPos p = center.add(dx, 0, dz);
-                if (!world.getBlockState(p).isAir() && world.getBlockEntity(p) == null) {
+                BlockState state = world.getBlockState(p);
+                if (!isProtectedOrNonSolidBlock(world, p, state)) {
                     TemporaryBlockManager.get().setTemporaryBlock(world, p, Blocks.BLUE_ICE.getDefaultState(), durTicks);
                 }
             }
         }
         world.spawnParticles(ParticleTypes.SNOWFLAKE, center.getX() + 0.5, center.getY() + 1.15, center.getZ() + 0.5, 18, r * 0.45, 0.15, r * 0.45, 0.02);
+    }
+
+    private static boolean isProtectedOrNonSolidBlock(ServerWorld world, BlockPos pos, BlockState state) {
+        if (state.isAir() || world.getBlockEntity(pos) != null) return true;
+        if (!state.getFluidState().isEmpty()) return true;
+        if (state.isOf(Blocks.LADDER)
+            || state.isOf(Blocks.LIGHT_WEIGHTED_PRESSURE_PLATE)
+            || state.isOf(Blocks.SLIME_BLOCK)) {
+            return true;
+        }
+        return state.getCollisionShape(world, pos).isEmpty();
     }
 
     public void applyNamedEffect(ServerPlayerEntity player, String effectName, int durationSecOverride) {

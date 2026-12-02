@@ -16,6 +16,7 @@ import net.minecraft.util.math.Vec3d;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Orchestrates wave-animated building, clean teardown, and deterministic seed re-attachment
@@ -81,7 +82,14 @@ public final class SkyParkourBuilder {
         HypeConfig.ParkourConfig pk = cfg.parkour;
         int steps = Math.max(24, Math.min(160, requestedSteps <= 0 ? pk.skySteps : requestedSteps));
         HypeConfig.SkyDifficulty diff = difficulty != null ? difficulty : pk.skyDifficulty;
-        HypeConfig.Pos3 origin = originInput != null ? originInput : pk.skyOrigin;
+        HypeConfig.Pos3 rawOrigin = originInput != null ? originInput : pk.skyOrigin;
+        if (rawOrigin == null) {
+            rawOrigin = new HypeConfig.Pos3(0, 96, 0);
+        }
+        int minOriginY = world.getBottomY() + 24;
+        int maxOriginY = Math.max(minOriginY, world.getTopY() - 40);
+        int clampedY = Math.max(minOriginY, Math.min(maxOriginY, rawOrigin.y));
+        HypeConfig.Pos3 origin = new HypeConfig.Pos3(rawOrigin.x, clampedY, rawOrigin.z);
 
         drainPlacedWaterfalls(world);
 
@@ -277,12 +285,15 @@ public final class SkyParkourBuilder {
         BlockState air = Blocks.AIR.getDefaultState();
         BlockPos.Mutable m = new BlockPos.Mutable();
         int bottomY = world.getBottomY();
+        int topY = world.getTopY() - 1;
         for (BlockPos src : placedWaterfalls) {
-            for (int ox = -2; ox <= 2; ox++) {
-                for (int oz = -2; oz <= 2; oz++) {
-                    for (int y = src.getY() + 1; y >= Math.max(bottomY, src.getY() - 96); y--) {
+            int minY = Math.max(bottomY, src.getY() - 96);
+            int maxY = Math.min(topY, src.getY() + 1);
+            for (int ox = -6; ox <= 6; ox++) {
+                for (int oz = -6; oz <= 6; oz++) {
+                    for (int y = maxY; y >= minY; y--) {
                         m.set(src.getX() + ox, y, src.getZ() + oz);
-                        if (world.getBlockState(m).isOf(Blocks.WATER) || world.getFluidState(m).isStill()) {
+                        if (world.getBlockState(m).isOf(Blocks.WATER) || !world.getFluidState(m).isEmpty()) {
                             world.setBlockState(m, air, 2);
                         }
                     }
@@ -301,7 +312,7 @@ public final class SkyParkourBuilder {
         pk.useEmbeddedSpiralDefaults = false;
         pk.startPos = course.startPos();
         pk.finishPos = course.finishPos();
-        pk.checkpoints = new ArrayList<>(course.checkpoints());
+        pk.checkpoints = new CopyOnWriteArrayList<>(course.checkpoints());
         pk.fallY = course.minY() - 8;
         ConfigManager.get().saveConfig();
         HypeWorldManager.get().updateSkyWorldMeta(course.seed(), course.stepCount(), course.difficulty());
