@@ -403,6 +403,19 @@ public final class PitArenaManager {
         return world != null && world.getRegistryKey().equals(arenaWorldKey);
     }
 
+    public ServerWorld resolveArenaWorld(MinecraftServer server, ServerWorld fallback) {
+        if (arenaBuilt && server != null && arenaWorldKey != null) {
+            ServerWorld arenaWorld = server.getWorld(arenaWorldKey);
+            if (arenaWorld != null) {
+                return arenaWorld;
+            }
+        }
+        if (fallback != null) {
+            return fallback;
+        }
+        return server != null ? server.getOverworld() : null;
+    }
+
     public boolean isNearArena(double x, double y, double z, double margin) {
         if (!arenaBuilt) return false;
         HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
@@ -528,27 +541,31 @@ public final class PitArenaManager {
     }
 
     public void buildArena(ServerWorld world, BlockPos centerAroundPlayer, boolean teleportPlayers) {
-        if (world != null) {
-            this.arenaWorldKey = world.getRegistryKey();
-        }
+        if (world == null) return;
+        this.arenaWorldKey = world.getRegistryKey();
         HypeConfig cfg = ConfigManager.get().config();
         HypeConfig.PitConfig pit = cfg.pit;
         int w = Math.max(3, Math.min(31, pit.width));
         int d = Math.max(3, Math.min(31, pit.depth));
         int h = Math.max(3, Math.min(48, pit.height));
 
+        int minAllowedY = world.getBottomY() + 2;
+        int topClearance = Math.max(16, Math.max(2, pit.platformOffsetY) + 3);
+        int maxAllowedY = Math.max(minAllowedY, world.getTopY() - h - topClearance);
+
         if (centerAroundPlayer != null) {
             int oyClamped = (centerAroundPlayer.getY() - 1) - h - Math.max(2, pit.platformOffsetY);
-            if (world != null) {
-                int minAllowedY = world.getBottomY() + 2;
-                int maxAllowedY = world.getTopY() - h - Math.max(2, pit.platformOffsetY) - 10;
-                oyClamped = Math.max(minAllowedY, Math.min(maxAllowedY, oyClamped));
-            }
+            oyClamped = Math.max(minAllowedY, Math.min(maxAllowedY, oyClamped));
             pit.arenaOrigin = new HypeConfig.Pos3(
                 centerAroundPlayer.getX() - (w + 2) / 2,
                 oyClamped,
                 centerAroundPlayer.getZ() - (d + 2) / 2
             );
+        } else if (pit.arenaOrigin == null) {
+            pit.arenaOrigin = new HypeConfig.Pos3(-6, Math.max(minAllowedY, Math.min(maxAllowedY, -12)), -6);
+        } else if (pit.arenaOrigin.y < minAllowedY || pit.arenaOrigin.y > maxAllowedY) {
+            int clampedOriginY = Math.max(minAllowedY, Math.min(maxAllowedY, pit.arenaOrigin.y));
+            pit.arenaOrigin = new HypeConfig.Pos3(pit.arenaOrigin.x, clampedOriginY, pit.arenaOrigin.z);
         }
 
         HypeConfig.PitStadiumTheme activeTheme = pit.stadiumTheme != null ? pit.stadiumTheme : HypeConfig.PitStadiumTheme.OBSIDIAN_ESPORTS;
@@ -586,8 +603,9 @@ public final class PitArenaManager {
             int maxCx = ox + w + 15;
             int minCz = oz - 16;
             int maxCz = oz + d + 15;
-            int maxClearY = topY + 26;
-            for (int y = oy - 1; y <= maxClearY; y++) {
+            int minClearY = Math.max(world.getBottomY(), oy - 1);
+            int maxClearY = Math.min(world.getTopY() - 1, topY + 26);
+            for (int y = minClearY; y <= maxClearY; y++) {
                 for (int x = minCx; x <= maxCx; x++) {
                     for (int z = minCz; z <= maxCz; z++) {
                         BlockPos p = new BlockPos(x, y, z);
@@ -938,6 +956,7 @@ public final class PitArenaManager {
     }
 
     public void clearPit(ServerWorld world) {
+        if (world == null) return;
         HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
         int w = Math.max(3, pit.width);
         int d = Math.max(3, pit.depth);
@@ -957,7 +976,10 @@ public final class PitArenaManager {
             }
         }
         Box pitBox = new Box(ox, oy, oz, ox + w + 2.0, oy + h + 36.0, oz + d + 2.0);
-        world.getEntitiesByClass(TntEntity.class, pitBox, e -> true).forEach(TntEntity::discard);
+        for (TntEntity tnt : world.getEntitiesByClass(TntEntity.class, pitBox, e -> true)) {
+            HypeTntTracker.consume(tnt.getUuid());
+            tnt.discard();
+        }
         world.getEntitiesByClass(ItemEntity.class, pitBox, e -> true).forEach(ItemEntity::discard);
         activePopups.clear();
         scanPitInterior(world, pit, false);
@@ -991,6 +1013,7 @@ public final class PitArenaManager {
     }
 
     public int fillBlocks(ServerWorld world, int count, String avatarUrl, String ownerName) {
+        if (world == null) return 0;
         if (!arenaBuilt) {
             ServerPlayerEntity any = world.getPlayers().isEmpty() ? null : world.getPlayers().get(0);
             buildArena(world, any != null ? any.getBlockPos() : BlockPos.ORIGIN);
@@ -1034,7 +1057,7 @@ public final class PitArenaManager {
     }
 
     public int removeBlocks(ServerWorld world, int count) {
-        if (!arenaBuilt) return 0;
+        if (world == null || !arenaBuilt) return 0;
         HypeConfig.PitConfig pit = ConfigManager.get().config().pit;
         int w = Math.max(3, pit.width);
         int d = Math.max(3, pit.depth);
@@ -1064,6 +1087,7 @@ public final class PitArenaManager {
     }
 
     public void spawnTnt(ServerWorld world, TntType type, int multiplier, String senderName, String senderAvatarUrl, String giftLabel) {
+        if (world == null) return;
         if (!arenaBuilt) {
             ServerPlayerEntity any = world.getPlayers().isEmpty() ? null : world.getPlayers().get(0);
             buildArena(world, any != null ? any.getBlockPos() : BlockPos.ORIGIN);
@@ -1091,6 +1115,9 @@ public final class PitArenaManager {
         double spawnY = pit.dynamicSpawnHeight
             ? Math.min(capSpawnY, Math.max(highestFilledY, pit.arenaOrigin.y + 1) + prof.spawnHeight)
             : (pit.arenaOrigin.y + h + prof.spawnHeight);
+        if (isShieldActive()) {
+            spawnY = Math.max(spawnY, pit.arenaOrigin.y + h + 5.0);
+        }
         double spread = Math.max(0.0, Math.min(prof.spreadRadius, Math.min(w, d) / 2.0 - 0.5));
 
         String effSender = (senderName == null || senderName.isBlank()) ? "Viewer" : senderName;
@@ -1257,6 +1284,7 @@ public final class PitArenaManager {
 
         List<TntEntity> list = world.getEntitiesByClass(TntEntity.class, pitBox, e -> true);
         for (TntEntity tnt : list) {
+            HypeTntTracker.consume(tnt.getUuid());
             world.spawnParticles(ParticleTypes.SNOWFLAKE, tnt.getX(), tnt.getY() + 0.5, tnt.getZ(), 14, 0.4, 0.4, 0.4, 0.04);
             tnt.discard();
             defused++;
@@ -1518,8 +1546,7 @@ public final class PitArenaManager {
         if (cfg.system.activeGameMode != GameModeType.PIT_TNT || !arenaBuilt) {
             return;
         }
-        ServerWorld world = server.getWorld(arenaWorldKey);
-        if (world == null) world = server.getOverworld();
+        ServerWorld world = resolveArenaWorld(server, null);
         if (world == null) return;
 
         tickTrackedPitTnt(world);
@@ -1638,6 +1665,7 @@ public final class PitArenaManager {
      * and optionally converting manually placed blocks to dynamic profile photo blocks.
      */
     private void scanPitInterior(ServerWorld world, HypeConfig.PitConfig pit, boolean convertNonAvatar) {
+        if (world == null) return;
         int w = Math.max(3, pit.width);
         int d = Math.max(3, pit.depth);
         int h = Math.max(3, pit.height);
