@@ -153,10 +153,14 @@ public class HypeSettingsScreen extends Screen {
 
         // Sidebar tab buttons (adaptive step/height for compact MC windows like 427x240)
         int tabTop = py + 38;
-        int avail = Math.max(108, panelH - 72);
-        int tabStep = Math.min(26, Math.max(17, avail / Math.max(1, tabs.size())));
+        int footerReserve = panelH >= 240 ? 64 : 34;
+        int avail = Math.max(96, panelH - 38 - footerReserve);
+        int tabStep = Math.min(25, Math.max(16, avail / Math.max(1, tabs.size())));
         int tabH = Math.max(14, tabStep - 4);
         int ty = tabTop;
+        var st = LiveService.get().getState();
+        int pendingQ = LiveService.get().getActionQueue().getPendingCount();
+        int ruleCount = ConfigManager.get().getActiveProfile().rules.size();
         for (Tab tab : tabs) {
             FlatButton tb = new FlatButton(
                 px + 8, ty, sideW - 16, tabH,
@@ -168,6 +172,15 @@ public class HypeSettingsScreen extends Screen {
                 },
                 () -> activeTab == tab
             ).icon(tab.icon);
+            if (tab == Tab.CONNECTION) {
+                if (pendingQ > 0) {
+                    tb.badge(String.valueOf(pendingQ), 0xFF2B2416, HypeUiTheme.accentWarn());
+                } else if (st.getStatus() == LiveSessionState.ConnectionStatus.CONNECTED) {
+                    tb.badge("LIVE", 0xFF3A181D, HypeUiTheme.accentLive());
+                }
+            } else if (tab == Tab.RULES) {
+                tb.badge(String.valueOf(ruleCount), 0xFF1F1F28, HypeUiTheme.textSecondary());
+            }
             addDrawableChild(tb);
             chromeButtons.add(tb);
             ty += tabStep;
@@ -221,14 +234,32 @@ public class HypeSettingsScreen extends Screen {
                 ? HypeUiTheme.accentPositive()
                 : (st.getStatus() == LiveSessionState.ConnectionStatus.CONNECTING ? HypeUiTheme.accentWarn() : HypeUiTheme.textSecondary())
         );
-        f.infoRow(
-            () -> String.format("%s: %d  |  %s: %d  |  %s: %d  |  %s: %d",
-                HypeText.tr("İzleyici", "Viewers"), st.getViewers(),
-                HypeText.tr("Beğeni", "Likes"), st.getTotalLikes(),
-                HypeText.tr("Elmas", "Diamonds"), st.getTotalDiamonds(),
-                HypeText.tr("Kuyruk", "Queue"), LiveService.get().getActionQueue().getPendingCount()),
-            HypeUiTheme::textPrimary
-        );
+        f.kpiStripRow(List.of(
+            new SettingsForm.KpiItem(
+                HypeText.tr("İzleyici", "Viewers"),
+                () -> String.valueOf(st.getViewers()),
+                HypeUiTheme::textPrimary,
+                Identifier.of("hype", "textures/gui/icons/viewers.png")
+            ),
+            new SettingsForm.KpiItem(
+                HypeText.tr("Beğeni", "Likes"),
+                () -> String.valueOf(st.getTotalLikes()),
+                HypeUiTheme::accentPositive,
+                Identifier.of("hype", "textures/gui/icons/like.png")
+            ),
+            new SettingsForm.KpiItem(
+                HypeText.tr("Elmas", "Diamonds"),
+                () -> String.valueOf(st.getTotalDiamonds()),
+                HypeUiTheme::accentWarn,
+                Identifier.of("hype", "textures/gui/icons/diamond.png")
+            ),
+            new SettingsForm.KpiItem(
+                HypeText.tr("Kuyruk", "Queue"),
+                () -> String.valueOf(LiveService.get().getActionQueue().getPendingCount()),
+                () -> LiveService.get().getActionQueue().getPendingCount() > 0 ? HypeUiTheme.accentWarn() : HypeUiTheme.textSecondary(),
+                Identifier.of("hype", "textures/gui/icons/queue.png")
+            )
+        ));
 
         f.buttonRow(List.of(
             new SettingsForm.ButtonDef(HypeText.tr("Bağlan", "Connect"), HypeUiTheme.accentPositive(), () -> {
@@ -1404,7 +1435,26 @@ public class HypeSettingsScreen extends Screen {
         if (form != null && !form.isInsideViewport(mouseX, mouseY)) {
             return false;
         }
+        if (form != null && form.handleMouseClicked(mouseX, mouseY, button)) {
+            return true;
+        }
         return super.mouseClicked(mouseX, mouseY, button);
+    }
+
+    @Override
+    public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
+        if (form != null && form.handleMouseDragged(mouseX, mouseY, button)) {
+            return true;
+        }
+        return super.mouseDragged(mouseX, mouseY, button, deltaX, deltaY);
+    }
+
+    @Override
+    public boolean mouseReleased(double mouseX, double mouseY, int button) {
+        if (form != null && form.handleMouseReleased(button)) {
+            return true;
+        }
+        return super.mouseReleased(mouseX, mouseY, button);
     }
 
     @Override
@@ -1433,33 +1483,64 @@ public class HypeSettingsScreen extends Screen {
 
         // Sidebar header with authentic hype logo
         TitleScreenStudioHelper.drawBrandHeaderLogo(ctx, px + 10, py + 11, false);
-        boolean live = LiveService.get().getState().getStatus() == LiveSessionState.ConnectionStatus.CONNECTED;
-        ctx.fill(px + sideW - 14, py + 14, px + sideW - 8, py + 20, live ? HypeUiTheme.accentLive() : 0xFF4E4E5A);
-        ctx.fill(px + 8, py + 30, px + sideW - 8, py + 31, HypeUiTheme.border());
+        LiveSessionState liveSt = LiveService.get().getState();
+        boolean live = liveSt.getStatus() == LiveSessionState.ConnectionStatus.CONNECTED;
+        boolean connecting = liveSt.getStatus() == LiveSessionState.ConnectionStatus.CONNECTING;
+        int dotCol = live ? HypeUiTheme.accentLive() : (connecting ? HypeUiTheme.accentWarn() : 0xFF4E4E5A);
+        HypeUiTheme.drawStatusDot(ctx, px + sideW - 14, py + 14, dotCol, live);
+        HypeUiTheme.drawPixelDitherRule(ctx, px + 8, py + 30, sideW - 16, HypeUiTheme.border(), 0xFF121217);
 
-        // Right header + active mode pill + toast strip
+        // Sidebar live status mini-card above Close button when height allows
+        if (panelH >= 240) {
+            int cardY = py + panelH - 58;
+            int cardW = sideW - 16;
+            HypeUiTheme.drawMetricWell(ctx, px + 8, cardY, cardW, 24);
+            HypeUiTheme.drawStatusDot(ctx, px + 13, cardY + 6, dotCol, live);
+            String stLabel = live ? "LIVE" : (connecting ? "SYNC" : "OFF");
+            ctx.drawText(this.textRenderer, stLabel, px + 21, cardY + 4, live ? HypeUiTheme.accentLive() : HypeUiTheme.textSecondary(), false);
+            String rawUser = liveSt.getActiveUsername();
+            String userTxt = (rawUser == null || rawUser.isBlank()) ? "@streamer" : ("@" + rawUser.replace("@", ""));
+            if (this.textRenderer.getWidth(userTxt) > cardW - 10) {
+                userTxt = this.textRenderer.trimToWidth(userTxt, Math.max(16, cardW - 16)) + "..";
+            }
+            ctx.drawText(this.textRenderer, userTxt, px + 13, cardY + 13, HypeUiTheme.textPrimary(), false);
+        }
+
+        // Right header + tab icon + active mode pill + live status pill + toast banner
+        ctx.fill(px + sideW + 1, py + 1, px + panelW - 1, py + 26, HypeUiTheme.panel());
+        ctx.drawTexture(activeTab.icon, px + sideW + 10, py + 10, 8, 8, 0, 0, 16, 16, 16, 16);
         String tabTitle = HypeText.get(activeTab.key);
-        ctx.drawText(this.textRenderer, tabTitle, px + sideW + 12, py + 12, HypeUiTheme.textPrimary(), false);
+        ctx.drawText(this.textRenderer, tabTitle, px + sideW + 22, py + 10, HypeUiTheme.textPrimary(), false);
         String modeLabel = ConfigManager.get().config().system.activeGameMode.label(HypeText.isTurkish());
-        int pillX = px + sideW + 18 + this.textRenderer.getWidth(tabTitle);
+        int pillX = px + sideW + 28 + this.textRenderer.getWidth(tabTitle);
         boolean hasToast = System.currentTimeMillis() < toastUntilMs && !toastMsg.isBlank();
         if (!hasToast && pillX + this.textRenderer.getWidth(modeLabel) + 20 < px + panelW) {
-            HypeUiTheme.drawPill(ctx, this.textRenderer, pillX, py + 10, modeLabel, 0xFF1F1F27, HypeUiTheme.border(), HypeUiTheme.textSecondary());
+            pillX += HypeUiTheme.drawPill(ctx, this.textRenderer, pillX, py + 8, modeLabel, 0xFF1F1F27, HypeUiTheme.border(), HypeUiTheme.textSecondary()) + 4;
+            String liveBadge = live ? ("LIVE • " + liveSt.getViewers()) : "OFFLINE";
+            if (pillX + this.textRenderer.getWidth(liveBadge) + 16 < px + panelW) {
+                HypeUiTheme.drawPill(ctx, this.textRenderer, pillX, py + 8, liveBadge,
+                    live ? 0xFF33181C : 0xFF181820,
+                    live ? HypeUiTheme.accentLive() : HypeUiTheme.border(),
+                    live ? HypeUiTheme.textPrimary() : HypeUiTheme.textSecondary());
+            }
         }
         if (hasToast) {
-            int maxToastW = Math.max(40, panelW - sideW - 110);
+            int maxToastW = Math.max(40, panelW - sideW - 118);
             String shownToast = this.textRenderer.getWidth(toastMsg) <= maxToastW
                 ? toastMsg
                 : this.textRenderer.trimToWidth(toastMsg, Math.max(24, maxToastW - 6)) + "..";
-            int tw = this.textRenderer.getWidth(shownToast);
-            ctx.drawText(this.textRenderer, shownToast, px + panelW - tw - 12, py + 12, toastColor, false);
+            int tw = this.textRenderer.getWidth(shownToast) + 12;
+            int tx = px + panelW - tw - 8;
+            HypeUiTheme.drawPanel(ctx, tx, py + 7, tw, 14, 0xFF16161C, toastColor != 0 ? toastColor : HypeUiTheme.border());
+            ctx.fill(tx, py + 7, tx + 2, py + 21, toastColor != 0 ? toastColor : HypeUiTheme.accentPositive());
+            ctx.drawText(this.textRenderer, shownToast, tx + 6, py + 10, toastColor != 0 ? toastColor : HypeUiTheme.textPrimary(), false);
         }
         ctx.fill(px + sideW + 1, py + 26, px + panelW - 1, py + 27, HypeUiTheme.border());
 
         // Scissored right content area (rendered directly without super.render panorama/blur)
         ctx.enableScissor(px + sideW + 2, py + 28, px + panelW - 2, py + panelH - 4);
         if (form != null) {
-            form.renderLabels(ctx);
+            form.renderLabels(ctx, mouseX, mouseY);
             form.renderWidgets(ctx, mouseX, mouseY, delta);
         }
         ctx.disableScissor();
