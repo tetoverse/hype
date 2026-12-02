@@ -1,6 +1,7 @@
 package com.hype.client.ui;
 
 import com.hype.config.GameModeType;
+import com.hype.config.HypeConfig;
 import com.hype.game.world.HypeWorldManager;
 import com.hype.i18n.HypeText;
 import net.minecraft.client.MinecraftClient;
@@ -45,6 +46,7 @@ public class HypeWorldCreatorUi {
     private final Host host;
     private final WorldCreator worldCreator;
     private GameModeType selectedMode = GameModeType.PIT_TNT;
+    private HypeConfig.ParkourMapType selectedParkourType = HypeConfig.ParkourMapType.SKY;
     private boolean creativeMode = true;
     private boolean customWorldName = false;
     private String worldName = defaultNameFor(GameModeType.PIT_TNT);
@@ -55,6 +57,7 @@ public class HypeWorldCreatorUi {
     private int cardY;
     private int cardGap;
     private int cardStartX;
+    private int controlsY;
 
     public HypeWorldCreatorUi(Host host) {
         this.host = host;
@@ -69,11 +72,14 @@ public class HypeWorldCreatorUi {
         int px = (width - panelW) / 2;
         int py = (height - panelH) / 2;
 
+        boolean showSubToggle = selectedMode == GameModeType.PARKOUR;
         this.cardGap = 8;
         this.cardW = Math.max(100, (panelW - 32 - cardGap * 2) / 3);
-        this.cardH = Math.max(76, Math.min(118, panelH - 178));
+        this.cardH = showSubToggle
+                ? Math.max(66, Math.min(104, panelH - 194))
+                : Math.max(76, Math.min(118, panelH - 178));
         this.cardStartX = px + 16;
-        this.cardY = py + 40;
+        this.cardY = py + 38;
 
         GameModeType[] modes = {GameModeType.PIT_TNT, GameModeType.PARKOUR, GameModeType.NONE};
         for (int i = 0; i < modes.length; i++) {
@@ -91,7 +97,30 @@ public class HypeWorldCreatorUi {
             }));
         }
 
-        int controlsY = cardY + cardH + 22;
+        if (showSubToggle) {
+            int subY = cardY + cardH + 6;
+            int halfSubW = (panelW - 40) / 2;
+            host.hype$addWidget(new FlatButton(
+                px + 16, subY, halfSubW, 16,
+                Text.literal(HypeText.tr("Sky Parkur (60 Ada • 4 Biyom)", "Sky Parkour (60 Islands • 4 Biomes)")),
+                () -> {
+                    selectedParkourType = HypeConfig.ParkourMapType.SKY;
+                    if (!customWorldName) worldName = defaultNameFor(GameModeType.PARKOUR);
+                    init(width, height, tr);
+                }
+            ).accent(selectedParkourType == HypeConfig.ParkourMapType.SKY ? HypeUiTheme.accentPositive() : 0));
+            host.hype$addWidget(new FlatButton(
+                px + 24 + halfSubW, subY, halfSubW, 16,
+                Text.literal(HypeText.tr("Spiral Parkur (Klasik Kule)", "Spiral Parkour (Classic Tower)")),
+                () -> {
+                    selectedParkourType = HypeConfig.ParkourMapType.SPIRAL;
+                    if (!customWorldName) worldName = defaultNameFor(GameModeType.PARKOUR);
+                    init(width, height, tr);
+                }
+            ).accent(selectedParkourType == HypeConfig.ParkourMapType.SPIRAL ? HypeUiTheme.accentPositive() : 0));
+        }
+
+        this.controlsY = showSubToggle ? (cardY + cardH + 38) : (cardY + cardH + 22);
         int fieldW = Math.max(120, panelW - 180);
         nameField = new TextFieldWidget(tr, px + 16, controlsY, fieldW, 20, Text.empty());
         nameField.setMaxLength(40);
@@ -168,15 +197,15 @@ public class HypeWorldCreatorUi {
         int subW = tr.getWidth(subtitle);
         ctx.drawText(tr, subtitle, px + panelW - subW - 10, py + 10, HypeUiTheme.textSecondary(), false);
 
-        int controlsY = cardY + cardH + 22;
-        ctx.drawText(tr, HypeText.tr("Dünya Adı", "World Name"), px + 16, controlsY - 12, HypeUiTheme.textSecondary(), false);
-        ctx.drawText(tr, HypeText.tr("Oyun Modu", "Game Mode"), px + 24 + Math.max(120, panelW - 180), controlsY - 12, HypeUiTheme.textSecondary(), false);
+        int lblY = this.controlsY;
+        ctx.drawText(tr, HypeText.tr("Dünya Adı", "World Name"), px + 16, lblY - 12, HypeUiTheme.textSecondary(), false);
+        ctx.drawText(tr, HypeText.tr("Oyun Modu", "Game Mode"), px + 24 + Math.max(120, panelW - 180), lblY - 12, HypeUiTheme.textSecondary(), false);
 
         String info = HypeText.tr(
             "Otomatik: Temiz Void haritası, öğlen güneşli hava, doğal mob kapalı, eşya koruma açık.",
             "Auto setup: Clean Void world, noon clear sky, natural mob spawn off, keepInventory on."
         );
-        ctx.drawText(tr, trim(tr, info, panelW - 32), px + 16, controlsY + 26, 0xFF828292, false);
+        ctx.drawText(tr, trim(tr, info, panelW - 32), px + 16, lblY + 24, 0xFF828292, false);
 
         for (Element child : host.hype$asScreen().children()) {
             if (child instanceof Drawable drawable) {
@@ -243,7 +272,7 @@ public class HypeWorldCreatorUi {
         }
     }
 
-    private static void drawSchematic(DrawContext ctx, int x, int y, int w, int h, GameModeType mode) {
+    private void drawSchematic(DrawContext ctx, int x, int y, int w, int h, GameModeType mode) {
         int midX = x + w / 2;
         if (mode == GameModeType.PIT_TNT) {
             // Left: mini glass pit tank + red falling TNT; Right: 3-tier MVP podium bars
@@ -261,14 +290,29 @@ public class HypeWorldCreatorUi {
             ctx.fill(podX + 8, base - 16, podX + 16, base, 0xFFD4A338); // #1
             ctx.fill(podX + 18, base - 7, podX + 24, base, 0xFFC27D48); // #3
         } else if (mode == GameModeType.PARKOUR) {
-            // Rising spiral staircase blocks + gold finish node
-            int steps = 5;
-            int stepW = Math.max(8, (w - 20) / steps);
-            for (int s = 0; s < steps; s++) {
-                int sx = x + 10 + s * stepW;
-                int sy = y + h - 6 - s * Math.max(3, (h - 12) / steps);
-                int col = (s == steps - 1) ? 0xFFD4A338 : ((s & 1) == 0 ? HypeUiTheme.accentPositive() : 0xFF34748A);
-                ctx.fill(sx, sy, sx + stepW - 2, sy + 3, col);
+            if (selectedParkourType == HypeConfig.ParkourMapType.SKY) {
+                // 4-biome floating horizontal islands with sculpted tapered under-hulls
+                int[] cols = {0xFFF49AC2, 0xFF56AED4, 0xFF3FA363, 0xFFA86BF0};
+                int segW = Math.max(12, (w - 18) / 4);
+                int baseY = y + h / 2;
+                for (int s = 0; s < 4; s++) {
+                    int ix = x + 7 + s * segW;
+                    int iy = baseY + ((s & 1) == 0 ? 1 : -3);
+                    int iw = Math.max(8, segW - 4);
+                    ctx.fill(ix, iy, ix + iw, iy + 3, cols[s]);
+                    ctx.fill(ix + 2, iy + 3, ix + iw - 2, iy + 5, 0xFF565864);
+                    ctx.fill(ix + iw / 2 - 1, iy + 5, ix + iw / 2 + 1, iy + 7, 0xFFD4A338);
+                }
+            } else {
+                // Rising spiral staircase blocks + gold finish node
+                int steps = 5;
+                int stepW = Math.max(8, (w - 20) / steps);
+                for (int s = 0; s < steps; s++) {
+                    int sx = x + 10 + s * stepW;
+                    int sy = y + h - 6 - s * Math.max(3, (h - 12) / steps);
+                    int col = (s == steps - 1) ? 0xFFD4A338 : ((s & 1) == 0 ? HypeUiTheme.accentPositive() : 0xFF34748A);
+                    ctx.fill(sx, sy, sx + stepW - 2, sy + 3, col);
+                }
             }
         } else {
             // Clean architectural grid platform + corner lights
@@ -315,20 +359,26 @@ public class HypeWorldCreatorUi {
         rules.get(GameRules.DO_TRADER_SPAWNING).set(false, null);
         rules.get(GameRules.FALL_DAMAGE).set(false, null);
 
+        HypeWorldManager.get().setPendingParkourMapType(selectedParkourType);
         HypeWorldManager.get().setPendingWorldMode(selectedMode);
         host.hype$invokeCreateLevel();
     }
 
-    private static String defaultNameFor(GameModeType mode) {
+    private String defaultNameFor(GameModeType mode) {
         return switch (mode) {
-            case PIT_TNT -> "TNT Stadyum";
-            case PARKOUR -> "Spiral Parkur";
-            default -> "hype Stüdyo";
+            case PIT_TNT -> HypeText.tr("TNT Stadyum", "TNT Stadium");
+            case PARKOUR -> selectedParkourType == HypeConfig.ParkourMapType.SKY
+                    ? HypeText.tr("Sky Parkur", "Sky Parkour")
+                    : HypeText.tr("Spiral Parkur", "Spiral Parkour");
+            default -> HypeText.tr("hype Stüdyo", "hype Studio");
         };
     }
 
     private static boolean isDefaultModeName(String s) {
-        return "TNT Stadyum".equals(s) || "Spiral Parkur".equals(s) || "hype Stüdyo".equals(s);
+        return "TNT Stadyum".equals(s) || "TNT Stadium".equals(s)
+            || "Sky Parkur".equals(s) || "Sky Parkour".equals(s)
+            || "Spiral Parkur".equals(s) || "Spiral Parkour".equals(s)
+            || "hype Stüdyo".equals(s) || "hype Studio".equals(s);
     }
 
     private static int modeAccent(GameModeType mode) {
@@ -339,34 +389,40 @@ public class HypeWorldCreatorUi {
         };
     }
 
-    private static String modeTag(GameModeType mode) {
+    private String modeTag(GameModeType mode) {
         return switch (mode) {
             case PIT_TNT -> "MVP 1/2/3";
-            case PARKOUR -> "8 CP";
+            case PARKOUR -> selectedParkourType == HypeConfig.ParkourMapType.SKY ? "60 Ada • 4 Biyom" : "8 CP";
             default -> "Void Pad";
         };
     }
 
-    private static String cardTitle(GameModeType mode) {
+    private String cardTitle(GameModeType mode) {
         return switch (mode) {
             case PIT_TNT -> HypeText.tr("TNT Stadyum", "TNT Stadium");
-            case PARKOUR -> HypeText.tr("Spiral Parkur", "Spiral Parkour");
+            case PARKOUR -> selectedParkourType == HypeConfig.ParkourMapType.SKY
+                    ? HypeText.tr("Sky Parkur", "Sky Parkour")
+                    : HypeText.tr("Spiral Parkur", "Spiral Parkour");
             default -> HypeText.tr("Boş Stüdyo", "Empty Studio");
         };
     }
 
-    private static String cardDesc1(GameModeType mode) {
+    private String cardDesc1(GameModeType mode) {
         return switch (mode) {
             case PIT_TNT -> HypeText.tr("Stadyum + Dev Podyum", "Stadium + MVP Stage");
-            case PARKOUR -> HypeText.tr("281K Spiral Kule", "281K Spiral Tower");
+            case PARKOUR -> selectedParkourType == HypeConfig.ParkourMapType.SKY
+                    ? HypeText.tr("Sakura • Şelale • Hisar", "Sakura • Temple • Citadel")
+                    : HypeText.tr("281K Spiral Kule", "281K Spiral Tower");
             default -> HypeText.tr("Temiz Boşluk Dünyası", "Clean Void World");
         };
     }
 
-    private static String cardDesc2(GameModeType mode) {
+    private String cardDesc2(GameModeType mode) {
         return switch (mode) {
             case PIT_TNT -> HypeText.tr("İnişe Duyarlı TNT", "Landing-Aware TNT");
-            case PARKOUR -> HypeText.tr("8 Checkpoint + Trol", "8 Checkpoints + Chaos");
+            case PARKOUR -> selectedParkourType == HypeConfig.ParkourMapType.SKY
+                    ? HypeText.tr("Adım Düşüş + Oto Yenile", "Exact Fall + Auto Regen")
+                    : HypeText.tr("8 Checkpoint + Trol", "8 Checkpoints + Chaos");
             default -> HypeText.tr("Başlangıç Platformu", "Studio Spawn Pad");
         };
     }
