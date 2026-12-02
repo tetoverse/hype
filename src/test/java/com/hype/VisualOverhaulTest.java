@@ -273,5 +273,22 @@ class VisualOverhaulTest {
                     "UI screens should use StudioTextField instead of raw TextFieldWidget: " + p);
             }
         }
+
+        Path clientDir = Path.of("src/main/java/com/hype/client");
+        boolean tooltipBoxUsed = false;
+        try (Stream<Path> s = Files.walk(clientDir)) {
+            for (Path p : s.filter(p -> p.toString().endsWith(".java")).toList()) {
+                if (p.getFileName().toString().equals("HypeUiTheme.java")) continue;
+                if (Files.readString(p, StandardCharsets.UTF_8).contains("drawTooltipBox(")) {
+                    tooltipBoxUsed = true;
+                    break;
+                }
+            }
+        }
+        assertTrue(tooltipBoxUsed, "HypeUiTheme.drawTooltipBox must be wired into at least one client UI screen");
+
+        String giftPickerSrc = Files.readString(uiDir.resolve("GiftPickerScreen.java"), StandardCharsets.UTF_8);
+        assertTrue(giftPickerSrc.contains("mouseDragged(") && giftPickerSrc.contains("mouseReleased("),
+            "GiftPickerScreen must support scrollbar dragging");
     }
 }
