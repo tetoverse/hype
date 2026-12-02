@@ -114,6 +114,35 @@ public final class ConfigManager {
             resetDefaultProfiles();
         }
 
+        // Upgrade legacy unmodified default parkur_kaos profile to include Sky Parkour free/gift interactions
+        RuleProfile existingParkour = profiles.get("parkur_kaos");
+        if (existingParkour != null && existingParkour.rules != null) {
+            boolean hasLegacy200Likes = existingParkour.rules.stream()
+                .anyMatch(r -> r != null && "pk_likes_speed".equals(r.id) && r.likeThreshold == 200);
+            boolean hasShareBridge = existingParkour.rules.stream()
+                .anyMatch(r -> r != null && "pk_share_bridge".equals(r.id));
+            if (hasLegacy200Likes && !hasShareBridge) {
+                RuleProfile upgraded = DefaultProfiles.createParkourChaos();
+                profiles.put(upgraded.id, upgraded);
+                saveProfile(upgraded);
+            }
+        }
+
+        // Upgrade legacy unmodified default tnt_cukur_klasik profile with new Share/Join & Cluster/Drill/Nuke tiers
+        RuleProfile existingPit = profiles.get("tnt_cukur_klasik");
+        if (existingPit != null && existingPit.rules != null) {
+            boolean hasLegacyFollow5 = existingPit.rules.stream()
+                .anyMatch(r -> r != null && "pit_follow".equals(r.id)
+                    && r.actions != null && !r.actions.isEmpty() && r.actions.get(0).intValue == 5);
+            boolean hasShareDefuse = existingPit.rules.stream()
+                .anyMatch(r -> r != null && "pit_share_defuse".equals(r.id));
+            if (hasLegacyFollow5 && !hasShareDefuse) {
+                RuleProfile upgradedPit = DefaultProfiles.createPitClassic();
+                profiles.put(upgradedPit.id, upgradedPit);
+                saveProfile(upgradedPit);
+            }
+        }
+
         if (!profiles.containsKey(config.system.activeProfileId)) {
             config.system.activeProfileId = profiles.keySet().iterator().next();
             saveConfig();
