@@ -123,10 +123,13 @@ public final class HypeUiTheme {
     public static void drawRibbonBanner(DrawContext ctx, int x, int y, int w, int h, int notch, int bgArgb, int borderArgb, int accentArgb) {
         if (w <= 4 || h <= 4) return;
         int n = Math.max(1, Math.min(notch, Math.min(h / 2 - 1, w / 6)));
-        int mid = h / 2;
+        double halfSpan = Math.max(1.0, (h - 1) / 2.0);
+        // Top & bottom outer dark silhouette
+        ctx.fill(x - 1, y - 1, x + w + 1, y, 0xD807070A);
+        ctx.fill(x - 1, y + h, x + w + 1, y + h + 1, 0xD807070A);
         for (int row = 0; row < h; row++) {
-            int distFromMid = Math.abs(row - mid);
-            int inset = Math.max(0, n - (distFromMid * n) / Math.max(1, mid));
+            int distFromEdge = Math.min(row, h - 1 - row);
+            int inset = Math.max(0, (int) Math.round((distFromEdge / halfSpan) * n));
             int rx0 = x + inset;
             int rx1 = x + w - inset;
             if (rx1 <= rx0) continue;
@@ -139,11 +142,12 @@ public final class HypeUiTheme {
             } else {
                 ctx.fill(rx0, y + row, rx0 + 1, y + row + 1, borderArgb);
                 ctx.fill(rx1 - 1, y + row, rx1, y + row + 1, borderArgb);
+                if (h >= 6 && row == 1 && rx1 - rx0 > 2) {
+                    ctx.fill(rx0 + 1, y + row, rx1 - 1, y + row + 1, 0x24FFFFFF);
+                } else if (h >= 6 && row == h - 2 && rx1 - rx0 > 2) {
+                    ctx.fill(rx0 + 1, y + row, rx1 - 1, y + row + 1, 0x2E000000);
+                }
             }
-        }
-        if (h >= 6) {
-            ctx.fill(x + 2, y + 1, x + w - 2, y + 2, 0x24FFFFFF);
-            ctx.fill(x + 2, y + h - 2, x + w - 2, y + h - 1, 0x2E000000);
         }
         if (accentArgb != 0 && h >= 8) {
             ctx.fill(x + n + 2, y + 2, x + n + 4, y + h - 2, accentArgb);
