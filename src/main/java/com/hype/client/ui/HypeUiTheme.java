@@ -448,6 +448,56 @@ public final class HypeUiTheme {
         drawChamferedBorder(ctx, x, y, w, h, 1, 0xFF23232C);
     }
 
+    /**
+     * Stepped pixel-hexagonal badge (non-rectangular 2px-stepped ends) with optional border and top glint.
+     */
+    public static void drawPixelHexBadge(DrawContext ctx, int x, int y, int w, int h, int bgCol, int borderCol) {
+        if (ctx == null || w < 8 || h < 6) return;
+        int cap = Math.max(2, Math.min(4, Math.min(h / 2, w / 5)));
+        double halfH = Math.max(1.0, (h - 1) / 2.0);
+        for (int row = 0; row < h; row++) {
+            double dist = Math.abs(row - halfH) / halfH;
+            int inset = (int) Math.round(dist * cap);
+            int rx0 = x + inset;
+            int rx1 = x + w - inset;
+            if (rx1 <= rx0) continue;
+            ctx.fill(rx0, y + row, rx1, y + row + 1, bgCol);
+            if (row == 0 || row == h - 1) {
+                ctx.fill(rx0, y + row, rx1, y + row + 1, borderCol);
+            } else {
+                ctx.fill(rx0, y + row, rx0 + 1, y + row + 1, borderCol);
+                ctx.fill(rx1 - 1, y + row, rx1, y + row + 1, borderCol);
+                if (row == 1 && rx1 - rx0 > 2) {
+                    ctx.fill(rx0 + 1, y + row, rx1 - 1, y + row + 1, 0x24FFFFFF);
+                }
+            }
+        }
+    }
+
+    /**
+     * Chamfered pixel scrollbar track + notched thumb with center grip ticks.
+     */
+    public static void drawPixelScrollbar(
+        DrawContext ctx, int x, int y, int w, int trackH,
+        int scrollY, int maxScroll, int viewH, int totalH, boolean hoveredOrDragging, int accentCol
+    ) {
+        if (ctx == null || maxScroll <= 0 || trackH < 12 || w < 3) return;
+        drawChamferedRect(ctx, x, y, w, trackH, 1, 0xFF111116);
+        drawChamferedBorder(ctx, x, y, w, trackH, 1, 0xFF23232C);
+        int thumbH = Math.max(16, Math.min(trackH, (int) ((double) viewH * trackH / Math.max(1, totalH))));
+        int thumbSpan = Math.max(1, trackH - thumbH);
+        int thumbY = y + (int) Math.round(((double) scrollY / Math.max(1, maxScroll)) * thumbSpan);
+        int thumbBg = hoveredOrDragging ? accentCol : 0xFF565668;
+        int thumbBd = hoveredOrDragging ? 0xFFF2F2F6 : 0xFF7E7E92;
+        drawChamferedRect(ctx, x, thumbY, w, thumbH, 1, thumbBg);
+        ctx.fill(x, thumbY, x + w, thumbY + 1, thumbBd);
+        if (thumbH >= 12) {
+            int mid = thumbY + thumbH / 2;
+            ctx.fill(x + 1, mid - 2, x + w - 1, mid - 1, 0x880B0B0E);
+            ctx.fill(x + 1, mid + 1, x + w - 1, mid + 2, 0x880B0B0E);
+        }
+    }
+
     public static void drawBorder(DrawContext ctx, int x, int y, int w, int h, int borderArgb) {
         ctx.fill(x, y, x + w, y + 1, borderArgb);
         ctx.fill(x, y + h - 1, x + w, y + h, borderArgb);
