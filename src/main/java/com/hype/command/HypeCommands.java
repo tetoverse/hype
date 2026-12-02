@@ -2,7 +2,9 @@ package com.hype.command;
 
 import com.hype.block.ModBlocks;
 import com.hype.config.ConfigManager;
+import com.hype.config.HypeConfig;
 import com.hype.game.parkour.ParkourManager;
+import com.hype.game.parkour.SkyParkourBuilder;
 import com.hype.game.parkour.SpiralMapBuilder;
 import com.hype.game.pit.PitArenaManager;
 import com.hype.live.LiveService;
@@ -72,6 +74,10 @@ public final class HypeCommands {
                     LiveService.get().simulateShare("SimSharer");
                     return 1;
                 }))
+                .then(CommandManager.literal("join").executes(ctx -> {
+                    LiveService.get().simulateJoin("SimViewer");
+                    return 1;
+                }))
                 .then(CommandManager.literal("comment")
                     .then(CommandManager.argument("text", StringArgumentType.greedyString()).executes(ctx -> {
                         LiveService.get().simulateComment("SimChat", StringArgumentType.getString(ctx, "text"));
@@ -114,8 +120,66 @@ public final class HypeCommands {
                     PitArenaManager.get().refreshMvpPodiumFromRound(ctx.getSource().getWorld());
                     ctx.getSource().sendFeedback(() -> Text.literal("hype pit mvp podium refreshed"), false);
                     return 1;
-                })))
+                }))
+                .then(CommandManager.literal("shield").executes(ctx -> {
+                    PitArenaManager.get().activateShield(ctx.getSource().getWorld(), ConfigManager.get().config().pit.shieldDurationSec, "Command");
+                    return 1;
+                }))
+                .then(CommandManager.literal("defuse").executes(ctx -> {
+                    int n = PitArenaManager.get().defuseActiveTnt(ctx.getSource().getWorld(), "Command");
+                    ctx.getSource().sendFeedback(() -> Text.literal("hype pit defused " + n + " TNT"), false);
+                    return 1;
+                }))
+                .then(CommandManager.literal("cluster").executes(ctx -> {
+                    PitArenaManager.get().spawnTnt(ctx.getSource().getWorld(), PitArenaManager.TntType.CLUSTER, 1, "Command", "", "Küme TNT");
+                    return 1;
+                }))
+                .then(CommandManager.literal("drill").executes(ctx -> {
+                    PitArenaManager.get().spawnTnt(ctx.getSource().getWorld(), PitArenaManager.TntType.DRILL, 1, "Command", "", "Matkap TNT");
+                    return 1;
+                }))
+                .then(CommandManager.literal("nuke").executes(ctx -> {
+                    PitArenaManager.get().spawnTnt(ctx.getSource().getWorld(), PitArenaManager.TntType.NUKE, 1, "Command", "", "Nükleer TNT");
+                    return 1;
+                }))
+                .then(CommandManager.literal("theme")
+                    .then(CommandManager.literal("obsidian").executes(ctx -> {
+                        PitArenaManager.get().applyStadiumTheme(ctx.getSource().getWorld(), HypeConfig.PitStadiumTheme.OBSIDIAN_ESPORTS);
+                        return 1;
+                    }))
+                    .then(CommandManager.literal("sakura").executes(ctx -> {
+                        PitArenaManager.get().applyStadiumTheme(ctx.getSource().getWorld(), HypeConfig.PitStadiumTheme.SAKURA_ARENA);
+                        return 1;
+                    }))
+                    .then(CommandManager.literal("volcanic").executes(ctx -> {
+                        PitArenaManager.get().applyStadiumTheme(ctx.getSource().getWorld(), HypeConfig.PitStadiumTheme.VOLCANIC_CRATER);
+                        return 1;
+                    }))
+                    .then(CommandManager.literal("celestial").executes(ctx -> {
+                        PitArenaManager.get().applyStadiumTheme(ctx.getSource().getWorld(), HypeConfig.PitStadiumTheme.CELESTIAL_AMETHYST);
+                        return 1;
+                    }))))
             .then(CommandManager.literal("parkour")
+                .then(CommandManager.literal("sky")
+                    .executes(ctx -> {
+                        var pk = ConfigManager.get().config().parkour;
+                        long seed = java.util.concurrent.ThreadLocalRandom.current().nextLong();
+                        SkyParkourBuilder.get().startBuild(ctx.getSource().getWorld(), seed, pk.skySteps, pk.skyDifficulty, pk.skyOrigin);
+                        ctx.getSource().sendFeedback(() -> Text.literal("hype: building Sky Parkour (" + pk.skySteps + " steps)"), false);
+                        return 1;
+                    })
+                    .then(CommandManager.argument("steps", IntegerArgumentType.integer(24, 160)).executes(ctx -> {
+                        int steps = IntegerArgumentType.getInteger(ctx, "steps");
+                        var pk = ConfigManager.get().config().parkour;
+                        long seed = java.util.concurrent.ThreadLocalRandom.current().nextLong();
+                        SkyParkourBuilder.get().startBuild(ctx.getSource().getWorld(), seed, steps, pk.skyDifficulty, pk.skyOrigin);
+                        ctx.getSource().sendFeedback(() -> Text.literal("hype: building Sky Parkour (" + steps + " steps)"), false);
+                        return 1;
+                    })))
+                .then(CommandManager.literal("cp").executes(ctx -> {
+                    ParkourManager.get().teleportToCurrentRespawn(ctx.getSource().getWorld());
+                    return 1;
+                }))
                 .then(CommandManager.literal("build").executes(ctx -> {
                     SpiralMapBuilder.get().startBuild(ctx.getSource().getWorld(), ConfigManager.get().config().parkour.mapOrigin);
                     return 1;
