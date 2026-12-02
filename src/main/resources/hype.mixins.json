@@ -12,7 +12,15 @@
     "CreateWorldScreenMixin",
     "LogoDrawerMixin",
     "SplashOverlayMixin",
-    "IconsMixin"
+    "IconsMixin",
+    "TooltipBackgroundRendererMixin",
+    "HandledScreenMixin",
+    "DrawContextMixin",
+    "WorldEntryRenderMixin",
+    "SelectWorldScreenMixin",
+    "ChatScreenMixin",
+    "TntEntityRendererMixin",
+    "MinecraftClientMixin"
   ],
   "injectors": {
     "defaultRequire": 1
