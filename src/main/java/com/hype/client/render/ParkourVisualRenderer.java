@@ -80,12 +80,21 @@ public final class ParkourVisualRenderer implements WorldRenderEvents.AfterTrans
         matrices.push();
         matrices.translate(tx - camPos.x, ty - camPos.y, tz - camPos.z);
 
-        // Thin vertical matte translucent studio column (height = 9m)
+        // Thin vertical matte translucent studio column (height = 9m) + animated rising pixel pulse ring
         float half = 0.10f;
         float beamH = 9.0f;
         MatrixStack.Entry entry = matrices.peek();
         VertexConsumer vc = consumers.getBuffer(RenderLayer.getEntityTranslucent(PURE_WHITE_TEX));
         beamColumn(vc, entry, fullLight, r, g, b, 105, half, beamH);
+
+        double ringPhase = (System.currentTimeMillis() % 1600L) / 1600.0;
+        float ringY = (float) (ringPhase * 4.5);
+        float ringR = 0.34f + (float) (ringPhase * 0.22);
+        int ringAlpha = Math.max(20, (int) Math.round(180 * (1.0 - ringPhase)));
+        matrices.push();
+        matrices.translate(0.0f, ringY, 0.0f);
+        beamColumn(vc, matrices.peek(), fullLight, r, g, b, ringAlpha, ringR, 0.10f);
+        matrices.pop();
 
         // Floating billboard above target
         if (mc.textRenderer != null) {
