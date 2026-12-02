@@ -108,6 +108,21 @@ class PixelOverhaulTest {
 
         assertTrue(hudSrc.contains("drawPixelTrophy("), "HypeHudRenderer should use drawPixelTrophy");
         assertTrue(hudSrc.contains("drawPixelChevronPulse("), "HypeHudRenderer should use drawPixelChevronPulse");
+        assertTrue(hudSrc.contains("lastGoalType"), "HypeHudRenderer should track lastGoalType for milestone bursts");
+
+        assertTrue(settingsBtnSrc.contains("contentTotalW"), "HypeSettingsButton should guard EQ bars against text/crown overlap");
+
+        String parkourVisSrc = Files.readString(Path.of("src/main/java/com/hype/client/render/ParkourVisualRenderer.java"), StandardCharsets.UTF_8);
+        assertTrue(parkourVisSrc.contains("crystalCube("), "ParkourVisualRenderer should render centered 6-face crystalCube");
+
+        String textFieldSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/StudioTextField.java"), StandardCharsets.UTF_8);
+        assertTrue(textFieldSrc.contains("drawChamferedBorder("), "StudioTextField should use chamfered pixel borders");
+
+        String vanillaChromeSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/HypeVanillaHudChromeHelper.java"), StandardCharsets.UTF_8);
+        assertTrue(vanillaChromeSrc.contains("drawChamferedBorder("), "HypeVanillaHudChromeHelper should use chamfered chat frame");
+
+        String titleHelperSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/TitleScreenStudioHelper.java"), StandardCharsets.UTF_8);
+        assertTrue(titleHelperSrc.contains("drawChamferedRect("), "TitleScreenStudioHelper should use chamfered studio badges");
     }
 
     @Test
