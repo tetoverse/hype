@@ -99,14 +99,20 @@ public final class PitVisualRenderer implements WorldRenderEvents.AfterTransluce
             matrices.push();
             matrices.translate(dx, popup.y() + riseY - camPos.y, dz);
             matrices.multiply(cam.getRotation());
-            matrices.scale(-0.030f, -0.030f, 0.030f);
+            float popScale = progress < 0.14 ? (float) (1.28 - 0.28 * (progress / 0.14)) : 1.0f;
+            float s = 0.030f * popScale;
+            matrices.scale(-s, -s, s);
 
             MatrixStack.Entry entry = matrices.peek();
             VertexConsumer bgVc = consumers.getBuffer(RenderLayer.getEntityTranslucent(PURE_WHITE_TEX));
-            // Outer dark border, flat matte body, colored top hairline
-            flatQuad(bgVc, entry, fullLight, 16, 16, 20, aBorder, x0 - 1f, y0 - 1f, x1 + 1f, y1 + 1f, 0.01f);
-            flatQuad(bgVc, entry, fullLight, 20, 20, 26, aBg, x0, y0, x1, y1, 0.0f);
-            flatQuad(bgVc, entry, fullLight, ar, ag, ab, aAccent, x0, y0, x1, y0 + 1.5f, -0.01f);
+            // Stepped pixel-chamfered 3D billboard silhouette (notched corners + side wing tabs)
+            flatQuad(bgVc, entry, fullLight, 16, 16, 20, aBorder, x0 + 1.5f, y0 - 1f, x1 - 1.5f, y1 + 1f, 0.01f);
+            flatQuad(bgVc, entry, fullLight, 16, 16, 20, aBorder, x0 - 1.5f, y0 + 2f, x1 + 1.5f, y1 - 2f, 0.01f);
+            flatQuad(bgVc, entry, fullLight, 20, 20, 26, aBg, x0 + 1f, y0, x1 - 1f, y1, 0.0f);
+            flatQuad(bgVc, entry, fullLight, 20, 20, 26, aBg, x0 - 0.5f, y0 + 2f, x1 + 0.5f, y1 - 2f, 0.0f);
+            flatQuad(bgVc, entry, fullLight, ar, ag, ab, aAccent, x0 + 1f, y0, x1 - 1f, y0 + 1.5f, -0.01f);
+            flatQuad(bgVc, entry, fullLight, ar, ag, ab, aAccent, x0 - 1f, y0 + 3f, x0, y1 - 3f, -0.01f);
+            flatQuad(bgVc, entry, fullLight, ar, ag, ab, aAccent, x1, y0 + 3f, x1 + 1f, y1 - 3f, -0.01f);
 
             Matrix4f mat = entry.getPositionMatrix();
             int mainColor = (aMain << 24) | accentRgb;
