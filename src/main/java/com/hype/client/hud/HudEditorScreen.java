@@ -99,11 +99,13 @@ public class HudEditorScreen extends Screen {
                     ConfigManager.get().saveConfig();
                     int[] b = lastBounds.get(hit);
                     if (b != null) {
-                        HypePixelParticles.spawnBurst(
+                        int toggleCol = wl.enabled ? HypeUiTheme.accentPositive() : HypeUiTheme.accentLive();
+                        HypePixelParticles.spawnRadialRing(
                             HypePixelParticles.CHANNEL_UI,
-                            b[0] + b[2] * 0.5, b[1] + b[3] * 0.5, 10,
-                            new int[]{wl.enabled ? HypeUiTheme.accentPositive() : HypeUiTheme.accentLive(), HypeUiTheme.accentWarn()},
-                            18.0, 56.0, 40.0, 0.55, HypePixelParticles.Shape.STAR
+                            b[0] + b[2] * 0.5, b[1] + b[3] * 0.5,
+                            18, toggleCol, 8,
+                            new int[]{toggleCol, HypeUiTheme.accentWarn(), 0xFFF8F8FA},
+                            0.5
                         );
                     }
                     return true;
@@ -201,9 +203,9 @@ public class HudEditorScreen extends Screen {
             int fx1 = fx0 + frameW;
             ctx.fill(0, 0, fx0, this.height, 0x66060608);
             ctx.fill(fx1, 0, this.width, this.height, 0x66060608);
-            HypeUiTheme.drawBorder(ctx, fx0, 2, frameW, this.height - 4, 0xAA3FA363);
+            HypeUiTheme.drawChamferedBorder(ctx, fx0, 2, frameW, this.height - 4, 3, 0xAA3FA363);
             String vTag = "9:16 SAFE FRAME";
-            HypeUiTheme.drawPill(ctx, this.textRenderer, fx0 + 4, 4, vTag, 0xFF142219, HypeUiTheme.accentPositive(), HypeUiTheme.accentPositive());
+            HypeUiTheme.drawHexPill(ctx, this.textRenderer, fx0 + 6, 4, vTag, 0xFF142219, HypeUiTheme.accentPositive(), HypeUiTheme.accentPositive());
         }
 
         if (draggingId != null || Screen.hasShiftDown()) {
@@ -269,12 +271,12 @@ public class HudEditorScreen extends Screen {
             "Sol sürükle: Taşı (Shift: 16px Hizala)  |  Tekerlek: Boyut  |  Sağ: Aç/Kapa",
             "Drag: Move (Shift: 16px Snap)  |  Wheel: Scale  |  Right: Toggle"
         );
-        int hw = Math.min(this.width - 12, this.textRenderer.getWidth(help) + 18);
-        String shownHelp = this.textRenderer.getWidth(help) <= hw - 18
+        int hw = Math.min(this.width - 12, this.textRenderer.getWidth(help) + 26);
+        String shownHelp = this.textRenderer.getWidth(help) <= hw - 26
             ? help
-            : this.textRenderer.trimToWidth(help, Math.max(40, hw - 24)) + "..";
-        HypeUiTheme.drawStudioCard(ctx, (this.width - hw) / 2, 6, hw, 18, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentLive(), false);
-        ctx.drawText(this.textRenderer, shownHelp, (this.width - hw) / 2 + 10, 11, HypeUiTheme.textSecondary(), false);
+            : this.textRenderer.trimToWidth(help, Math.max(40, hw - 32)) + "..";
+        HypeUiTheme.drawRibbonBanner(ctx, (this.width - hw) / 2, 6, hw, 18, 5, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentLive());
+        ctx.drawText(this.textRenderer, shownHelp, (this.width - hw) / 2 + 14, 11, HypeUiTheme.textSecondary(), false);
 
         int barW = Math.min(440, this.width - 16);
         int barX = (this.width - barW) / 2;
