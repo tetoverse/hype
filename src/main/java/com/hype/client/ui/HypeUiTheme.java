@@ -118,6 +118,48 @@ public final class HypeUiTheme {
     }
 
     /**
+     * Z-layered pixel-chamfered filled rectangle (for tooltips and elevated overlays).
+     */
+    public static void drawChamferedRectZ(DrawContext ctx, int x, int y, int w, int h, int cut, int z, int col) {
+        if (ctx == null || w <= 0 || h <= 0) return;
+        if (cut <= 0 || w < cut * 2 + 2 || h < cut * 2 + 2) {
+            ctx.fill(x, y, x + w, y + h, z, col);
+            return;
+        }
+        for (int r = 0; r < cut; r++) {
+            int inset = cut - r;
+            ctx.fill(x + inset, y + r, x + w - inset, y + r + 1, z, col);
+            ctx.fill(x + inset, y + h - 1 - r, x + w - inset, y + h - r, z, col);
+        }
+        ctx.fill(x, y + cut, x + w, y + h - cut, z, col);
+    }
+
+    /**
+     * Z-layered 1px pixel-chamfered border matching {@link #drawChamferedRectZ}.
+     */
+    public static void drawChamferedBorderZ(DrawContext ctx, int x, int y, int w, int h, int cut, int z, int col) {
+        if (ctx == null || w <= 1 || h <= 1) return;
+        if (cut <= 0 || w < cut * 2 + 2 || h < cut * 2 + 2) {
+            ctx.fill(x, y, x + w, y + 1, z, col);
+            ctx.fill(x, y + h - 1, x + w, y + h, z, col);
+            ctx.fill(x, y + 1, x + 1, y + h - 1, z, col);
+            ctx.fill(x + w - 1, y + 1, x + w, y + h - 1, z, col);
+            return;
+        }
+        ctx.fill(x + cut, y, x + w - cut, y + 1, z, col);
+        ctx.fill(x + cut, y + h - 1, x + w - cut, y + h, z, col);
+        ctx.fill(x, y + cut, x + 1, y + h - cut, z, col);
+        ctx.fill(x + w - 1, y + cut, x + w, y + h - cut, z, col);
+        for (int r = 1; r < cut; r++) {
+            int inset = cut - r;
+            ctx.fill(x + inset, y + r, x + inset + 1, y + r + 1, z, col);
+            ctx.fill(x + w - 1 - inset, y + r, x + w - inset, y + r + 1, z, col);
+            ctx.fill(x + inset, y + h - 1 - r, x + inset + 1, y + h - r, z, col);
+            ctx.fill(x + w - 1 - inset, y + h - 1 - r, x + w - inset, y + h - r, z, col);
+        }
+    }
+
+    /**
      * Swallowtail / notched pixel ribbon banner (V-cut stepped pixel ends, zero gradients).
      */
     public static void drawRibbonBanner(DrawContext ctx, int x, int y, int w, int h, int notch, int bgArgb, int borderArgb, int accentArgb) {
@@ -229,6 +271,51 @@ public final class HypeUiTheme {
         ctx.fill(x, y + 3, x + 5, y + 5, outerCol);
         ctx.fill(x + 1, y + 5, x + 4, y + 6, outerCol);
         ctx.fill(x + 2, y + 3, x + 3, y + 5, coreCol);
+    }
+
+    /**
+     * Crisp 5x7 pixel-art lightning bolt sprite.
+     */
+    public static void drawPixelBolt(DrawContext ctx, int x, int y, int col) {
+        if (ctx == null) return;
+        ctx.fill(x + 2, y, x + 5, y + 1, col);
+        ctx.fill(x + 1, y + 1, x + 4, y + 2, col);
+        ctx.fill(x, y + 2, x + 3, y + 3, col);
+        ctx.fill(x, y + 3, x + 5, y + 4, col);
+        ctx.fill(x + 2, y + 4, x + 4, y + 5, col);
+        ctx.fill(x + 1, y + 5, x + 3, y + 6, col);
+        ctx.fill(x, y + 6, x + 2, y + 7, col);
+    }
+
+    /**
+     * Crisp 7x6 pixel-art trophy sprite with highlight glint.
+     */
+    public static void drawPixelTrophy(DrawContext ctx, int x, int y, int col, int glintCol) {
+        if (ctx == null) return;
+        ctx.fill(x + 1, y, x + 6, y + 3, col);
+        ctx.fill(x, y + 1, x + 1, y + 2, col);
+        ctx.fill(x + 6, y + 1, x + 7, y + 2, col);
+        ctx.fill(x + 2, y + 3, x + 5, y + 4, col);
+        ctx.fill(x + 3, y + 4, x + 4, y + 5, col);
+        ctx.fill(x + 1, y + 5, x + 6, y + 6, col);
+        ctx.fill(x + 2, y + 1, x + 3, y + 2, glintCol);
+    }
+
+    /**
+     * Animated 3-chevron pixel momentum pulse (11x5) stepping cleanly on integer pixels.
+     */
+    public static void drawPixelChevronPulse(DrawContext ctx, int x, int y, long nowMs, int baseCol, int litCol) {
+        if (ctx == null) return;
+        int activeIdx = (int) ((nowMs / 170L) % 3L);
+        for (int i = 0; i < 3; i++) {
+            int cx = x + i * 4;
+            int col = (i == activeIdx) ? litCol : baseCol;
+            ctx.fill(cx, y, cx + 1, y + 1, col);
+            ctx.fill(cx + 1, y + 1, cx + 2, y + 2, col);
+            ctx.fill(cx + 2, y + 2, cx + 3, y + 3, col);
+            ctx.fill(cx + 1, y + 3, cx + 2, y + 4, col);
+            ctx.fill(cx, y + 4, cx + 1, y + 5, col);
+        }
     }
 
     /**
@@ -466,6 +553,14 @@ public final class HypeUiTheme {
      * Flat matte studio toggle switch (chamfered pixel track + chamfered thumb block + ON/OFF label).
      */
     public static void drawStudioToggleSwitch(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h, boolean on, boolean hovered, boolean active) {
+        drawStudioToggleSwitch(ctx, tr, x, y, w, h, on, hovered, active, on ? 1.0f : 0.0f);
+    }
+
+    /**
+     * Animated flat matte studio toggle switch with interpolated thumb position [0.0 = OFF .. 1.0 = ON].
+     */
+    public static void drawStudioToggleSwitch(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h, boolean on, boolean hovered, boolean active, float thumbPos) {
+        float t = Math.max(0.0f, Math.min(1.0f, thumbPos));
         int trackBg = !active ? 0xFF131318 : (on ? 0xFF162C1F : 0xFF16161C);
         int trackBd = !active ? 0xFF22222A : (on ? accentPositive() : (hovered ? 0xFF525262 : border()));
         drawChamferedRect(ctx, x, y, w, h, 2, trackBg);
@@ -475,7 +570,9 @@ public final class HypeUiTheme {
         }
         int thumbW = Math.max(12, Math.min(20, w / 3));
         int thumbH = Math.max(6, h - 4);
-        int thumbX = on ? (x + w - thumbW - 2) : (x + 2);
+        int minThumbX = x + 2;
+        int maxThumbX = x + w - thumbW - 2;
+        int thumbX = minThumbX + Math.round((maxThumbX - minThumbX) * t);
         int thumbY = y + 2;
         int thumbBg = !active ? 0xFF2A2A34 : (on ? accentPositive() : (hovered ? 0xFF4A4A58 : 0xFF343440));
         int thumbBd = !active ? 0xFF363642 : (on ? 0xFF6CD490 : 0xFF565666);
