@@ -17,6 +17,15 @@ public class HypeWorldState {
     public int skySteps = 0;
     public HypeConfig.SkyDifficulty skyDifficulty = null;
 
+    // Live per-world telemetry & studio pin status (null/0 on legacy saves)
+    public boolean pinned = false;
+    public int pitWins = 0;
+    public int pitLosses = 0;
+    public int pitBestStreak = 0;
+    public HypeConfig.PitStadiumTheme pitTheme = null;
+    public int parkourBestTimeSec = 0;
+    public int parkourCompletions = 0;
+
     public HypeWorldState() {}
 
     public HypeWorldState(GameModeType mode, boolean initialized, long createdAtMs) {

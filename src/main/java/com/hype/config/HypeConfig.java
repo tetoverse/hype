@@ -610,6 +610,7 @@ public class HypeConfig {
         public boolean studioReachEnabled = true;
         public double studioReachDistance = 24.0;
         public boolean fastPlaceEnabled = true;
+        public List<String> pinnedWorldFolders = new ArrayList<>();
 
         public void ensureDefaults() {
             if (language == null || language.isBlank()) language = "tr";
@@ -618,6 +619,7 @@ public class HypeConfig {
             if (activeProfileId == null || activeProfileId.isBlank()) activeProfileId = "tnt_cukur_klasik";
             if (ttsTemplate == null || ttsTemplate.isBlank()) ttsTemplate = "{user} {count} {gift} gönderdi";
             if (licenseServerUrl == null || licenseServerUrl.isBlank()) licenseServerUrl = "https://hype.iloveteto.com";
+            if (pinnedWorldFolders == null) pinnedWorldFolders = new ArrayList<>();
         }
     }
 }
