@@ -989,6 +989,7 @@ public class HypeSettingsScreen extends Screen {
             case "hype_meter" -> tr ? "hype Ölçer" : "hype Meter";
             case "queue_pill" -> tr ? "Kuyruk Göstergesi" : "Queue Indicator";
             case "parkour_altimeter" -> tr ? "Parkur Yükseklik" : "Parkour Altimeter";
+            case "studio_banner" -> tr ? "Biyom / Checkpoint Banner" : "Biome / Checkpoint Banner";
             case "gift_guide" -> tr ? "Hediye Rehberi" : "Gift Guide";
             case "goal_bar" -> tr ? "Hedef Çubuğu" : "Goal Bar";
             case "event_feed" -> tr ? "Canlı Akış" : "Live Feed";
