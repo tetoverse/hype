@@ -1,6 +1,7 @@
 package com.hype;
 
 import com.hype.client.ui.ActivationScreen;
+import com.hype.client.ui.HypeTitleScreen;
 import com.hype.client.ui.HypeWorldListBadgeHelper;
 import com.hype.client.ui.TitleScreenStudioHelper;
 import com.hype.config.ConfigManager;
@@ -199,5 +200,46 @@ class TitleScreenRemakeTest {
             assertTrue(b[0] + b[2] <= w, "card right fits inside width " + w);
             assertTrue(b[1] + b[3] <= h - 18, "card bottom clears footer for height " + h);
         }
+    }
+
+    @Test
+    void stageLayoutKeepsSpineAvatarAndFloatingPodsClearAcrossViewports() {
+        int[][] viewports = new int[][]{{320, 240}, {427, 240}, {640, 360}, {854, 480}, {1280, 720}};
+        for (int[] vp : viewports) {
+            int w = vp[0];
+            int h = vp[1];
+            HypeTitleScreen.StageLayout l = HypeTitleScreen.computeStageLayout(w, h);
+            assertTrue(l.spineX() >= 8, "spineX >= 8 for " + w + "x" + h);
+            assertTrue(l.spineRightX() < l.livePodX(), "left spine clears bottom-right LIVE pod for " + w + "x" + h);
+            assertTrue(l.livePodX() + l.livePodW() <= w - 4, "LIVE pod fits width for " + w + "x" + h);
+            assertTrue(l.livePodY() + l.livePodH() <= l.tickerY(), "LIVE pod clears bottom ticker for " + w + "x" + h);
+            assertTrue(l.modeBarY() + l.modeBarH() <= l.tickerY(), "mode bar clears ticker for " + w + "x" + h);
+            int navBottom = l.navY() + 5 * l.navItemH() + 4 * l.navGap();
+            assertTrue(navBottom <= l.modeBarY(), "nav spine stays above mode bar for " + w + "x" + h);
+            assertTrue(l.drawerY() >= l.topPillY() + l.topPillH(), "drawer clears top utility cluster for " + w + "x" + h);
+            assertTrue(l.drawerY() + l.drawerH() <= l.livePodY(), "drawer clears LIVE pod for " + w + "x" + h);
+            if (l.avatarScale() > 0) {
+                int pedHalf = Math.max(22, 9 * l.avatarScale() + 5);
+                assertTrue(l.avatarCenterX() - pedHalf > l.spineRightX(), "avatar clears left spine for " + w + "x" + h);
+                assertTrue(l.avatarCenterX() + pedHalf < l.livePodX(), "avatar clears LIVE pod for " + w + "x" + h);
+                int figTop = l.avatarPedestalY() - (4 * l.avatarScale() + 4) - 32 * l.avatarScale();
+                assertTrue(figTop > l.topPillY() + l.topPillH(), "avatar head clears top pills for " + w + "x" + h);
+                assertTrue(l.avatarPedestalY() + 20 <= l.tickerY(), "avatar nameplate clears ticker for " + w + "x" + h);
+            }
+        }
+    }
+
+    @Test
+    void titleBackdropAndAvatarStageEnforcePixelHygieneInvariants() throws Exception {
+        String backdropSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/HypeTitleBackdropRenderer.java"), StandardCharsets.UTF_8);
+        assertFalse(backdropSrc.contains("fillGradient"), "HypeTitleBackdropRenderer must never use fillGradient");
+        assertTrue(backdropSrc.contains("HypeUiTheme.drawPixelSkyBands("));
+        assertTrue(backdropSrc.contains("HypePixelParticles."));
+
+        String avatarSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/HypeTitleAvatarStage.java"), StandardCharsets.UTF_8);
+        assertFalse(avatarSrc.contains("fillGradient"), "HypeTitleAvatarStage must never use fillGradient");
+        assertTrue(avatarSrc.contains("HypeUiTheme.drawTextureRegion("));
+        assertTrue(avatarSrc.contains("HypePixelParticles.spawnRadialRing("));
+        assertTrue(avatarSrc.contains("SkinTextures"));
     }
 }
