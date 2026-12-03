@@ -61,6 +61,7 @@ public final class ParkourManager {
     private volatile int pendingAutoRegenTicks = 0;
     private int slimeLaunchCooldownTicks = 0;
     private double smoothedSkyTime = 1000.0;
+    private long lastAppliedSkyTime = Long.MIN_VALUE;
     private volatile long lastBiomeBannerMs = 0L;
 
     private ParkourManager() {}
@@ -106,6 +107,7 @@ public final class ParkourManager {
         this.pendingAutoRegenTicks = 0;
         this.lastZone = SkyParkourCourse.ZoneTheme.SAKURA_ISLES;
         this.smoothedSkyTime = SkyParkourCourse.ZoneTheme.SAKURA_ISLES.targetTimeOfDay;
+        this.lastAppliedSkyTime = Long.MIN_VALUE;
         this.lastBiomeBannerMs = 0L;
     }
 
@@ -178,6 +180,7 @@ public final class ParkourManager {
         slimeLaunchCooldownTicks = 0;
         lastZone = SkyParkourCourse.ZoneTheme.SAKURA_ISLES;
         smoothedSkyTime = SkyParkourCourse.ZoneTheme.SAKURA_ISLES.targetTimeOfDay;
+        lastAppliedSkyTime = Long.MIN_VALUE;
         lastBiomeBannerMs = 0L;
         peakYThisLeg = ConfigManager.get().config().parkour.startPos != null
             ? ConfigManager.get().config().parkour.startPos.y
@@ -206,6 +209,7 @@ public final class ParkourManager {
         slimeLaunchCooldownTicks = 0;
         lastZone = SkyParkourCourse.ZoneTheme.SAKURA_ISLES;
         smoothedSkyTime = SkyParkourCourse.ZoneTheme.SAKURA_ISLES.targetTimeOfDay;
+        lastAppliedSkyTime = Long.MIN_VALUE;
         lastBiomeBannerMs = 0L;
     }
 
@@ -918,18 +922,21 @@ public final class ParkourManager {
             spawnBiomeAmbientParticles(world, player, getCurrentZone());
         }
 
-        // 5. Dynamic Sky Atmosphere progression (Morning -> Noon -> Sunset -> Starry Night)
+        // 5. Silky-smooth continuous Sky Atmosphere progression (Morning -> Noon -> Sunset -> Starry Night)
         if (pk.skyDynamicTimeEnabled) {
-            double prog = (double) activeStepIndex / Math.max(1, steps.size() - 1);
+            double prog = computeContinuousSkyProgress(steps, activeStepIndex, player.getX(), player.getZ());
             long[] stops = {1000L, 5800L, 12450L, 18000L};
             double scaled = Math.max(0.0, Math.min(3.0, prog * 3.0));
             int i0 = (int) Math.floor(scaled);
             int i1 = Math.min(3, i0 + 1);
             double frac = scaled - i0;
             double targetTime = stops[i0] + (stops[i1] - stops[i0]) * frac;
-            double diff = targetTime - smoothedSkyTime;
-            smoothedSkyTime += Math.max(-45.0, Math.min(45.0, diff * 0.12));
-            world.setTimeOfDay(Math.round(smoothedSkyTime));
+            smoothedSkyTime = advanceSmoothSkyTime(smoothedSkyTime, targetTime);
+            long rounded = Math.round(smoothedSkyTime);
+            if (rounded != lastAppliedSkyTime) {
+                lastAppliedSkyTime = rounded;
+                world.setTimeOfDay(rounded);
+            }
         }
 
         // 6. Step-Exact Fall Detection (3 blocks below min safe step Y)
@@ -1143,5 +1150,43 @@ public final class ParkourManager {
         if (!nearPlate) return false;
         return world.getBlockState(bp).isOf(Blocks.LIGHT_WEIGHTED_PRESSURE_PLATE)
             || world.getBlockState(player.getSteppingPos()).isOf(Blocks.GOLD_BLOCK);
+    }
+
+    /**
+     * Smoothly interpolates course progress along the player's actual XZ position between
+     * the current step and next step so dynamic sky time never snaps on discrete landings.
+     */
+    public static double computeContinuousSkyProgress(
+        List<SkyParkourCourse.StepNode> steps,
+        int activeStepIdx,
+        double playerX,
+        double playerZ
+    ) {
+        if (steps == null || steps.size() <= 1) return 0.0;
+        int lastIdx = steps.size() - 1;
+        int clamped = Math.max(0, Math.min(lastIdx, activeStepIdx));
+        double segFrac = 0.0;
+        if (clamped < lastIdx) {
+            SkyParkourCourse.StepNode cur = steps.get(clamped);
+            SkyParkourCourse.StepNode next = steps.get(clamped + 1);
+            double vx = (next.x() - cur.x());
+            double vz = (next.z() - cur.z());
+            double lenSq = vx * vx + vz * vz;
+            if (lenSq > 0.25) {
+                double proj = ((playerX - (cur.x() + 0.5)) * vx + (playerZ - (cur.z() + 0.5)) * vz) / lenSq;
+                segFrac = Math.max(0.0, Math.min(1.0, proj));
+            }
+        }
+        return Math.max(0.0, Math.min(1.0, (clamped + segFrac) / (double) lastIdx));
+    }
+
+    /**
+     * Gently eases sky time-of-day toward targetTime (max +-6.0 ticks per game tick)
+     * so sunrise/sunset/night transitions glide smoothly instead of jumping abruptly.
+     */
+    public static double advanceSmoothSkyTime(double currentTime, double targetTime) {
+        double diff = targetTime - currentTime;
+        if (Math.abs(diff) < 0.25) return targetTime;
+        return currentTime + Math.max(-6.0, Math.min(6.0, diff * 0.025));
     }
 }
