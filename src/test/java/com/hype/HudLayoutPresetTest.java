@@ -11,17 +11,18 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class HudLayoutPresetTest {
 
-    private static final Map<String, int[]> WORST_CASE_BASE_SIZES = Map.of(
-        "live_bar", new int[]{244, 38},
-        "game_bar", new int[]{234, 60},
-        "hype_meter", new int[]{164, 28},
-        "queue_pill", new int[]{164, 22},
-        "gift_guide", new int[]{192, 108},
-        "goal_bar", new int[]{192, 40},
-        "event_feed", new int[]{190, 99},
-        "leaderboard", new int[]{190, 99},
-        "parkour_altimeter", new int[]{52, 122},
-        "brand_mark", new int[]{74, 24}
+    private static final Map<String, int[]> WORST_CASE_BASE_SIZES = Map.ofEntries(
+        Map.entry("live_bar", new int[]{244, 38}),
+        Map.entry("game_bar", new int[]{234, 60}),
+        Map.entry("hype_meter", new int[]{164, 28}),
+        Map.entry("queue_pill", new int[]{164, 22}),
+        Map.entry("gift_guide", new int[]{192, 108}),
+        Map.entry("goal_bar", new int[]{192, 40}),
+        Map.entry("event_feed", new int[]{190, 99}),
+        Map.entry("leaderboard", new int[]{190, 99}),
+        Map.entry("parkour_altimeter", new int[]{52, 122}),
+        Map.entry("studio_banner", new int[]{222, 50}),
+        Map.entry("brand_mark", new int[]{74, 24})
     );
 
     @Test
@@ -34,6 +35,7 @@ class HudLayoutPresetTest {
 
         for (HypeConfig.HudPreset preset : presets) {
             Map<String, HypeConfig.WidgetLayout> widgets = HypeConfig.HudConfig.buildPreset(preset);
+            assertTrue(widgets.containsKey("studio_banner"), preset + " must include movable studio_banner widget");
             for (int[] res : resolutions) {
                 int sw = res[0];
                 int sh = res[1];
@@ -94,6 +96,6 @@ class HudLayoutPresetTest {
         assertEquals("tnt_cukur_klasik", cfg.system.activeProfileId);
         assertFalse(cfg.system.ttsTemplate.isBlank());
         assertEquals("https://hype.iloveteto.com", cfg.system.licenseServerUrl);
-        assertEquals(10, cfg.hud.widgets.size());
+        assertEquals(11, cfg.hud.widgets.size());
     }
 }
