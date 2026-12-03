@@ -68,8 +68,31 @@ public final class HypeWorldManager {
                 steps,
                 difficulty
         );
+        if (currentWorldState != null) {
+            updated.pinned = currentWorldState.pinned;
+            updated.parkourBestTimeSec = currentWorldState.parkourBestTimeSec;
+            updated.parkourCompletions = currentWorldState.parkourCompletions;
+        }
         this.currentWorldState = updated;
         saveState(meta, updated);
+    }
+
+    public void syncLiveTelemetryToWorldMeta() {
+        Path meta = this.currentMetaPath;
+        HypeWorldState st = this.currentWorldState;
+        if (meta == null || st == null) return;
+        if (this.currentWorldMode == GameModeType.PIT_TNT) {
+            PitArenaManager pit = PitArenaManager.get();
+            st.pitWins = Math.max(0, pit.getWins());
+            st.pitLosses = Math.max(0, pit.getLosses());
+            st.pitBestStreak = Math.max(st.pitBestStreak, pit.getWinStreak());
+            st.pitTheme = ConfigManager.get().config().pit.stadiumTheme;
+        } else if (this.currentWorldMode == GameModeType.PARKOUR) {
+            ParkourManager pk = ParkourManager.get();
+            st.parkourBestTimeSec = Math.max(0, pk.getBestTimeSec());
+            st.parkourCompletions = Math.max(st.parkourCompletions, pk.getCompletions());
+        }
+        saveState(meta, st);
     }
 
     public void onServerStarted(MinecraftServer server) {
@@ -271,6 +294,7 @@ public final class HypeWorldManager {
     }
 
     public void onServerStopping() {
+        syncLiveTelemetryToWorldMeta();
         this.pendingInitialTeleport = false;
         this.currentWorldMode = null;
         this.currentWorldState = null;
