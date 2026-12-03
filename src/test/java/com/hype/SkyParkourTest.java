@@ -15,6 +15,8 @@ import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 
@@ -385,6 +387,59 @@ class SkyParkourTest {
                                         "Headroom at step " + step.index() + " contains sliced tree/pagoda block: " + spec);
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void skyTimeProgressionIsContinuousAndBoundedPerTick() {
+        SkyParkourCourse.CourseData course = SkyParkourCourse.generate(12345L, new HypeConfig.Pos3(0, 96, 0), 60, HypeConfig.SkyDifficulty.NORMAL);
+        List<SkyParkourCourse.StepNode> steps = course.steps();
+        SkyParkourCourse.StepNode s0 = steps.get(0);
+        SkyParkourCourse.StepNode s1 = steps.get(1);
+
+        double pStart = ParkourManager.computeContinuousSkyProgress(steps, 0, s0.x() + 0.5, s0.z() + 0.5);
+        double pMid = ParkourManager.computeContinuousSkyProgress(steps, 0, (s0.x() + s1.x()) * 0.5 + 0.5, (s0.z() + s1.z()) * 0.5 + 0.5);
+        double pEnd = ParkourManager.computeContinuousSkyProgress(steps, 0, s1.x() + 0.5, s1.z() + 0.5);
+        assertEquals(0.0, pStart, 1e-4);
+        assertTrue(pMid > pStart && pMid < pEnd, "Progress must interpolate continuously mid-jump");
+        assertEquals(1.0 / 60.0, pEnd, 1e-4);
+
+        // Smooth sky time moves at most +-6.0 ticks per game tick and converges smoothly
+        double t = 1000.0;
+        double target = 12450.0;
+        for (int tick = 0; tick < 50; tick++) {
+            double next = ParkourManager.advanceSmoothSkyTime(t, target);
+            double step = Math.abs(next - t);
+            assertTrue(step <= 6.0001, "Sky time jump per tick must stay <= 6.0, got " + step);
+            assertTrue(next >= t, "Sky time must advance monotonically toward higher target");
+            t = next;
+        }
+        assertTrue(t > 1200.0 && t < target, "Sky should progress smoothly without snapping instantly");
+    }
+
+    @Test
+    void twoPassGenerationPreventsStructureCollisionsAcrossSeeds() throws Exception {
+        String courseSrc = Files.readString(Path.of("src/main/java/com/hype/game/parkour/SkyParkourCourse.java"), StandardCharsets.UTF_8);
+        assertTrue(courseSrc.contains("protectedHeadroom.contains(k) || cells.containsKey(k)"),
+                "tryCommitIntact must strictly reject any overlap with existing blocks");
+
+        for (HypeConfig.SkyDifficulty diff : HypeConfig.SkyDifficulty.values()) {
+            for (long seed = 101L; seed <= 103L; seed++) {
+                SkyParkourCourse.CourseData course = SkyParkourCourse.generate(seed * 3571L, new HypeConfig.Pos3(0, 96, 0), 60, diff);
+                assertTrue(course.placements().size() >= 10_000,
+                        "Expected rich density >= 10,000 blocks for seed " + seed + " (" + diff + "), got " + course.placements().size());
+                List<SkyParkourCourse.StepNode> steps = course.steps();
+                for (int i = 0; i < steps.size(); i++) {
+                    for (int j = i + 2; j < steps.size(); j++) {
+                        SkyParkourCourse.StepNode a = steps.get(i);
+                        SkyParkourCourse.StepNode b = steps.get(j);
+                        double horiz = Math.hypot(a.x() - b.x(), a.z() - b.z());
+                        int minClear = a.halfRadius() + b.halfRadius() + 2;
+                        assertFalse(horiz < minClear && Math.abs(a.y() - b.y()) < 8,
+                                "Non-adjacent steps " + i + " and " + j + " overlap in seed " + seed);
                     }
                 }
             }

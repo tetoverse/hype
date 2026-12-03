@@ -238,7 +238,8 @@ class TitleScreenRemakeTest {
 
         String avatarSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/HypeTitleAvatarStage.java"), StandardCharsets.UTF_8);
         assertFalse(avatarSrc.contains("fillGradient"), "HypeTitleAvatarStage must never use fillGradient");
-        assertTrue(avatarSrc.contains("HypeUiTheme.drawTextureRegion("));
+        assertTrue(avatarSrc.contains("HypeUiTheme.withAlphaBlend("));
+        assertTrue(avatarSrc.contains("HypeUiTheme.drawTextureRegionUnblended("));
         assertTrue(avatarSrc.contains("HypePixelParticles.spawnRadialRing("));
         assertTrue(avatarSrc.contains("SkinTextures"));
     }
@@ -306,5 +307,17 @@ class TitleScreenRemakeTest {
         assertFalse(helperSrc.contains("fillGradient"), "TitleScreenStudioHelper must never use fillGradient");
         assertTrue(helperSrc.contains("drawHeaderSweepGlint("));
         assertTrue(helperSrc.contains("drawPixelEqBars("));
+    }
+
+    @Test
+    void titleBackdropAutoCyclesAndHonorsManualHold() {
+        long cycle = HypeTitleScreen.AUTO_STAGE_CYCLE_MS;
+        assertEquals(0, HypeTitleScreen.resolveShowcaseModeIndex(0, 0L, false));
+        assertEquals(1, HypeTitleScreen.resolveShowcaseModeIndex(0, cycle, false));
+        assertEquals(2, HypeTitleScreen.resolveShowcaseModeIndex(0, cycle * 2, false));
+        assertEquals(0, HypeTitleScreen.resolveShowcaseModeIndex(0, cycle * 3, false));
+        assertEquals(2, HypeTitleScreen.resolveShowcaseModeIndex(1, cycle, false));
+        // Manual hold locks showcase on configured mode until timeout
+        assertEquals(1, HypeTitleScreen.resolveShowcaseModeIndex(1, cycle * 2, true));
     }
 }
