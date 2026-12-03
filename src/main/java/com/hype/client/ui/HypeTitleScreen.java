@@ -144,14 +144,16 @@ public class HypeTitleScreen extends Screen {
     private final HypeTitleAvatarStage avatarStage = new HypeTitleAvatarStage();
 
     private final List<FlatButton> trackedButtons = new ArrayList<>();
+    private final List<StudioSpineNavButton> spineNavButtons = new ArrayList<>();
     private final List<FlatButton> drawerButtons = new ArrayList<>();
     private final List<ConfigChipRect> drawerChips = new ArrayList<>();
     private FlatButton[] modeTabButtons = new FlatButton[3];
 
     private StudioTextField channelField;
-    private FlatButton worldsButton;
+    private StudioSpineNavButton worldsButton;
     private FlatButton connectButton;
     private FlatButton drawerToggleButton;
+    private int topClusterLeftX = 0;
 
     private final AtomicInteger scanGeneration = new AtomicInteger(0);
     private boolean worldsScanPending = true;
@@ -224,6 +226,7 @@ public class HypeTitleScreen extends Screen {
             openTimeMs = System.currentTimeMillis();
         }
         trackedButtons.clear();
+        spineNavButtons.clear();
         drawerButtons.clear();
         drawerChips.clear();
         modeTabButtons = new FlatButton[3];
@@ -306,6 +309,27 @@ public class HypeTitleScreen extends Screen {
                 clearAndInit();
             }).accent(HypeUiTheme.accentWarn())
               .tooltip(HypeText.tr("5 stüdyo renk paletini değiştir", "Cycle through 5 matte studio themes")));
+
+        if (this.width >= 580) {
+            int moodW = 62;
+            rx -= (moodW + 4);
+            HypeConfig.StudioSkyMood mood = cfg.system.studioSkyMood != null ? cfg.system.studioSkyMood : HypeConfig.StudioSkyMood.STUDIO_DAY;
+            String moodLbl = switch (mood) {
+                case GOLDEN_HOUR -> HypeText.tr("Altın", "Sunset");
+                case OBSIDIAN_NIGHT -> HypeText.tr("Gece", "Night");
+                default -> HypeText.tr("Gündüz", "Day");
+            };
+            addTrackedButton(new FlatButton(rx, btnY, moodW, btnH,
+                Text.literal(moodLbl), () -> {
+                    HypeConfig.StudioSkyMood next = TitleScreenStudioHelper.nextSkyMood(cfg.system.studioSkyMood);
+                    cfg.system.studioSkyMood = next;
+                    ConfigManager.get().saveConfig();
+                    showToast(HypeText.tr("Gökyüzü: ", "Sky: ") + next.label(HypeText.isTurkish()), HypeUiTheme.accentPositive());
+                    clearAndInit();
+                }).accent(0xFF56AED4)
+                  .tooltip(HypeText.tr("Gökyüzü ışığını değiştir (Gündüz / Altın / Gece)", "Cycle sky lighting mood (Day / Golden Hour / Night)")));
+        }
+        this.topClusterLeftX = rx;
     }
 
     private void initLeftNavigationSpine(StageLayout l, boolean tr) {
@@ -316,37 +340,48 @@ public class HypeTitleScreen extends Screen {
         boolean wide = sw >= 175;
 
         String worldBadge = savesOverview.totalWorlds() > 0 ? Integer.toString(savesOverview.totalWorlds()) : null;
-        worldsButton = new FlatButton(sx, y0, sw, l.navItemH(),
+        String worldSub = savesOverview.studioWorlds() > 0
+            ? (savesOverview.studioWorlds() + " " + HypeText.tr("stüdyo • yedek", "studio • backups"))
+            : HypeText.tr("Filtre • yedek • pin", "Filter • backups • pin");
+        worldsButton = new StudioSpineNavButton(sx, y0, sw, l.navItemH(),
             Text.literal(wide ? HypeText.tr("Stüdyo Dünyaları", "Studio Worlds") : HypeText.tr("Dünyalar", "Worlds")),
             this::openWorldsHub)
             .icon(ICON_FLAG)
+            .hotkey("W")
+            .subtitle(worldSub)
             .accent(HypeUiTheme.accentLive())
             .tooltip(HypeText.tr("Kayıtlı dünyalar, filtreler ve yedekleme (W)", "Browse studio worlds, filters & backups (W)"));
         if (worldBadge != null) {
             worldsButton.badge(worldBadge, 0xFF28181D, 0xFFF4B6B6);
         }
-        addTrackedButton(worldsButton);
+        addSpineNavButton(worldsButton);
 
-        addTrackedButton(new FlatButton(sx, y0 + step, sw, l.navItemH(),
+        addSpineNavButton(new StudioSpineNavButton(sx, y0 + step, sw, l.navItemH(),
             Text.literal(wide ? HypeText.tr("+ Yeni Stüdyo Kur", "+ New Studio World") : HypeText.tr("+ Yeni Stüdyo", "+ New Studio")),
             this::openNewStudioCreator)
             .icon(ICON_BOLT)
+            .hotkey("N")
+            .subtitle(HypeText.tr("Hazır Void arena kur", "1-click Void arena setup"))
             .accent(HypeUiTheme.accentPositive())
             .tooltip(HypeText.tr("Aktif modda yeni Void stüdyo dünyası kur (N)", "Create a new Void studio world in active mode (N)")));
 
-        addTrackedButton(new FlatButton(sx, y0 + step * 2, sw, l.navItemH(),
+        addSpineNavButton(new StudioSpineNavButton(sx, y0 + step * 2, sw, l.navItemH(),
             Text.literal(HypeText.tr("Çok Oyunculu", "Multiplayer")),
             this::openMultiplayer)
             .icon(ICON_VIEWERS)
+            .hotkey("M")
+            .accent(0xFF56AED4)
             .tooltip(HypeText.tr("Sunucu listesini aç (M)", "Open Minecraft Multiplayer server list (M)")));
 
         addDrawableChild(new HypeSettingsButton(sx, y0 + step * 3, sw, l.navItemH(),
             () -> openStudioSettings(HypeSettingsScreen.Tab.CONNECTION)));
 
-        addTrackedButton(new FlatButton(sx, y0 + step * 4, sw, l.navItemH(),
+        addSpineNavButton(new StudioSpineNavButton(sx, y0 + step * 4, sw, l.navItemH(),
             Text.literal(HypeText.tr("MC Seçenekler", "MC Options")),
             this::openVanillaOptions)
-            .tooltip(HypeText.tr("Grafik, ses ve kontrol ayarları", "Minecraft video, audio & control options")));
+            .hotkey("O")
+            .accent(HypeUiTheme.accentWarn())
+            .tooltip(HypeText.tr("Grafik, ses ve kontrol ayarları (O)", "Minecraft video, audio & control options (O)")));
     }
 
     private void initBottomModeSwitcher(StageLayout l) {
@@ -553,6 +588,11 @@ public class HypeTitleScreen extends Screen {
     private void addTrackedButton(FlatButton btn) {
         addDrawableChild(btn);
         trackedButtons.add(btn);
+    }
+
+    private void addSpineNavButton(StudioSpineNavButton btn) {
+        addDrawableChild(btn);
+        spineNavButtons.add(btn);
     }
 
     private void addDrawerButton(FlatButton btn) {
@@ -871,6 +911,10 @@ public class HypeTitleScreen extends Screen {
                 openMultiplayer();
                 return true;
             }
+            if (keyCode == GLFW.GLFW_KEY_O) {
+                openVanillaOptions();
+                return true;
+            }
             if (keyCode == GLFW.GLFW_KEY_H) {
                 openStudioSettings(HypeSettingsScreen.Tab.CONNECTION);
                 return true;
@@ -941,9 +985,9 @@ public class HypeTitleScreen extends Screen {
             if (avatarStage.handleClick(mouseX, mouseY, now, activeModeAccent())) {
                 return true;
             }
-            // 5. Open Stage backdrop click -> interactive TNT drop / sakura slime burst / tower pulse
+            // 5. Open Stage backdrop click -> sky firework / TNT drop / sakura burst / tower pulse
             if (mouseX > l.spineRightX() + 14 && mouseY > l.topPillY() + l.topPillH() && mouseY < l.tickerY()) {
-                backdropRenderer.triggerStageClick(mouseX, mouseY, activeModeIndex(), activeModeAccent());
+                backdropRenderer.triggerStageClick(mouseX, mouseY, this.height, activeModeIndex(), activeModeAccent());
                 return true;
             }
         }
@@ -976,7 +1020,7 @@ public class HypeTitleScreen extends Screen {
         drawerAnim += (targetDrawer - drawerAnim) * (float) Math.min(1.0, dt * 15.0);
 
         // 1. Full-viewport 3-layer mouse-parallax pixel world + left angled studio wing
-        backdropRenderer.render(ctx, this.width, this.height, l.spineRightX() + spineAnimShift, modeIdx, modeAccent, mouseX, mouseY, now, dt);
+        backdropRenderer.render(ctx, this.textRenderer, this.width, this.height, l.spineRightX() + spineAnimShift, modeIdx, modeAccent, mouseX, mouseY, now, dt);
 
         // Mode-reactive ambient pixel motes across the open sky
         if (now - lastAmbientMs >= 220L) {
@@ -991,8 +1035,11 @@ public class HypeTitleScreen extends Screen {
 
         // 2. Real-skin 2.5D Player Avatar standing on Holographic Pixel Pedestal
         if (l.avatarScale() > 0) {
-            avatarStage.render(ctx, this.textRenderer, l.avatarCenterX(), l.avatarPedestalY(), l.avatarScale(), modeAccent, mouseX, mouseY, now);
+            avatarStage.render(ctx, this.textRenderer, l.avatarCenterX(), l.avatarPedestalY(), l.avatarScale(), modeIdx, modeAccent, mouseX, mouseY, now);
         }
+
+        // 2b. Floating Stage Mode Telemetry Pill in open top sky (only when generous gap exists)
+        renderStageTelemetryBadge(ctx, l, tr, modeIdx, modeAccent);
 
         // 3. Left Asymmetric Spine header + Hero Launch Mega-CTA
         renderLeftSpineHeaderAndCta(ctx, l, spineAnimShift, mouseX, mouseY, now, tr, modeAccent);
@@ -1241,6 +1288,33 @@ public class HypeTitleScreen extends Screen {
         }
     }
 
+    private void renderStageTelemetryBadge(DrawContext ctx, StageLayout l, boolean tr, int modeIdx, int modeAccent) {
+        int leftBound = l.spineRightX() + 26;
+        int rightBound = topClusterLeftX - 10;
+        if (rightBound - leftBound < 120) return;
+
+        HypeConfig cfg = ConfigManager.get().config();
+        String spec = switch (modeIdx) {
+            case 1 -> {
+                HypeConfig.SkyDifficulty d = cfg.parkour.skyDifficulty != null ? cfg.parkour.skyDifficulty : HypeConfig.SkyDifficulty.NORMAL;
+                yield "SKY PARKUR • " + d.label(tr) + " • " + cfg.parkour.skySteps;
+            }
+            case 2 -> HypeText.tr("SPİRAL KULE • 8 CP", "SPIRAL TOWER • 8 CP");
+            default -> {
+                HypeConfig.PitStadiumTheme st = cfg.pit.stadiumTheme != null ? cfg.pit.stadiumTheme : HypeConfig.PitStadiumTheme.OBSIDIAN_ESPORTS;
+                yield "TNT STADYUM • " + st.label(tr);
+            }
+        };
+        int pillW = this.textRenderer.getWidth(spec) + 22;
+        if (pillW > rightBound - leftBound) return;
+        int px = leftBound + (rightBound - leftBound - pillW) / 2;
+        int py = l.topPillY() + 1;
+        HypeUiTheme.drawChamferedRect(ctx, px, py, pillW, 15, 2, 0xCC0E1017);
+        HypeUiTheme.drawChamferedBorder(ctx, px, py, pillW, 15, 2, HypeUiTheme.withAlpha(modeAccent, 0.72f));
+        HypeUiTheme.drawStatusDot(ctx, px + 6, py + 5, modeAccent, true);
+        ctx.drawText(this.textRenderer, spec, px + 14, py + 4, HypeUiTheme.textPrimary(), false);
+    }
+
     private void renderHoveredTooltips(DrawContext ctx, StageLayout l, int mouseX, int mouseY) {
         if (mouseX >= l.spineX() && mouseX <= l.spineX() + l.spineW()
             && mouseY >= l.ctaY() && mouseY <= l.ctaY() + l.ctaH()) {
@@ -1257,6 +1331,13 @@ public class HypeTitleScreen extends Screen {
                     HypeUiTheme.drawTooltipBox(ctx, this.textRenderer, mouseX, mouseY, this.width, this.height, List.of(chip.tip()), chip.accent());
                     return;
                 }
+            }
+        }
+        for (StudioSpineNavButton sBtn : spineNavButtons) {
+            String tip = sBtn.getTooltipText();
+            if (sBtn.visible && sBtn.isMouseOver(mouseX, mouseY) && tip != null && !tip.isBlank()) {
+                HypeUiTheme.drawTooltipBox(ctx, this.textRenderer, mouseX, mouseY, this.width, this.height, List.of(tip), HypeUiTheme.accentWarn());
+                return;
             }
         }
         for (FlatButton btn : trackedButtons) {
