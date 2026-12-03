@@ -10,7 +10,6 @@ import com.hype.i18n.HypeText;
 import com.hype.license.LicenseManager;
 import com.hype.live.LiveService;
 import com.hype.live.LiveSessionState;
-import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
@@ -19,6 +18,7 @@ import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.world.WorldIcon;
+import net.minecraft.client.gui.widget.PressableWidget;
 import net.minecraft.client.texture.NativeImage;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Custom pixel-studio Broadcast Command Center replacing vanilla TitleScreen when
@@ -50,6 +51,80 @@ public class HypeTitleScreen extends Screen {
     private static final Identifier ICON_CROWN = Identifier.of(HypeMod.MOD_ID, "textures/gui/icons/crown.png");
 
     private static volatile WeakReference<TitleScreen> bypassedVanillaScreen = new WeakReference<>(null);
+
+    public record DeckLayout(
+        int headerH,
+        int footerH,
+        int panelX, int panelW,
+        int deckY, int deckH,
+        int leftX, int leftW,
+        int rightX, int rightW,
+        int heroY, int heroH,
+        int ctaY, int ctaH,
+        int navRow1Y, int navRow1H,
+        int navRow2Y, int navRow2H,
+        int liveCardY, int liveCardH,
+        int modeCardY, int modeCardH,
+        int operatorY, boolean showOperatorStrip,
+        int settingsY, int settingsH
+    ) {}
+
+    public static DeckLayout computeDeckLayout(int width, int height) {
+        int headerH = 30;
+        int footerH = 20;
+        int contentTop = headerH + 6;
+        int contentBot = Math.max(contentTop + 120, height - footerH - 6);
+        int availContentH = Math.max(120, contentBot - contentTop);
+
+        int panelW = Math.min(720, Math.max(300, width - 16));
+        int panelX = Math.max(4, (width - panelW) / 2);
+        int deckH = Math.min(316, availContentH);
+        int deckY = contentTop + Math.max(0, (availContentH - deckH) / 2);
+
+        int colGap = 8;
+        int leftW = Math.max(150, Math.round((panelW - colGap) * 0.55f));
+        int leftX = panelX;
+        int rightX = leftX + leftW + colGap;
+        int rightW = Math.max(130, panelW - leftW - colGap);
+
+        boolean ultraCompact = deckH < 165;
+        int vGap = ultraCompact ? 4 : 6;
+        int navRow2H = ultraCompact ? 18 : 20;
+        int navRow1H = ultraCompact ? 20 : 22;
+        int navRow2Y = deckY + deckH - navRow2H;
+        int navRow1Y = navRow2Y - navRow1H - 4;
+        int ctaH = deckH >= 205 ? 30 : (ultraCompact ? 22 : 26);
+        int ctaY = navRow1Y - ctaH - vGap;
+        int heroY = deckY;
+        int heroH = Math.max(46, ctaY - vGap - heroY);
+
+        int settingsH = ultraCompact ? 20 : 22;
+        int settingsY = deckY + deckH - settingsH;
+        boolean showOperatorStrip = deckH >= 208;
+        int operatorY = settingsY - 26;
+
+        int liveCardY = deckY;
+        int liveCardH = deckH >= 225 ? 78 : (ultraCompact ? 58 : 64);
+        int modeCardY = liveCardY + liveCardH + vGap;
+        int modeCardBot = (showOperatorStrip ? operatorY : settingsY) - vGap;
+        int modeCardH = Math.max(46, modeCardBot - modeCardY);
+
+        return new DeckLayout(
+            headerH, footerH,
+            panelX, panelW,
+            deckY, deckH,
+            leftX, leftW,
+            rightX, rightW,
+            heroY, heroH,
+            ctaY, ctaH,
+            navRow1Y, navRow1H,
+            navRow2Y, navRow2H,
+            liveCardY, liveCardH,
+            modeCardY, modeCardH,
+            operatorY, showOperatorStrip,
+            settingsY, settingsH
+        );
+    }
 
     private record RecentWorldInfo(
         String folderName,
@@ -69,6 +144,8 @@ public class HypeTitleScreen extends Screen {
     private FlatButton connectButton;
     private FlatButton worldsButton;
 
+    private final AtomicInteger scanGeneration = new AtomicInteger(0);
+    private boolean worldsScanPending = true;
     private volatile HypeWorldListBadgeHelper.StudioSavesOverview savesOverview = HypeWorldListBadgeHelper.StudioSavesOverview.EMPTY;
     private volatile RecentWorldInfo recentWorld = null;
     private volatile boolean scanningWorlds = true;
@@ -82,6 +159,7 @@ public class HypeTitleScreen extends Screen {
     private int ctaY, ctaH;
     private int liveCardY, liveCardH;
     private int modeCardY, modeCardH;
+    private int modeTabY;
     private int operatorY;
     private boolean showOperatorStrip;
 
@@ -147,22 +225,26 @@ public class HypeTitleScreen extends Screen {
         boolean tr = HypeText.isTurkish();
         HypeConfig cfg = ConfigManager.get().config();
 
-        this.headerH = 30;
-        int footerH = 20;
-        int contentTop = headerH + 6;
-        int contentBot = this.height - footerH - 6;
-        int contentH = Math.max(170, contentBot - contentTop);
-
-        this.panelW = Math.min(720, Math.max(300, this.width - 16));
-        this.panelX = Math.max(4, (this.width - panelW) / 2);
-        this.deckH = Math.min(316, contentH);
-        this.deckY = contentTop + Math.max(0, (contentH - deckH) / 2);
-
-        int colGap = 8;
-        this.leftW = Math.max(150, Math.round((panelW - colGap) * 0.55f));
-        this.leftX = panelX;
-        this.rightX = leftX + leftW + colGap;
-        this.rightW = Math.max(130, panelW - leftW - colGap);
+        DeckLayout layout = computeDeckLayout(this.width, this.height);
+        this.headerH = layout.headerH();
+        this.panelW = layout.panelW();
+        this.panelX = layout.panelX();
+        this.deckH = layout.deckH();
+        this.deckY = layout.deckY();
+        this.leftW = layout.leftW();
+        this.leftX = layout.leftX();
+        this.rightX = layout.rightX();
+        this.rightW = layout.rightW();
+        this.heroY = layout.heroY();
+        this.heroH = layout.heroH();
+        this.ctaY = layout.ctaY();
+        this.ctaH = layout.ctaH();
+        this.liveCardY = layout.liveCardY();
+        this.liveCardH = layout.liveCardH();
+        this.modeCardY = layout.modeCardY();
+        this.modeCardH = layout.modeCardH();
+        this.operatorY = layout.operatorY();
+        this.showOperatorStrip = layout.showOperatorStrip();
 
         // --- TOP BROADCAST HEADER TOOLBAR ---
         int btnY = 5;
@@ -171,6 +253,10 @@ public class HypeTitleScreen extends Screen {
         int quitW = 42;
         rx -= quitW;
         addTrackedButton(new FlatButton(rx, btnY, quitW, 20, Text.literal(HypeText.tr("Çıkış", "Quit")), () -> {
+            if (channelDirty) {
+                ConfigManager.get().saveConfig();
+                channelDirty = false;
+            }
             MinecraftClient mc = MinecraftClient.getInstance();
             if (mc != null) mc.scheduleStop();
         }).accent(HypeUiTheme.accentLive())
@@ -211,21 +297,20 @@ public class HypeTitleScreen extends Screen {
           .tooltip(HypeText.tr("5 stüdyo renk paletini değiştir", "Cycle through 5 matte studio themes")));
 
         // --- LEFT COLUMN: LAUNCH DECK + HERO DIORAMA ---
-        int navRow2H = 20;
-        int navRow1H = 22;
-        int navRow2Y = deckY + deckH - navRow2H;
-        int navRow1Y = navRow2Y - navRow1H - 4;
-        this.ctaH = deckH >= 205 ? 30 : 26;
-        this.ctaY = navRow1Y - ctaH - 6;
-        this.heroY = deckY;
-        this.heroH = Math.max(76, ctaY - 6 - heroY);
+        int navRow2H = layout.navRow2H();
+        int navRow1H = layout.navRow1H();
+        int navRow2Y = layout.navRow2Y();
+        int navRow1Y = layout.navRow1Y();
 
         int halfLeftW = (leftW - 4) / 2;
         int rightHalfW = leftW - halfLeftW - 4;
 
         String worldBadge = savesOverview.totalWorlds() > 0 ? Integer.toString(savesOverview.totalWorlds()) : null;
+        String worldsLabel = halfLeftW >= 126
+            ? HypeText.tr("Stüdyo Dünyaları", "Studio Worlds")
+            : HypeText.tr("Dünyalar", "Worlds");
         worldsButton = new FlatButton(leftX, navRow1Y, halfLeftW, navRow1H,
-            Text.literal(HypeText.tr("Stüdyo Dünyaları", "Studio Worlds")), this::openWorldsHub)
+            Text.literal(worldsLabel), this::openWorldsHub)
             .icon(ICON_FLAG)
             .accent(HypeUiTheme.accentLive())
             .tooltip(HypeText.tr("Kayıtlı dünyalar, filtreler ve yedekleme (W)", "Browse studio worlds, filters & backups (W)"));
@@ -235,7 +320,7 @@ public class HypeTitleScreen extends Screen {
         addTrackedButton(worldsButton);
 
         addTrackedButton(new FlatButton(leftX + halfLeftW + 4, navRow1Y, rightHalfW, navRow1H,
-            Text.literal(HypeText.tr("+ Yeni Stüdyo", "+ New Studio")), this::openNewStudioCreator)
+            Text.literal(halfLeftW >= 126 ? HypeText.tr("+ Yeni Stüdyo", "+ New Studio") : HypeText.tr("+ Yeni", "+ New")), this::openNewStudioCreator)
             .icon(ICON_BOLT)
             .accent(HypeUiTheme.accentPositive())
             .tooltip(HypeText.tr("Aktif modda yeni Void stüdyo dünyası kur (N)", "Create a new Void studio world in active mode (N)")));
@@ -250,36 +335,39 @@ public class HypeTitleScreen extends Screen {
             .tooltip(HypeText.tr("Grafik, ses ve kontrol ayarları", "Minecraft video, audio & control options")));
 
         // --- RIGHT COLUMN: TIKTOK LIVE PRE-FLIGHT + MODE/CONFIG + OPERATOR/SETTINGS ---
-        int settingsH = 22;
-        int settingsY = deckY + deckH - settingsH;
-        this.showOperatorStrip = deckH >= 208;
-        this.operatorY = settingsY - 26;
+        int settingsH = layout.settingsH();
+        int settingsY = layout.settingsY();
 
-        this.liveCardY = deckY;
-        this.liveCardH = deckH >= 225 ? 78 : 66;
-        this.modeCardY = liveCardY + liveCardH + 6;
-        int modeCardBot = (showOperatorStrip ? operatorY : settingsY) - 6;
-        this.modeCardH = Math.max(72, modeCardBot - modeCardY);
-
-        // Inline TikTok LIVE username input + Connect toggle
+        // Inline TikTok LIVE username / WebSocket URL input + Connect toggle
         int innerX = rightX + 8;
         int innerW = rightW - 16;
-        int inputY = liveCardY + 21;
+        boolean compactLive = liveCardH <= 58;
+        int inputY = liveCardY + (compactLive ? 18 : 21);
         int connBtnW = Math.min(72, Math.max(52, innerW / 3));
         int fieldW = Math.max(60, innerW - connBtnW - 4);
+        boolean isWs = cfg.connection.providerType == HypeConfig.ProviderType.WEBSOCKET;
 
+        String storedEndpoint = isWs
+            ? (cfg.connection.websocketUrl != null ? cfg.connection.websocketUrl : "ws://localhost:21213/")
+            : (cfg.connection.username != null ? cfg.connection.username : "");
         String prevChannel = (channelDirty && channelField != null)
             ? channelField.getText()
-            : (cfg.connection.username != null ? cfg.connection.username : "");
+            : storedEndpoint;
         channelField = new StudioTextField(this.textRenderer, innerX, inputY, fieldW, 18, Text.empty())
             .focusAccent(HypeUiTheme.accentLive());
-        channelField.setMaxLength(36);
+        channelField.setMaxLength(isWs ? 96 : 36);
         channelField.setText(prevChannel);
-        channelField.setPlaceholder(Text.literal("@tiktok_kullanici"));
+        channelField.setPlaceholder(Text.literal(isWs
+            ? "ws://localhost:21213/"
+            : HypeText.tr("@tiktok_kullanici", "@tiktok_username")));
         channelField.setChangedListener(txt -> {
             String cleaned = txt == null ? "" : txt.trim();
-            if (cleaned.startsWith("@")) cleaned = cleaned.substring(1);
-            cfg.connection.username = cleaned;
+            if (isWs) {
+                cfg.connection.websocketUrl = cleaned;
+            } else {
+                if (cleaned.startsWith("@")) cleaned = cleaned.substring(1);
+                cfg.connection.username = cleaned;
+            }
             channelDirty = true;
         });
         addDrawableChild(channelField);
@@ -291,12 +379,15 @@ public class HypeTitleScreen extends Screen {
         addTrackedButton(connectButton);
 
         // Provider + Auto-connect compact toggles
-        int togY = inputY + 22;
+        int togY = inputY + (compactLive ? 20 : 22);
         int halfRightW = (innerW - 4) / 2;
-        boolean isWs = cfg.connection.providerType == HypeConfig.ProviderType.WEBSOCKET;
+        String providerLbl = halfRightW < 84
+            ? (isWs ? "WebSocket" : "TikTok")
+            : (isWs ? "WS / TikFinity" : HypeText.tr("Direkt TikTok", "Direct TikTok"));
         addTrackedButton(new FlatButton(innerX, togY, halfRightW, 16,
-            Text.literal(isWs ? "WS / TikFinity" : HypeText.tr("Direkt TikTok", "Direct TikTok")), () -> {
+            Text.literal(providerLbl), () -> {
                 cfg.connection.providerType = isWs ? HypeConfig.ProviderType.DIRECT_TIKTOK : HypeConfig.ProviderType.WEBSOCKET;
+                channelDirty = false;
                 ConfigManager.get().saveConfig();
                 showToast(cfg.connection.providerType.label(HypeText.isTurkish()), HypeUiTheme.accentWarn());
                 clearAndInit();
@@ -317,18 +408,20 @@ public class HypeTitleScreen extends Screen {
             .tooltip(HypeText.tr("Dünyaya girince yayına otomatik bağlan", "Automatically connect when entering a world")));
 
         // Mode switcher tabs (TNT Pit | Sky Parkour | Spiral)
-        int tabY = modeCardY + 18;
+        int tabY = modeCardY + (modeCardH < 64 ? 15 : 18);
+        this.modeTabY = tabY;
         int tabGap = 3;
         int tabW = (innerW - tabGap * 2) / 3;
         int tabLastW = innerW - (tabW + tabGap) * 2;
+        boolean compactTabs = tabW < 62;
         modeTabButtons[0] = new FlatButton(innerX, tabY, tabW, 18,
-            Text.literal(HypeText.tr("TNT Çukur", "TNT Pit")),
+            Text.literal(compactTabs ? "TNT" : HypeText.tr("TNT Çukur", "TNT Pit")),
             () -> selectStudioMode(GameModeType.PIT_TNT, null),
             () -> activeModeIndex() == 0)
             .accent(HypeUiTheme.accentLive())
             .tooltip(HypeText.tr("TNT Çukuru Stadyum modu + kuralları", "Switch to TNT Pit Stadium mode & profile"));
         modeTabButtons[1] = new FlatButton(innerX + tabW + tabGap, tabY, tabW, 18,
-            Text.literal(HypeText.tr("Sky Parkur", "Sky Parkour")),
+            Text.literal(compactTabs ? "Sky" : HypeText.tr("Sky Parkur", "Sky Parkour")),
             () -> selectStudioMode(GameModeType.PARKOUR, HypeConfig.ParkourMapType.SKY),
             () -> activeModeIndex() == 1)
             .accent(0xFF56AED4)
@@ -349,7 +442,10 @@ public class HypeTitleScreen extends Screen {
         // Signature hype settings button at bottom of right column
         addDrawableChild(new HypeSettingsButton(rightX, settingsY, rightW, settingsH, () -> openStudioSettings(HypeSettingsScreen.Tab.CONNECTION)));
 
-        scanWorldsAsync();
+        if (worldsScanPending) {
+            worldsScanPending = false;
+            scanWorldsAsync();
+        }
     }
 
     private void buildQuickConfigTiles(int x, int y, int w, int availH, boolean tr, HypeConfig cfg) {
@@ -357,7 +453,7 @@ public class HypeTitleScreen extends Screen {
         if (availH < 18) return;
         int halfW = (w - 4) / 2;
         int rightTileW = w - halfW - 4;
-        boolean twoRows = availH >= 48;
+        boolean twoRows = availH >= 52;
         int tileH = twoRows ? Math.min(28, (availH - 4) / 2) : Math.min(28, availH);
 
         // Dynamic 4th tile depending on active mode
@@ -474,19 +570,24 @@ public class HypeTitleScreen extends Screen {
     }
 
     private void scanWorldsAsync() {
+        int gen = scanGeneration.incrementAndGet();
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc == null || mc.getLevelStorage() == null) {
             scanningWorlds = false;
             return;
         }
+        scanningWorlds = true;
         LevelStorage storage = mc.getLevelStorage();
         Path savesDir = storage.getSavesDirectory();
         CompletableFuture.runAsync(() -> {
+            if (scanGeneration.get() != gen) return;
             HypeWorldListBadgeHelper.StudioSavesOverview overview = HypeWorldListBadgeHelper.scanStudioSummary(savesDir);
+            if (scanGeneration.get() != gen) return;
             this.savesOverview = overview;
             try {
                 LevelStorage.LevelList list = storage.getLevelList();
                 storage.loadSummaries(list).whenComplete((summaries, err) -> mc.execute(() -> {
+                    if (scanGeneration.get() != gen) return;
                     this.scanningWorlds = false;
                     RecentWorldInfo bestStudio = null;
                     RecentWorldInfo bestAny = null;
@@ -506,12 +607,17 @@ public class HypeTitleScreen extends Screen {
                         }
                     }
                     this.recentWorld = bestStudio != null ? bestStudio : bestAny;
-                    if (worldsButton != null && overview.totalWorlds() > 0) {
-                        worldsButton.badge(Integer.toString(overview.totalWorlds()), 0xFF28181D, 0xFFF4B6B6);
+                    if (worldsButton != null) {
+                        if (overview.totalWorlds() > 0) {
+                            worldsButton.badge(Integer.toString(overview.totalWorlds()), 0xFF28181D, 0xFFF4B6B6);
+                        } else {
+                            worldsButton.badge(null, 0, 0);
+                        }
                     }
                 }));
             } catch (Exception ignored) {
                 mc.execute(() -> {
+                    if (scanGeneration.get() != gen) return;
                     this.scanningWorlds = false;
                     var fallback = overview.latestStudioWorld().or(() -> overview.latestAnyWorld()).orElse(null);
                     if (fallback != null) {
@@ -523,7 +629,10 @@ public class HypeTitleScreen extends Screen {
     }
 
     private Identifier getOrLoadRecentIcon(RecentWorldInfo info) {
-        if (info == null || info.iconPath() == null) return null;
+        if (info == null || info.iconPath() == null) {
+            if (recentWorldIcon != null) closeRecentIcon();
+            return null;
+        }
         if (info.folderName().equals(loadedIconFolder)) {
             return recentWorldIcon != null ? recentWorldIcon.getTextureId() : null;
         }
@@ -531,13 +640,15 @@ public class HypeTitleScreen extends Screen {
         loadedIconFolder = info.folderName();
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc == null || !Files.isRegularFile(info.iconPath())) return null;
+        WorldIcon icon = null;
         try (InputStream is = Files.newInputStream(info.iconPath())) {
             NativeImage img = NativeImage.read(is);
-            WorldIcon icon = WorldIcon.forWorld(mc.getTextureManager(), "hype_title_" + info.folderName());
+            icon = WorldIcon.forWorld(mc.getTextureManager(), "hype_title_" + info.folderName());
             icon.load(img);
             recentWorldIcon = icon;
             return icon.getTextureId();
         } catch (Exception ignored) {
+            if (icon != null) icon.close();
             return null;
         }
     }
@@ -552,6 +663,8 @@ public class HypeTitleScreen extends Screen {
 
     @Override
     public void removed() {
+        scanGeneration.incrementAndGet();
+        worldsScanPending = true;
         if (channelDirty) {
             ConfigManager.get().saveConfig();
             channelDirty = false;
@@ -635,14 +748,23 @@ public class HypeTitleScreen extends Screen {
             showToast(HypeText.tr("TikTok LIVE bağlantısı kesildi", "TikTok LIVE disconnected"), HypeUiTheme.accentWarn());
         } else {
             HypeConfig cfg = ConfigManager.get().config();
+            boolean isWs = cfg.connection.providerType == HypeConfig.ProviderType.WEBSOCKET;
             if (channelField != null) {
                 String raw = channelField.getText() == null ? "" : channelField.getText().trim();
-                if (raw.startsWith("@")) raw = raw.substring(1);
-                cfg.connection.username = raw;
+                if (isWs) {
+                    cfg.connection.websocketUrl = raw;
+                } else {
+                    if (raw.startsWith("@")) raw = raw.substring(1);
+                    cfg.connection.username = raw;
+                }
             }
-            if (cfg.connection.providerType == HypeConfig.ProviderType.DIRECT_TIKTOK
-                && (cfg.connection.username == null || cfg.connection.username.isBlank())) {
+            if (!isWs && (cfg.connection.username == null || cfg.connection.username.isBlank())) {
                 showToast(HypeText.tr("Önce @kullanıcı adı girin!", "Enter @username first!"), HypeUiTheme.accentLive());
+                if (channelField != null) setFocused(channelField);
+                return;
+            }
+            if (isWs && (cfg.connection.websocketUrl == null || cfg.connection.websocketUrl.isBlank())) {
+                showToast(HypeText.tr("Önce WebSocket URL girin!", "Enter WebSocket URL first!"), HypeUiTheme.accentLive());
                 if (channelField != null) setFocused(channelField);
                 return;
             }
@@ -660,6 +782,8 @@ public class HypeTitleScreen extends Screen {
         if (mc == null) return;
         if (rw != null && rw.folderName() != null && !rw.folderName().isBlank()) {
             mc.createIntegratedServerLoader().start(rw.folderName(), () -> mc.setScreen(this));
+        } else if (scanningWorlds) {
+            showToast(HypeText.tr("Dünyalar taranıyor, lütfen bekle...", "Scanning worlds, please wait..."), HypeUiTheme.accentWarn());
         } else {
             openNewStudioCreator();
         }
@@ -704,6 +828,11 @@ public class HypeTitleScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
+        if (!LicenseManager.isActivated()) {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            if (mc != null) mc.setScreen(new ActivationScreen());
+            return;
+        }
         if (connectButton != null) {
             connectButton.setMessage(Text.literal(connectButtonLabel()));
             connectButton.accent(connectButtonAccent());
@@ -723,25 +852,29 @@ public class HypeTitleScreen extends Screen {
             }
             return super.keyPressed(keyCode, scanCode, modifiers);
         }
-        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
-            launchHeroAction();
-            return true;
-        }
-        if (keyCode == GLFW.GLFW_KEY_W) {
-            openWorldsHub();
-            return true;
-        }
-        if (keyCode == GLFW.GLFW_KEY_N) {
-            openNewStudioCreator();
-            return true;
-        }
-        if (keyCode == GLFW.GLFW_KEY_H) {
-            openStudioSettings(HypeSettingsScreen.Tab.CONNECTION);
-            return true;
-        }
-        if (keyCode == GLFW.GLFW_KEY_M) {
-            openMultiplayer();
-            return true;
+        boolean hasModifier = (modifiers & (GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SUPER)) != 0;
+        if (!hasModifier) {
+            if ((keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER)
+                && !(getFocused() instanceof PressableWidget)) {
+                launchHeroAction();
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_W) {
+                openWorldsHub();
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_N) {
+                openNewStudioCreator();
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_H) {
+                openStudioSettings(HypeSettingsScreen.Tab.CONNECTION);
+                return true;
+            }
+            if (keyCode == GLFW.GLFW_KEY_M) {
+                openMultiplayer();
+                return true;
+            }
         }
         return super.keyPressed(keyCode, scanCode, modifiers);
     }
@@ -751,6 +884,7 @@ public class HypeTitleScreen extends Screen {
         if (button == 0) {
             // Hero Quick-Resume / First-Studio CTA banner click
             if (mouseX >= leftX && mouseX <= leftX + leftW && mouseY >= ctaY && mouseY <= ctaY + ctaH) {
+                if (getFocused() == channelField) setFocused(null);
                 int col = recentWorld != null ? HypeWorldListBadgeHelper.modeAccentColor(recentWorld.meta()) : HypeUiTheme.accentPositive();
                 HypePixelParticles.spawnRadialRing(
                     HypePixelParticles.CHANNEL_UI, mouseX, mouseY, 24, col, 10,
@@ -761,12 +895,14 @@ public class HypeTitleScreen extends Screen {
             }
             // Interactive animated diorama stage click -> cycles active studio mode
             if (mouseX >= leftX + 6 && mouseX <= leftX + leftW - 6 && mouseY >= heroY + 28 && mouseY <= heroY + heroH - 6) {
+                if (getFocused() == channelField) setFocused(null);
                 cycleStudioModeFromDiorama();
                 return true;
             }
             // Right-column clickable quick-config tiles
             for (ConfigTileRect tile : configTiles) {
                 if (mouseX >= tile.x() && mouseX <= tile.x() + tile.w() && mouseY >= tile.y() && mouseY <= tile.y() + tile.h()) {
+                    if (getFocused() == channelField) setFocused(null);
                     HypePixelParticles.spawnRadialRing(
                         HypePixelParticles.CHANNEL_UI, mouseX, mouseY, 16, tile.accent(), 6,
                         new int[]{tile.accent(), HypeUiTheme.textPrimary()}, 0.42
@@ -805,21 +941,24 @@ public class HypeTitleScreen extends Screen {
         boolean tr = HypeText.isTurkish();
         int modeAccent = activeModeAccent();
 
-        // 1. Deep matte studio canvas + 32px architectural grid + 64px intersection ticks + framing marks
-        ctx.fill(0, 0, this.width, this.height, 0xFF0C0C11);
+        // 1. Deep matte studio canvas (reacts to active StudioThemePreset) + 32px architectural grid + 64px ticks + crop marks
+        int canvasBg = darkenRgb(HypeUiTheme.bg(), 0.72f);
+        int gridLine = HypeUiTheme.withAlpha(HypeUiTheme.border(), 0.42f);
+        int tickCol = HypeUiTheme.withAlpha(HypeUiTheme.border(), 0.80f);
+        ctx.fill(0, 0, this.width, this.height, canvasBg);
         for (int gx = 0; gx < this.width; gx += 32) {
-            ctx.fill(gx, headerH, gx + 1, this.height - 20, 0xFF13131A);
+            ctx.fill(gx, headerH, gx + 1, this.height - 20, gridLine);
         }
         for (int gy = headerH; gy < this.height - 20; gy += 32) {
-            ctx.fill(0, gy, this.width, gy + 1, 0xFF13131A);
+            ctx.fill(0, gy, this.width, gy + 1, gridLine);
         }
         for (int gx = 32; gx < this.width - 16; gx += 64) {
             for (int gy = headerH + 32; gy < this.height - 32; gy += 64) {
-                ctx.fill(gx - 1, gy, gx + 2, gy + 1, 0xFF20202C);
-                ctx.fill(gx, gy - 1, gx + 1, gy + 2, 0xFF20202C);
+                ctx.fill(gx - 1, gy, gx + 2, gy + 1, tickCol);
+                ctx.fill(gx, gy - 1, gx + 1, gy + 2, tickCol);
             }
         }
-        int markCol = 0xFF2A2A38;
+        int markCol = HypeUiTheme.border();
         ctx.fill(10, headerH + 6, 24, headerH + 7, markCol);
         ctx.fill(10, headerH + 6, 11, headerH + 20, markCol);
         ctx.fill(this.width - 24, headerH + 6, this.width - 10, headerH + 7, markCol);
@@ -878,7 +1017,7 @@ public class HypeTitleScreen extends Screen {
     }
 
     private void renderTopHeader(DrawContext ctx, long now, boolean tr) {
-        ctx.fill(0, 0, this.width, headerH, 0xFF15151C);
+        ctx.fill(0, 0, this.width, headerH, HypeUiTheme.panel());
         ctx.fill(0, headerH - 1, this.width, headerH, HypeUiTheme.border());
         LiveSessionState live = LiveService.get().getState();
         boolean connected = live.getStatus() == LiveSessionState.ConnectionStatus.CONNECTED;
@@ -909,16 +1048,14 @@ public class HypeTitleScreen extends Screen {
 
     private void renderHeroShowcaseCard(DrawContext ctx, int mouseX, int mouseY, long now, boolean tr, int modeAccent) {
         boolean stageHov = mouseX >= leftX + 6 && mouseX <= leftX + leftW - 6 && mouseY >= heroY + 28 && mouseY <= heroY + heroH - 6;
-        HypeUiTheme.drawStudioCard(ctx, leftX, heroY, leftW, heroH, 0xF014141A, stageHov ? modeAccent : HypeUiTheme.border(), modeAccent, true);
+        int cardBg = HypeUiTheme.withAlpha(HypeUiTheme.bg(), 0.96f);
+        HypeUiTheme.drawStudioCard(ctx, leftX, heroY, leftW, heroH, cardBg, stageHov ? modeAccent : HypeUiTheme.border(), modeAccent, true);
         HypeUiTheme.drawHeaderSweepGlint(ctx, leftX + 4, heroY + 2, leftW - 8, 14, now);
 
         // Top hero brand header bar inside card
         int lx = leftX + 10;
         int ly = heroY + 7;
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-        ctx.drawTexture(TitleScreenStudioHelper.WORDMARK_TEX, lx, ly, 44, 18, 0, 0, 1024, 416, 1024, 416);
-        RenderSystem.disableBlend();
+        HypeUiTheme.drawIcon(ctx, TitleScreenStudioHelper.WORDMARK_TEX, lx, ly, 44, 18, 1024, 416);
         HypeUiTheme.drawPixelSparkles(ctx, lx - 2, ly - 1, 48, 20, now, 3, modeAccent, HypeUiTheme.accentWarn());
 
         String modeLabel = switch (activeModeIndex()) {
@@ -931,31 +1068,37 @@ public class HypeTitleScreen extends Screen {
             HypeUiTheme.drawHexPill(ctx, this.textRenderer, leftX + leftW - pillW - 8, heroY + 9, modeLabel, 0xFF1B1B24, modeAccent, HypeUiTheme.textPrimary());
         }
 
-        // Animated pixel-art diorama viewport
+        // Animated pixel-art diorama viewport (scissor-clipped strictly inside MetricWell)
+        boolean showCaption = heroH >= 74;
         int stageX = leftX + 8;
         int stageY = heroY + 29;
         int stageW = leftW - 16;
-        int stageH = Math.max(36, heroH - 46);
-        HypeUiTheme.drawMetricWell(ctx, stageX, stageY, stageW, stageH);
-
-        switch (activeModeIndex()) {
-            case 1 -> renderSkyParkourDiorama(ctx, stageX + 2, stageY + 2, stageW - 4, stageH - 4, now);
-            case 2 -> renderSpiralParkourDiorama(ctx, stageX + 2, stageY + 2, stageW - 4, stageH - 4, now);
-            default -> renderPitTntDiorama(ctx, stageX + 2, stageY + 2, stageW - 4, stageH - 4, now);
+        int stageH = Math.max(12, heroH - (showCaption ? 46 : 34));
+        if (stageH >= 20) {
+            HypeUiTheme.drawMetricWell(ctx, stageX, stageY, stageW, stageH);
+            ctx.enableScissor(stageX + 1, stageY + 1, stageX + stageW - 1, stageY + stageH - 1);
+            switch (activeModeIndex()) {
+                case 1 -> renderSkyParkourDiorama(ctx, stageX + 2, stageY + 2, stageW - 4, stageH - 4, now);
+                case 2 -> renderSpiralParkourDiorama(ctx, stageX + 2, stageY + 2, stageW - 4, stageH - 4, now);
+                default -> renderPitTntDiorama(ctx, stageX + 2, stageY + 2, stageW - 4, stageH - 4, now);
+            }
+            ctx.disableScissor();
         }
 
         // Bottom caption strip inside Hero Card
-        int capY = stageY + stageH + 4;
-        String desc = switch (activeModeIndex()) {
-            case 1 -> HypeText.tr("60 yüzen ada • Slime fırlatma • Oto yenileme", "60 floating islands • Slime pads • Auto regen");
-            case 2 -> HypeText.tr("281K blok kule • 8 checkpoint • İzleyici trolü", "281K block tower • 8 checkpoints • Live chaos");
-            default -> HypeText.tr("4 stadyum • 7 TNT tipi • Canlı MVP podyumu", "4 stadiums • 7 TNT types • Live MVP stage");
-        };
-        String hint = HypeText.tr("[Tıkla: Mod]", "[Click: Mode]");
-        int hintW = this.textRenderer.getWidth(hint);
-        int maxDescW = Math.max(60, leftW - hintW - 24);
-        ctx.drawText(this.textRenderer, trim(this.textRenderer, desc, maxDescW), leftX + 9, capY, HypeUiTheme.textSecondary(), false);
-        ctx.drawText(this.textRenderer, hint, leftX + leftW - hintW - 9, capY, stageHov ? modeAccent : 0xFF5D5D70, false);
+        if (showCaption) {
+            int capY = stageY + stageH + 4;
+            String desc = switch (activeModeIndex()) {
+                case 1 -> HypeText.tr("60 yüzen ada • Slime fırlatma • Oto yenileme", "60 floating islands • Slime pads • Auto regen");
+                case 2 -> HypeText.tr("281K blok kule • 8 checkpoint • İzleyici trolü", "281K block tower • 8 checkpoints • Live chaos");
+                default -> HypeText.tr("4 stadyum • 7 TNT tipi • Canlı MVP podyumu", "4 stadiums • 7 TNT types • Live MVP stage");
+            };
+            String hint = HypeText.tr("[Tıkla: Mod]", "[Click: Mode]");
+            int hintW = this.textRenderer.getWidth(hint);
+            int maxDescW = Math.max(60, leftW - hintW - 24);
+            ctx.drawText(this.textRenderer, trim(this.textRenderer, desc, maxDescW), leftX + 9, capY, HypeUiTheme.textSecondary(), false);
+            ctx.drawText(this.textRenderer, hint, leftX + leftW - hintW - 9, capY, stageHov ? modeAccent : 0xFF5D5D70, false);
+        }
     }
 
     private void renderPitTntDiorama(DrawContext ctx, int x, int y, int w, int h, long now) {
@@ -1044,22 +1187,23 @@ public class HypeTitleScreen extends Screen {
             int totalPodW = colW * 3 + 8;
             int px0 = podAreaX + (podAreaW - totalPodW) / 2;
             int baseY = y + h - 3;
-            int h1 = Math.max(16, Math.min(34, h - 18));
-            int h2 = Math.max(11, (int) (h1 * 0.68f));
-            int h3 = Math.max(8, (int) (h1 * 0.48f));
+            int h1 = Math.max(10, Math.min(34, h - 22));
+            int h2 = Math.max(7, (int) (h1 * 0.68f));
+            int h3 = Math.max(5, (int) (h1 * 0.48f));
 
             // #2 Silver
             ctx.fill(px0, baseY - h2, px0 + colW, baseY, 0xFF282C36);
             HypeUiTheme.drawBorder(ctx, px0, baseY - h2, colW, h2, 0xFFB8BEC8);
             ctx.fill(px0 + colW / 2 - 2, baseY - h2 - 6, px0 + colW / 2 + 2, baseY - h2 - 2, 0xFFB8BEC8);
 
-            // #1 Gold + floating crown
+            // #1 Gold + floating crown (clamped cleanly inside diorama top)
             int p1x = px0 + colW + 4;
             ctx.fill(p1x, baseY - h1, p1x + colW, baseY, 0xFF302614);
             HypeUiTheme.drawBorder(ctx, p1x, baseY - h1, colW, h1, 0xFFD4A338);
             ctx.fill(p1x + colW / 2 - 3, baseY - h1 - 7, p1x + colW / 2 + 3, baseY - h1 - 1, 0xFFD4A338);
             int crownBob = ((now / 420L) & 1L) == 0L ? 0 : -1;
-            HypeUiTheme.drawPixelCrown(ctx, p1x + colW / 2 - 3, baseY - h1 - 14 + crownBob, 0xFFD4A338, 0xFFF8F8FA);
+            int crownY = Math.max(y + 5, baseY - h1 - 14 + crownBob);
+            HypeUiTheme.drawPixelCrown(ctx, p1x + colW / 2 - 3, crownY, 0xFFD4A338, 0xFFF8F8FA);
 
             // #3 Bronze
             int p3x = p1x + colW + 4;
@@ -1088,16 +1232,16 @@ public class HypeTitleScreen extends Screen {
         // 4 floating biome islands (Sakura, Quartz, Emerald, Celestial)
         int[] tops = {0xFFF49AC2, 0xFF56AED4, 0xFF3FA363, 0xFFA86BF0};
         int[] hulls = {0xFF6B4258, 0xFF3C5C6C, 0xFF2B563E, 0xFF4F386E};
-        int segW = Math.max(22, (w - 20) / 4);
-        int baseY = y + (int) (h * 0.62f);
+        int segW = Math.max(18, (w - 16) / 4);
+        int baseY = y + (int) (h * 0.64f);
 
         int[] ixArr = new int[4];
         int[] iyArr = new int[4];
         for (int i = 0; i < 4; i++) {
-            int iw = Math.max(14, segW - 10);
-            int ix = x + 10 + i * segW;
+            int ix = x + 8 + i * segW;
+            int iw = Math.min(Math.max(10, segW - 8), Math.max(8, (x + w - 4) - ix));
             int bob = (int) Math.round(Math.sin(now / 520.0 + i * 1.4) * 1.5);
-            int iy = baseY + ((i & 1) == 0 ? 2 : -5) + bob;
+            int iy = baseY + ((i & 1) == 0 ? 2 : -4) + bob;
             ixArr[i] = ix + iw / 2;
             iyArr[i] = iy;
 
@@ -1106,25 +1250,26 @@ public class HypeTitleScreen extends Screen {
             ctx.fill(ix + 5, iy + 7, ix + iw - 5, iy + 9, 0xFF2C2C38);
             ctx.fill(ix + iw / 2 - 1, iy + 9, ix + iw / 2 + 1, iy + 11, 0xFFD4A338);
             // Tiny slime bounce pad on island 2
-            if (i == 1 && iw >= 16) {
+            if (i == 1 && iw >= 14) {
                 ctx.fill(ix + iw - 6, iy - 1, ix + iw - 2, iy, 0xFF5EE86A);
             }
         }
 
-        // Animated pixel runner hopping between islands 0 -> 1 -> 2 -> 3
+        // Animated pixel runner hopping between islands 0 -> 1 -> 2 -> 3 (arc clamped inside viewport)
         double cycle = (now % 3200L) / 3200.0;
         double scaled = cycle * 3.0;
         int seg = Math.min(2, (int) scaled);
         double frac = scaled - seg;
         int rx = (int) Math.round(ixArr[seg] + (ixArr[seg + 1] - ixArr[seg]) * frac);
-        double arc = Math.sin(frac * Math.PI) * (seg == 1 ? 15.0 : 10.0);
-        int ry = (int) Math.round(iyArr[seg] + (iyArr[seg + 1] - iyArr[seg]) * frac - arc) - 5;
+        double maxArc = Math.max(4.0, Math.min(seg == 1 ? 15.0 : 10.0, Math.min(iyArr[seg], iyArr[seg + 1]) - y - 7.0));
+        double arc = Math.sin(frac * Math.PI) * maxArc;
+        int ry = Math.max(y + 1, (int) Math.round(iyArr[seg] + (iyArr[seg + 1] - iyArr[seg]) * frac - arc) - 5);
         ctx.fill(rx - 1, ry, rx + 2, ry + 4, 0xFFF4F4F8);
         ctx.fill(rx - 1, ry, rx + 2, ry + 1, 0xFF56AED4);
 
         // Rotating gold checkpoint crystal above final island
         int cx = ixArr[3];
-        int cy = iyArr[3] - 11 + (((now / 360L) & 1L) == 0L ? 0 : -1);
+        int cy = Math.max(y + 4, iyArr[3] - 11 + (((now / 360L) & 1L) == 0L ? 0 : -1));
         ctx.fill(cx, cy - 2, cx + 1, cy + 3, 0xFFD4A338);
         ctx.fill(cx - 2, cy, cx + 3, cy + 1, 0xFFD4A338);
         ctx.fill(cx, cy, cx + 1, cy + 1, 0xFFF8F8FA);
@@ -1136,13 +1281,15 @@ public class HypeTitleScreen extends Screen {
         ctx.fill(midX - 6, y + 6, midX + 6, y + h - 2, 0xFF1A1A24);
         HypeUiTheme.drawBorder(ctx, midX - 6, y + 6, 12, Math.max(10, h - 8), 0xFF2C2C3C);
 
-        int steps = 6;
-        int stepSpanY = Math.max(4, (h - 16) / steps);
+        int steps = Math.max(4, Math.min(6, (h - 12) / 5));
+        int stepSpanY = Math.max(3, (h - 16) / steps);
         int activeStep = (int) ((now / 420L) % steps);
+        int maxHoriz = Math.max(10, Math.min(26, w / 2 - 14));
         for (int s = 0; s < steps; s++) {
-            int sy = y + h - 7 - s * stepSpanY;
+            int sy = Math.max(y + 10, y + h - 6 - s * stepSpanY);
             int dir = (s % 2 == 0) ? -1 : 1;
-            int sx = midX + dir * (10 + (s % 3) * 8) - 8;
+            int offset = Math.min(maxHoriz, 10 + (s % 3) * 8);
+            int sx = midX + dir * offset - 8;
             int col = (s == steps - 1) ? 0xFFD4A338 : ((s & 1) == 0 ? HypeUiTheme.accentPositive() : 0xFF56AED4);
             ctx.fill(sx, sy, sx + 16, sy + 3, col);
             if (s == activeStep) {
@@ -1159,7 +1306,7 @@ public class HypeTitleScreen extends Screen {
         RecentWorldInfo rw = this.recentWorld;
         boolean hov = mouseX >= leftX && mouseX <= leftX + leftW && mouseY >= ctaY && mouseY <= ctaY + ctaH;
         int accent = rw != null ? HypeWorldListBadgeHelper.modeAccentColor(rw.meta()) : HypeUiTheme.accentPositive();
-        int bg = hov ? 0xFF1F232A : 0xFF161A20;
+        int bg = hov ? HypeUiTheme.panelRaised() : HypeUiTheme.panel();
         int bd = hov ? accent : HypeUiTheme.withAlpha(accent, 0.72f);
 
         HypeUiTheme.drawStudioCard(ctx, leftX, ctaY, leftW, ctaH, bg, bd, accent, hov);
@@ -1167,18 +1314,18 @@ public class HypeTitleScreen extends Screen {
             HypeUiTheme.drawHeaderSweepGlint(ctx, leftX + 4, ctaY + 1, leftW - 8, ctaH - 2, hov ? now * 2L : (now % 3800L));
         }
 
-        // Left thumbnail or studio clock/bolt icon
+        // Left thumbnail or studio clock/bolt icon (explicitly alpha-blended)
         int iconSize = ctaH >= 28 ? 18 : 14;
         int ix = leftX + 8;
         int iy = ctaY + (ctaH - iconSize) / 2;
         Identifier thumb = getOrLoadRecentIcon(rw);
         if (thumb != null) {
             HypeUiTheme.drawChamferedRect(ctx, ix - 1, iy - 1, iconSize + 2, iconSize + 2, 1, 0xFF0C0C11);
-            ctx.drawTexture(thumb, ix, iy, iconSize, iconSize, 0, 0, 64, 64, 64, 64);
+            HypeUiTheme.drawIcon(ctx, thumb, ix, iy, iconSize, iconSize, 64, 64);
             HypeUiTheme.drawChamferedBorder(ctx, ix - 1, iy - 1, iconSize + 2, iconSize + 2, 1, accent);
         } else {
             Identifier icon = rw != null ? ICON_CLOCK : ICON_BOLT;
-            ctx.drawTexture(icon, ix + (iconSize - 12) / 2, iy + (iconSize - 12) / 2, 12, 12, 0, 0, 16, 16, 16, 16);
+            HypeUiTheme.drawIcon16(ctx, icon, ix + (iconSize - 12) / 2, iy + (iconSize - 12) / 2, 12, 12);
         }
 
         int tx = ix + iconSize + 8;
@@ -1216,11 +1363,11 @@ public class HypeTitleScreen extends Screen {
         boolean connecting = state.getStatus() == LiveSessionState.ConnectionStatus.CONNECTING;
         int rail = connected ? HypeUiTheme.accentPositive() : (connecting ? HypeUiTheme.accentWarn() : HypeUiTheme.accentLive());
 
-        HypeUiTheme.drawStudioCard(ctx, rightX, liveCardY, rightW, liveCardH, 0xF014141A,
+        HypeUiTheme.drawStudioCard(ctx, rightX, liveCardY, rightW, liveCardH, HypeUiTheme.withAlpha(HypeUiTheme.bg(), 0.96f),
             connected ? HypeUiTheme.accentPositive() : HypeUiTheme.border(), rail, connected);
 
         int hx = rightX + 8;
-        int hy = liveCardY + 6;
+        int hy = liveCardY + (liveCardH <= 58 ? 5 : 6);
         HypeUiTheme.drawStatusDot(ctx, hx, hy + 2, rail, connected || connecting);
         ctx.drawText(this.textRenderer, "TIKTOK LIVE", hx + 9, hy + 1, HypeUiTheme.textPrimary(), false);
 
@@ -1228,6 +1375,13 @@ public class HypeTitleScreen extends Screen {
             HypeUiTheme.drawPixelSpinner(ctx, rightX + rightW - 16, hy + 1, now, HypeUiTheme.accentWarn());
         } else if (connected) {
             HypeUiTheme.drawPixelEqBars(ctx, rightX + rightW - 20, hy, 8, now, 1, HypeUiTheme.accentPositive(), HypeUiTheme.accentWarn());
+            if (liveCardH < 76) {
+                String vTxt = state.getViewers() + " " + HypeText.tr("izl", "live");
+                int vw = this.textRenderer.getWidth(vTxt);
+                if (rightW - 24 - vw > 82) {
+                    ctx.drawText(this.textRenderer, vTxt, rightX + rightW - 25 - vw, hy + 1, HypeUiTheme.accentPositive(), false);
+                }
+            }
         } else {
             String tag = HypeText.tr("YAYIN ÖN KONTROL", "PRE-FLIGHT");
             int tw = this.textRenderer.getWidth(tag);
@@ -1259,10 +1413,10 @@ public class HypeTitleScreen extends Screen {
     }
 
     private void renderModeConfigCard(DrawContext ctx, int mouseX, int mouseY, long now, double dt, boolean tr, int modeAccent) {
-        HypeUiTheme.drawStudioCard(ctx, rightX, modeCardY, rightW, modeCardH, 0xF014141A, HypeUiTheme.border(), modeAccent, false);
+        HypeUiTheme.drawStudioCard(ctx, rightX, modeCardY, rightW, modeCardH, HypeUiTheme.withAlpha(HypeUiTheme.bg(), 0.96f), HypeUiTheme.border(), modeAccent, false);
 
         ctx.drawText(this.textRenderer, HypeText.tr("STÜDYO MODU & HIZLI AYAR", "STUDIO MODE & PRESETS"),
-            rightX + 8, modeCardY + 6, HypeUiTheme.textPrimary(), false);
+            rightX + 8, modeCardY + (modeCardH < 64 ? 4 : 6), HypeUiTheme.textPrimary(), false);
 
         // Animated gliding underline rail tracking active mode button
         int activeIdx = activeModeIndex();
@@ -1278,19 +1432,26 @@ public class HypeTitleScreen extends Screen {
                 modeRailX += (tx - modeRailX) * a;
                 modeRailW += (tw - modeRailW) * a;
             }
-            ctx.fill(Math.round(modeRailX) + 2, modeCardY + 37, Math.round(modeRailX + modeRailW) - 2, modeCardY + 39, modeAccent);
+            int railY = modeTabY + 19;
+            ctx.fill(Math.round(modeRailX) + 2, railY, Math.round(modeRailX + modeRailW) - 2, railY + 2, modeAccent);
         }
 
-        // Clickable Quick-Config Metric Tiles
+        // Clickable Quick-Config Metric Tiles (auto-falls back to single-line layout when compact to prevent overlap)
         for (ConfigTileRect tile : configTiles) {
             boolean hov = mouseX >= tile.x() && mouseX <= tile.x() + tile.w() && mouseY >= tile.y() && mouseY <= tile.y() + tile.h();
-            HypeUiTheme.drawChamferedRect(ctx, tile.x(), tile.y(), tile.w(), tile.h(), 2, hov ? 0xFF1D1D26 : 0xFF101016);
-            HypeUiTheme.drawChamferedBorder(ctx, tile.x(), tile.y(), tile.w(), tile.h(), 2, hov ? tile.accent() : 0xFF252530);
+            HypeUiTheme.drawChamferedRect(ctx, tile.x(), tile.y(), tile.w(), tile.h(), 2, hov ? HypeUiTheme.panelRaised() : 0xFF101016);
+            HypeUiTheme.drawChamferedBorder(ctx, tile.x(), tile.y(), tile.w(), tile.h(), 2, hov ? tile.accent() : HypeUiTheme.border());
             ctx.fill(tile.x(), tile.y() + 2, tile.x() + 2, tile.y() + tile.h() - 2, tile.accent());
-            ctx.drawText(this.textRenderer, trim(this.textRenderer, tile.label(), tile.w - 10),
-                tile.x() + 6, tile.y() + 3, HypeUiTheme.textSecondary(), false);
-            ctx.drawText(this.textRenderer, trim(this.textRenderer, tile.value(), tile.w - 10),
-                tile.x() + 6, tile.y() + Math.min(tile.h() - 10, 13), hov ? tile.accent() : HypeUiTheme.textPrimary(), false);
+            if (tile.h() >= 22) {
+                ctx.drawText(this.textRenderer, trim(this.textRenderer, tile.label(), tile.w - 10),
+                    tile.x() + 6, tile.y() + 3, HypeUiTheme.textSecondary(), false);
+                ctx.drawText(this.textRenderer, trim(this.textRenderer, tile.value(), tile.w - 10),
+                    tile.x() + 6, tile.y() + Math.min(tile.h() - 10, 13), hov ? tile.accent() : HypeUiTheme.textPrimary(), false);
+            } else {
+                String compact = tile.value();
+                ctx.drawText(this.textRenderer, trim(this.textRenderer, compact, tile.w - 10),
+                    tile.x() + 6, tile.y() + (tile.h() - 8) / 2, hov ? tile.accent() : HypeUiTheme.textPrimary(), false);
+            }
         }
     }
 
@@ -1303,7 +1464,7 @@ public class HypeTitleScreen extends Screen {
         boolean isAdmin = LicenseManager.isAdmin();
         int tx = rightX + 6;
         if (isAdmin) {
-            ctx.drawTexture(ICON_CROWN, tx, operatorY + 6, 8, 8, 0, 0, 16, 16, 16, 16);
+            HypeUiTheme.drawIcon16(ctx, ICON_CROWN, tx, operatorY + 6, 8, 8);
             tx += 11;
         }
         String plan = LicenseManager.formatPlanLabel(tr) + " (" + LicenseManager.formatRemainingTime(tr) + ")";
@@ -1316,7 +1477,7 @@ public class HypeTitleScreen extends Screen {
 
     private void renderBottomFooter(DrawContext ctx, boolean tr) {
         int fy = this.height - 20;
-        ctx.fill(0, fy, this.width, this.height, 0xFF13131A);
+        ctx.fill(0, fy, this.width, this.height, HypeUiTheme.bg());
         ctx.fill(0, fy, this.width, fy + 1, HypeUiTheme.border());
 
         String lic = LicenseManager.formatPlanLabel(tr) + " • " + LicenseManager.formatRemainingTime(tr);
@@ -1361,6 +1522,13 @@ public class HypeTitleScreen extends Screen {
                 return;
             }
         }
+    }
+
+    private static int darkenRgb(int argb, float factor) {
+        int r = Math.max(0, Math.min(255, Math.round(((argb >> 16) & 0xFF) * factor)));
+        int g = Math.max(0, Math.min(255, Math.round(((argb >> 8) & 0xFF) * factor)));
+        int b = Math.max(0, Math.min(255, Math.round((argb & 0xFF) * factor)));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
     private static String trim(TextRenderer tr, String s, int maxW) {
