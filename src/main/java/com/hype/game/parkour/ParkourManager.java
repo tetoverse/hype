@@ -61,6 +61,7 @@ public final class ParkourManager {
     private volatile int pendingAutoRegenTicks = 0;
     private int slimeLaunchCooldownTicks = 0;
     private double smoothedSkyTime = 1000.0;
+    private volatile long lastBiomeBannerMs = 0L;
 
     private ParkourManager() {}
 
@@ -105,6 +106,7 @@ public final class ParkourManager {
         this.pendingAutoRegenTicks = 0;
         this.lastZone = SkyParkourCourse.ZoneTheme.SAKURA_ISLES;
         this.smoothedSkyTime = SkyParkourCourse.ZoneTheme.SAKURA_ISLES.targetTimeOfDay;
+        this.lastBiomeBannerMs = 0L;
     }
 
     public void clearSkyCourse() {
@@ -113,6 +115,7 @@ public final class ParkourManager {
         this.stepCombo = 0;
         this.pendingAutoRegenTicks = 0;
         this.lastZone = SkyParkourCourse.ZoneTheme.SAKURA_ISLES;
+        this.lastBiomeBannerMs = 0L;
     }
 
     public int getPlayerAltitude() {
@@ -175,6 +178,7 @@ public final class ParkourManager {
         slimeLaunchCooldownTicks = 0;
         lastZone = SkyParkourCourse.ZoneTheme.SAKURA_ISLES;
         smoothedSkyTime = SkyParkourCourse.ZoneTheme.SAKURA_ISLES.targetTimeOfDay;
+        lastBiomeBannerMs = 0L;
         peakYThisLeg = ConfigManager.get().config().parkour.startPos != null
             ? ConfigManager.get().config().parkour.startPos.y
             : -11.0;
@@ -202,6 +206,7 @@ public final class ParkourManager {
         slimeLaunchCooldownTicks = 0;
         lastZone = SkyParkourCourse.ZoneTheme.SAKURA_ISLES;
         smoothedSkyTime = SkyParkourCourse.ZoneTheme.SAKURA_ISLES.targetTimeOfDay;
+        lastBiomeBannerMs = 0L;
     }
 
     public void onServerStopping() {
@@ -730,6 +735,77 @@ public final class ParkourManager {
         return -1;
     }
 
+    public static int findSlimePadStep(List<SkyParkourCourse.StepNode> steps, double px, double py, double pz) {
+        if (steps == null || steps.isEmpty()) return -1;
+        for (int i = 0; i < steps.size(); i++) {
+            SkyParkourCourse.StepNode s = steps.get(i);
+            if (s.archetype() != SkyParkourCourse.StepArchetype.SLIME_LAUNCH_PAD) continue;
+            double horizSq = Math.pow(px - (s.x() + 0.5), 2) + Math.pow(pz - (s.z() + 0.5), 2);
+            double rad = s.halfRadius() + 1.4;
+            if (horizSq <= rad * rad && py >= s.y() - 0.5 && py <= s.y() + 2.2) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Computes exact Minecraft air-physics velocity (0.91 horizontal drag per tick,
+     * gravity vy = (vy - 0.08) * 0.98) so slime launch pads land cleanly on the target island center.
+     */
+    public static Vec3d computeSlimeLaunchVelocity(
+        double fromX, double fromY, double fromZ,
+        double targetX, double targetY, double targetZ
+    ) {
+        double dx = targetX - fromX;
+        double dz = targetZ - fromZ;
+        double dist = Math.hypot(dx, dz);
+        double dyTarget = targetY - fromY;
+
+        double vy0 = Math.max(0.76, Math.min(1.12, 0.76 + Math.max(0.0, dyTarget) * 0.085));
+        double y = 0.0;
+        double vy = vy0;
+        int flightTicks = 0;
+        for (int t = 1; t <= 60; t++) {
+            y += vy;
+            vy = (vy - 0.08) * 0.98;
+            if (vy < 0.0 && y <= dyTarget + 0.15) {
+                flightTicks = t;
+                break;
+            }
+        }
+        if (flightTicks <= 0) {
+            flightTicks = 18;
+        }
+
+        double dragSum = (1.0 - Math.pow(0.91, flightTicks)) / 0.09;
+        double speedH = dist > 0.01 ? Math.max(0.35, Math.min(1.45, dist / dragSum)) : 0.0;
+        double vx = dist > 0.01 ? (dx / dist) * speedH : 0.0;
+        double vz = dist > 0.01 ? (dz / dist) * speedH : 0.0;
+        return new Vec3d(vx, vy0, vz);
+    }
+
+    public static void pushSkyBiomeBanner(
+        SkyParkourCourse.ZoneTheme zone,
+        int checkpointNum,
+        int totalCheckpoints,
+        int stepIdx,
+        int totalSteps
+    ) {
+        if (zone == null) return;
+        boolean tr = HypeText.isTurkish();
+        String title = (tr ? "BÖLGE " : "ZONE ") + zone.zoneNumber() + " • " + zone.label(tr);
+        String sub = checkpointNum > 0
+            ? HypeText.tr(
+                "Checkpoint " + checkpointNum + "/" + totalCheckpoints + " Kaydedildi • Adım " + stepIdx + "/" + totalSteps,
+                "Checkpoint " + checkpointNum + "/" + totalCheckpoints + " Saved • Step " + stepIdx + "/" + totalSteps)
+            : HypeText.tr("Adım " + stepIdx + "/" + totalSteps, "Step " + stepIdx + "/" + totalSteps);
+        String tag = checkpointNum > 0
+            ? HypeText.tr("YENİ BİYOM • CP #" + checkpointNum, "NEW BIOME • CP #" + checkpointNum)
+            : HypeText.tr("YENİ BİYOM", "NEW BIOME");
+        LiveService.get().getState().pushStudioBanner(title, sub, tag, zone.primaryArgb, 3.2f);
+    }
+
     private void tickSkyParkour(MinecraftServer server, ServerWorld world, ServerPlayerEntity player, HypeConfig.ParkourConfig pk) {
         SkyParkourCourse.CourseData course = activeSkyCourse;
         List<SkyParkourCourse.StepNode> steps = course.steps();
@@ -756,7 +832,8 @@ public final class ParkourManager {
             return;
         }
 
-        // 2. Step Tracking, Reload/Creative Full-Course Resync, Landing Ring FX, Combo & Biome Titles
+        // 2. Step Tracking, Reload/Creative Full-Course Resync, Landing Ring FX, Combo & Unified Biome Banner
+        boolean biomeBannerShownThisTick = false;
         int searchFrom = Math.max(0, activeStepIndex - 2);
         int searchTo = Math.min(steps.size() - 1, activeStepIndex + 6);
         int detectedStep = -1;
@@ -795,35 +872,41 @@ public final class ParkourManager {
 
             if (landed.zone() != lastZone) {
                 lastZone = landed.zone();
-                boolean tr = HypeText.isTurkish();
-                String zoneTitle = (tr ? "BÖLGE " : "ZONE ") + lastZone.zoneNumber() + " • " + lastZone.label(tr);
-                LiveService.get().getState().pushStudioBanner(
-                    zoneTitle,
-                    HypeText.tr("Adım " + activeStepIndex + "/" + course.stepCount(), "Step " + activeStepIndex + "/" + course.stepCount()),
-                    HypeText.tr("YENİ BÖLGE", "NEW ZONE"),
-                    lastZone.primaryArgb,
-                    2.8f
-                );
+                int landedCpNum = 0;
+                if (landed.checkpoint()) {
+                    for (int idx = 0; idx <= activeStepIndex; idx++) {
+                        if (steps.get(idx).checkpoint()) landedCpNum++;
+                    }
+                    if (landedCpNum > currentCheckpoint) {
+                        currentCheckpoint = landedCpNum;
+                        world.spawnParticles(ParticleTypes.HAPPY_VILLAGER, landed.x() + 0.5, landed.y() + 1.2, landed.z() + 0.5, 22, 0.9, 0.6, 0.9, 0.05);
+                        spawnCelebrationFireworks(world, player, 1);
+                    }
+                }
+                pushSkyBiomeBanner(lastZone, landedCpNum, pk.checkpoints.size(), activeStepIndex, course.stepCount());
+                biomeBannerShownThisTick = true;
+                lastBiomeBannerMs = System.currentTimeMillis();
                 world.playSound(null, player.getBlockPos(), SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.MASTER, 0.85f, 1.15f);
             }
         }
 
-        // 3. Slime Launch Pad calibrated parabolic launch toward next island
-        if (slimeLaunchCooldownTicks <= 0) {
+        // 3. Slime Launch Pad calibrated ballistic launch straight onto next island center
+        if (slimeLaunchCooldownTicks <= 0 && player.getVelocity().y <= 0.25) {
             BlockPos stepPos = player.getSteppingPos();
             if (world.getBlockState(stepPos).isOf(Blocks.SLIME_BLOCK) || world.getBlockState(player.getBlockPos().down()).isOf(Blocks.SLIME_BLOCK)) {
-                int launchIdx = detectedStep >= 0 ? detectedStep : activeStepIndex;
-                if (launchIdx >= 0 && launchIdx + 1 < steps.size()
-                        && steps.get(launchIdx).archetype() == SkyParkourCourse.StepArchetype.SLIME_LAUNCH_PAD) {
+                int launchIdx = findSlimePadStep(steps, player.getX(), player.getY(), player.getZ());
+                if (launchIdx >= 0 && launchIdx + 1 < steps.size()) {
                     SkyParkourCourse.StepNode target = steps.get(launchIdx + 1);
-                    double dx = (target.x() + 0.5) - player.getX();
-                    double dz = (target.z() + 0.5) - player.getZ();
-                    double dist = Math.max(1.0, Math.hypot(dx, dz));
-                    double speedH = Math.min(1.28, Math.max(0.62, dist / 8.8));
-                    player.setVelocity((dx / dist) * speedH, 0.96, (dz / dist) * speedH);
+                    Vec3d launchVel = computeSlimeLaunchVelocity(
+                        player.getX(), player.getY(), player.getZ(),
+                        target.x() + 0.5, target.y() + 1.0, target.z() + 0.5
+                    );
+                    player.setOnGround(false);
+                    player.setVelocity(launchVel);
                     player.velocityModified = true;
                     player.fallDistance = 0f;
-                    slimeLaunchCooldownTicks = 18;
+                    activeStepIndex = Math.max(activeStepIndex, launchIdx);
+                    slimeLaunchCooldownTicks = 16;
                     world.playSound(null, player.getBlockPos(), SoundEvents.ENTITY_SLIME_JUMP, SoundCategory.MASTER, 1.0f, 1.1f);
                     world.spawnParticles(ParticleTypes.CLOUD, player.getX(), player.getY() + 0.1, player.getZ(), 14, 0.5, 0.1, 0.5, 0.04);
                 }
@@ -872,18 +955,37 @@ public final class ParkourManager {
             }
         }
 
-        // 7. Checkpoint Sanctuary Detection (11x11 plaza)
+        // 7. Checkpoint Sanctuary Detection (9x9 plaza; unified Biome+CP banner wins over plain CP banner)
         List<HypeConfig.Pos3> cps = pk.checkpoints;
         for (int i = cps.size() - 1; i >= currentCheckpoint; i--) {
-            if (isAtParkourTarget(world, player, cps.get(i), 5.2)) {
+            if (isAtParkourTarget(world, player, cps.get(i), 4.6)) {
                 currentCheckpoint = i + 1;
-                LiveService.get().getState().pushStudioBanner(
-                    "CHECKPOINT " + currentCheckpoint + "/" + cps.size(),
-                    getCurrentZone().label(HypeText.isTurkish()),
-                    "CP #" + currentCheckpoint,
-                    0xFF3FA363,
-                    2.4f
-                );
+                SkyParkourCourse.StepNode cpNode = null;
+                int seenCps = 0;
+                for (SkyParkourCourse.StepNode s : steps) {
+                    if (s.checkpoint()) {
+                        seenCps++;
+                        if (seenCps == currentCheckpoint) {
+                            cpNode = s;
+                            break;
+                        }
+                    }
+                }
+                if (cpNode != null && cpNode.zone() != lastZone) {
+                    lastZone = cpNode.zone();
+                    activeStepIndex = Math.max(activeStepIndex, cpNode.index());
+                    pushSkyBiomeBanner(lastZone, currentCheckpoint, cps.size(), activeStepIndex, course.stepCount());
+                    biomeBannerShownThisTick = true;
+                    lastBiomeBannerMs = System.currentTimeMillis();
+                } else if (!biomeBannerShownThisTick && (System.currentTimeMillis() - lastBiomeBannerMs) > 2800L) {
+                    LiveService.get().getState().pushStudioBanner(
+                        "CHECKPOINT " + currentCheckpoint + "/" + cps.size(),
+                        getCurrentZone().label(HypeText.isTurkish()),
+                        "CP #" + currentCheckpoint,
+                        0xFF3FA363,
+                        2.4f
+                    );
+                }
                 world.playSound(null, player.getBlockPos(), SoundEvents.ENTITY_PLAYER_LEVELUP, SoundCategory.MASTER, 1.0f, 1.2f);
                 world.spawnParticles(ParticleTypes.HAPPY_VILLAGER, cps.get(i).x + 0.5, cps.get(i).y + 1.0, cps.get(i).z + 0.5, 22, 0.9, 0.6, 0.9, 0.05);
                 spawnCelebrationFireworks(world, player, 1);
