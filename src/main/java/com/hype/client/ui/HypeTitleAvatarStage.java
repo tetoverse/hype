@@ -179,39 +179,41 @@ public final class HypeTitleAvatarStage {
             int lookY = Math.max(-1, Math.min(1, Math.round((mouseY - (headTopY + headSize / 2)) / 95.0f)));
             int armSwing = (int) Math.round(Math.sin(now / 640.0) * 1.2);
 
-            // Legs + right 2.5D side-depth shading
+            // Batch all 12 skin body-part texture draws under a single GL blend state
             int rLegX = centerX - legW;
             int lLegX = centerX;
-            HypeUiTheme.drawTextureRegion(ctx, skinTex, rLegX, legTopY, legW, legH, 4, 20, 4, 12, 64, 64);
-            HypeUiTheme.drawTextureRegion(ctx, skinTex, rLegX, legTopY, legW, legH, 4, 36, 4, 12, 64, 64);
-            HypeUiTheme.drawTextureRegion(ctx, skinTex, lLegX, legTopY, legW, legH, 20, 52, 4, 12, 64, 64);
-            HypeUiTheme.drawTextureRegion(ctx, skinTex, lLegX, legTopY, legW, legH, 4, 52, 4, 12, 64, 64);
-            ctx.fill(lLegX + legW, legTopY + 1, lLegX + legW + depthW, feetY, 0x5506070B);
-
-            // Arms (right arm also raises slightly on click-wave)
             int armUvW = slim ? 3 : 4;
             int rArmX = centerX - bodyW / 2 - armW;
             int lArmX = centerX + bodyW / 2;
             int rArmY = torsoTopY + armSwing - waveRaise;
             int lArmY = torsoTopY - armSwing;
-            HypeUiTheme.drawTextureRegion(ctx, skinTex, rArmX, rArmY, armW, torsoH, 44, 20, armUvW, 12, 64, 64);
-            HypeUiTheme.drawTextureRegion(ctx, skinTex, rArmX, rArmY, armW, torsoH, 44, 36, armUvW, 12, 64, 64);
-            ctx.fill(rArmX, rArmY, rArmX + 1, rArmY + torsoH, 0x26FFFFFF);
-            HypeUiTheme.drawTextureRegion(ctx, skinTex, lArmX, lArmY, armW, torsoH, 36, 52, armUvW, 12, 64, 64);
-            HypeUiTheme.drawTextureRegion(ctx, skinTex, lArmX, lArmY, armW, torsoH, 52, 52, armUvW, 12, 64, 64);
-            ctx.fill(lArmX + armW, lArmY + 1, lArmX + armW + depthW, lArmY + torsoH, 0x5506070B);
-
-            // Torso + Jacket overlay + 2.5D side depth
             int torsoX = centerX - bodyW / 2;
-            HypeUiTheme.drawTextureRegion(ctx, skinTex, torsoX, torsoTopY, bodyW, torsoH, 20, 20, 8, 12, 64, 64);
-            HypeUiTheme.drawTextureRegion(ctx, skinTex, torsoX, torsoTopY, bodyW, torsoH, 20, 36, 8, 12, 64, 64);
-            ctx.fill(torsoX, torsoTopY, torsoX + 1, torsoTopY + torsoH, 0x20FFFFFF);
-
-            // Head + Hat overlay + 2.5D depth edge
             int hx = centerX - headSize / 2 + lookX;
             int hy = headTopY + lookY;
-            HypeUiTheme.drawTextureRegion(ctx, skinTex, hx, hy, headSize, headSize, 8, 8, 8, 8, 64, 64);
-            HypeUiTheme.drawTextureRegion(ctx, skinTex, hx - 1, hy - 1, headSize + 2, headSize + 2, 40, 8, 8, 8, 64, 64);
+            final Identifier fSkin = skinTex;
+            HypeUiTheme.withAlphaBlend(() -> {
+                HypeUiTheme.drawTextureRegionUnblended(ctx, fSkin, rLegX, legTopY, legW, legH, 4, 20, 4, 12, 64, 64);
+                HypeUiTheme.drawTextureRegionUnblended(ctx, fSkin, rLegX, legTopY, legW, legH, 4, 36, 4, 12, 64, 64);
+                HypeUiTheme.drawTextureRegionUnblended(ctx, fSkin, lLegX, legTopY, legW, legH, 20, 52, 4, 12, 64, 64);
+                HypeUiTheme.drawTextureRegionUnblended(ctx, fSkin, lLegX, legTopY, legW, legH, 4, 52, 4, 12, 64, 64);
+
+                HypeUiTheme.drawTextureRegionUnblended(ctx, fSkin, rArmX, rArmY, armW, torsoH, 44, 20, armUvW, 12, 64, 64);
+                HypeUiTheme.drawTextureRegionUnblended(ctx, fSkin, rArmX, rArmY, armW, torsoH, 44, 36, armUvW, 12, 64, 64);
+                HypeUiTheme.drawTextureRegionUnblended(ctx, fSkin, lArmX, lArmY, armW, torsoH, 36, 52, armUvW, 12, 64, 64);
+                HypeUiTheme.drawTextureRegionUnblended(ctx, fSkin, lArmX, lArmY, armW, torsoH, 52, 52, armUvW, 12, 64, 64);
+
+                HypeUiTheme.drawTextureRegionUnblended(ctx, fSkin, torsoX, torsoTopY, bodyW, torsoH, 20, 20, 8, 12, 64, 64);
+                HypeUiTheme.drawTextureRegionUnblended(ctx, fSkin, torsoX, torsoTopY, bodyW, torsoH, 20, 36, 8, 12, 64, 64);
+
+                HypeUiTheme.drawTextureRegionUnblended(ctx, fSkin, hx, hy, headSize, headSize, 8, 8, 8, 8, 64, 64);
+                HypeUiTheme.drawTextureRegionUnblended(ctx, fSkin, hx - 1, hy - 1, headSize + 2, headSize + 2, 40, 8, 8, 8, 64, 64);
+            });
+
+            // 2.5D side-depth shading & left rim highlights
+            ctx.fill(lLegX + legW, legTopY + 1, lLegX + legW + depthW, feetY, 0x5506070B);
+            ctx.fill(rArmX, rArmY, rArmX + 1, rArmY + torsoH, 0x26FFFFFF);
+            ctx.fill(lArmX + armW, lArmY + 1, lArmX + armW + depthW, lArmY + torsoH, 0x5506070B);
+            ctx.fill(torsoX, torsoTopY, torsoX + 1, torsoTopY + torsoH, 0x20FFFFFF);
             ctx.fill(hx + headSize + 1, hy, hx + headSize + 1 + depthW, hy + headSize + 1, 0x6205060A);
             ctx.fill(hx - 1, hy - 1, hx, hy + headSize, 0x28FFFFFF);
 
