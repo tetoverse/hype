@@ -7,8 +7,11 @@ import com.hype.game.parkour.SkyParkourBuilder;
 import com.hype.game.parkour.SkyParkourCourse;
 import com.hype.game.world.HypeWorldState;
 import com.hype.live.LiveEvent;
+import com.hype.live.LiveService;
+import com.hype.live.LiveSessionState;
 import com.hype.live.QueuedAction;
 import com.hype.live.RuleEngine;
+import net.minecraft.util.math.Vec3d;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -244,5 +247,101 @@ class SkyParkourTest {
         assertTrue(Float.isFinite(yawStart) && Float.isFinite(yawCp));
 
         pm.clearSkyCourse();
+    }
+
+    @Test
+    void steppingPlatformsAreCompactWithRealJumpGaps() {
+        for (HypeConfig.SkyDifficulty diff : HypeConfig.SkyDifficulty.values()) {
+            for (long seed = 10L; seed <= 13L; seed++) {
+                SkyParkourCourse.CourseData course = SkyParkourCourse.generate(seed * 4099L, new HypeConfig.Pos3(0, 96, 0), 60, diff);
+                List<SkyParkourCourse.StepNode> steps = course.steps();
+                for (int i = 1; i < steps.size(); i++) {
+                    SkyParkourCourse.StepNode prev = steps.get(i - 1);
+                    SkyParkourCourse.StepNode cur = steps.get(i);
+                    if (cur.archetype() == SkyParkourCourse.StepArchetype.GRAND_TERRACE) {
+                        assertEquals(1, cur.halfRadius(), "Grand Terrace should be compact 3x3 (halfRadius=1)");
+                    } else if (cur.archetype() == SkyParkourCourse.StepArchetype.SCENIC_ISLAND
+                            || cur.archetype() == SkyParkourCourse.StepArchetype.SLIME_LAUNCH_PAD
+                            || cur.archetype() == SkyParkourCourse.StepArchetype.SUSPENSION_BRIDGE
+                            || cur.archetype() == SkyParkourCourse.StepArchetype.ICE_GLIDE_BRIDGE) {
+                        assertEquals(2, cur.halfRadius(), cur.archetype() + " should be 5x5 / 5x3 (halfRadius=2)");
+                    }
+
+                    boolean afterSlime = prev.archetype() == SkyParkourCourse.StepArchetype.SLIME_LAUNCH_PAD;
+                    boolean isTower = cur.archetype() == SkyParkourCourse.StepArchetype.CLIMB_WALL_TOWER;
+                    if (!afterSlime && !isTower) {
+                        double radGap = SkyParkourCourse.radialAirGap(prev, cur.x(), cur.z(), cur.halfRadius());
+                        double boxGap = SkyParkourCourse.horizontalEdgeGap(prev, cur.x(), cur.z(), cur.halfRadius());
+                        boolean bothCompact = prev.halfRadius() <= 2 && cur.halfRadius() <= 2;
+                        double effectiveMinGap = bothCompact ? boxGap : radGap;
+                        assertTrue(effectiveMinGap >= 1.5,
+                                "Step " + i + " (" + diff + ") gap too small / walkable: minGap=" + effectiveMinGap);
+                        assertTrue(radGap <= 3.85,
+                                "Step " + i + " (" + diff + ") jump gap too far: radGap=" + radGap);
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    void slimeLaunchPadsAlignStraightAndBallisticsLandOnTarget() {
+        for (long seed = 1L; seed <= 5L; seed++) {
+            SkyParkourCourse.CourseData course = SkyParkourCourse.generate(seed * 9973L, new HypeConfig.Pos3(0, 96, 0), 60, HypeConfig.SkyDifficulty.NORMAL);
+            List<SkyParkourCourse.StepNode> steps = course.steps();
+            for (int i = 1; i + 1 < steps.size(); i++) {
+                SkyParkourCourse.StepNode pad = steps.get(i);
+                if (pad.archetype() != SkyParkourCourse.StepArchetype.SLIME_LAUNCH_PAD) continue;
+                SkyParkourCourse.StepNode prev = steps.get(i - 1);
+                SkyParkourCourse.StepNode target = steps.get(i + 1);
+
+                double inDx = pad.x() - prev.x();
+                double inDz = pad.z() - prev.z();
+                double outDx = target.x() - pad.x();
+                double outDz = target.z() - pad.z();
+                double dot = (inDx * outDx + inDz * outDz) / (Math.hypot(inDx, inDz) * Math.hypot(outDx, outDz));
+                assertTrue(dot >= 0.70, "Slime launch at step " + i + " should stay straight ahead, dot=" + dot);
+
+                // Simulate Minecraft air physics (vy = (vy - 0.08) * 0.98, horiz drag = 0.91)
+                double px = pad.x() + 0.5;
+                double py = pad.y() + 1.0;
+                double pz = pad.z() + 0.5;
+                double tx = target.x() + 0.5;
+                double ty = target.y() + 1.0;
+                double tz = target.z() + 0.5;
+
+                Vec3d v = ParkourManager.computeSlimeLaunchVelocity(px, py, pz, tx, ty, tz);
+                double vx = v.x, vy = v.y, vz = v.z;
+                double minDistAtLanding = Double.MAX_VALUE;
+                for (int t = 1; t <= 45; t++) {
+                    px += vx;
+                    py += vy;
+                    pz += vz;
+                    vx *= 0.91;
+                    vz *= 0.91;
+                    vy = (vy - 0.08) * 0.98;
+                    if (vy < 0.0 && Math.abs(py - ty) <= 1.25) {
+                        minDistAtLanding = Math.min(minDistAtLanding, Math.hypot(px - tx, pz - tz));
+                    }
+                }
+                assertTrue(minDistAtLanding <= 0.85,
+                        "Ballistic slime shot must land cleanly on target center, err=" + minDistAtLanding);
+            }
+        }
+    }
+
+    @Test
+    void biomeCheckpointBannerShowsNewBiomeNotPlainCheckpoint() {
+        LiveSessionState state = LiveService.get().getState();
+        state.clearStudioBanner();
+        ParkourManager.pushSkyBiomeBanner(SkyParkourCourse.ZoneTheme.QUARTZ_WATERFALL, 1, 3, 15, 60);
+        LiveSessionState.StudioBanner banner = state.getActiveBanner();
+        assertNotNull(banner);
+        assertEquals(SkyParkourCourse.ZoneTheme.QUARTZ_WATERFALL.primaryArgb, banner.accentArgb());
+        assertTrue(banner.title().contains("Kuvars") || banner.title().contains("Quartz"),
+                "Expected biome name in title, got: " + banner.title());
+        assertTrue(banner.tag().contains("CP #1"), "Expected checkpoint tag in combined banner, got: " + banner.tag());
+        assertTrue(banner.subtitle().contains("1/3"), "Expected checkpoint progress in subtitle, got: " + banner.subtitle());
+        state.clearStudioBanner();
     }
 }
