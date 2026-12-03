@@ -233,14 +233,17 @@ public final class SkyParkourCourse {
             ZonePalette pal = PALETTES.get(node.zone());
             int wave = i;
 
+            boolean isSlimeLanding = i > 0 && steps.get(i - 1).archetype() == StepArchetype.SLIME_LAUNCH_PAD;
+            StepNode nextNode = (i + 1 < steps.size()) ? steps.get(i + 1) : null;
+
             switch (node.archetype()) {
-                case START_TEMPLE -> paintStartTemple(cells, protectedHeadroom, node, steps.size() > 1 ? steps.get(1) : null, pal, seed);
+                case START_TEMPLE -> paintStartTemple(cells, protectedHeadroom, node, nextNode, pal, seed);
                 case FINISH_CATHEDRAL -> paintFinishCathedral(cells, protectedHeadroom, node, pal, seed);
                 case CHECKPOINT_SANCTUARY -> paintCheckpointSanctuary(cells, protectedHeadroom, waterfallSources, node, pal, wave, seed, rng);
-                case SCENIC_ISLAND -> paintScenicIsland(cells, protectedHeadroom, waterfallSources, node, pal, wave, seed, rng);
+                case SCENIC_ISLAND -> paintScenicIsland(cells, protectedHeadroom, waterfallSources, node, pal, wave, seed, rng, isSlimeLanding);
                 case GRAND_TERRACE -> paintGrandTerrace(cells, protectedHeadroom, node, pal, wave, seed);
                 case SUSPENSION_BRIDGE -> paintSuspensionBridge(cells, protectedHeadroom, node, pal, wave);
-                case SLIME_LAUNCH_PAD -> paintSlimeLaunchPad(cells, protectedHeadroom, node, pal, wave, seed);
+                case SLIME_LAUNCH_PAD -> paintSlimeLaunchPad(cells, protectedHeadroom, node, nextNode, pal, wave, seed);
                 case ICE_GLIDE_BRIDGE -> paintIceGlideBridge(cells, protectedHeadroom, node, pal, wave);
                 case CLIMB_WALL_TOWER -> paintClimbWallTower(cells, protectedHeadroom, node, pal, wave, seed);
             }
@@ -253,8 +256,8 @@ public final class SkyParkourCourse {
             }
 
             // Frequent dramatic background sky mountains, pagodas, temples, world-trees, crystals & cloud shelves
-            if (i >= 2 && i <= steps.size() - 2 && i % 3 == 0) {
-                int side = ((i / 3) % 2 == 0) ? 1 : -1;
+            if (i >= 2 && i <= steps.size() - 2 && i % 2 == 0) {
+                int side = ((i / 2) % 2 == 0) ? 1 : -1;
                 paintBackgroundPanorama(cells, protectedHeadroom, waterfallSources, steps, node, pal, side, wave, seed, rng);
             }
         }
@@ -330,36 +333,34 @@ public final class SkyParkourCourse {
             int radius = radiusFor(archetype);
 
             double sCurve = Math.sin(i * 0.23) * 0.55 + Math.cos(i * 0.11) * 0.22;
-            double yaw = baseHeading + sCurve + (rng.nextDouble() - 0.5) * 0.16;
-
             boolean afterSlime = prev.archetype() == StepArchetype.SLIME_LAUNCH_PAD;
+            double incomingYaw = Math.atan2(prev.dirDz(), prev.dirDx());
+            double yaw = afterSlime
+                    ? (incomingYaw + (rng.nextDouble() - 0.5) * 0.10)
+                    : (baseHeading + sCurve + (rng.nextDouble() - 0.5) * 0.16);
+
             int dy = (archetype == StepArchetype.CLIMB_WALL_TOWER)
                     ? 0
                     : pickHorizontalAdventureDy(prev, origin.y, afterSlime, isCp, isFinish, rng);
 
             double edgeMin = edgeMinFor(difficulty, afterSlime, isFinish);
             double edgeMax = edgeMaxFor(difficulty, dy, afterSlime, isCp, isFinish);
-            if (archetype == StepArchetype.SUSPENSION_BRIDGE || archetype == StepArchetype.ICE_GLIDE_BRIDGE) {
-                edgeMin = Math.min(edgeMin, 1.5);
-                edgeMax = Math.min(edgeMax, 2.2);
-            }
 
             int bestX = prev.x();
             int bestZ = prev.z();
             boolean placed = false;
 
+            double yawStep = afterSlime ? 0.07 : 0.16;
             for (int attempt = 0; attempt < 24; attempt++) {
-                double candidateYaw = yaw + ((attempt / 2) * 0.16 * (attempt % 2 == 0 ? 1 : -1));
+                double candidateYaw = yaw + ((attempt / 2) * yawStep * (attempt % 2 == 0 ? 1 : -1));
                 int effPrevRadius = prev.halfRadius();
-                int effNextRadius = (archetype == StepArchetype.CLIMB_WALL_TOWER) ? 2 : radius;
+                int effNextRadius = (archetype == StepArchetype.CLIMB_WALL_TOWER) ? 1 : radius;
 
-                double targetCenterDist = edgeMin + effPrevRadius + effNextRadius
-                        + rng.nextDouble() * Math.max(0.25, edgeMax - edgeMin);
-                double maxAllowedCenter = edgeMax + effPrevRadius + effNextRadius;
-                targetCenterDist = Math.min(targetCenterDist, maxAllowedCenter);
+                double targetGap = edgeMin + rng.nextDouble() * Math.max(0.2, edgeMax - edgeMin);
+                double targetCenterDist = effPrevRadius + effNextRadius + 1.0 + targetGap;
 
                 if (archetype == StepArchetype.CLIMB_WALL_TOWER) {
-                    targetCenterDist = edgeMin + effPrevRadius + 3.0;
+                    targetCenterDist = effPrevRadius + 1 + 1.0 + Math.min(2.6, targetGap) + 2.0;
                 }
 
                 int cx = (int) Math.round(prev.x() + Math.cos(candidateYaw) * targetCenterDist);
@@ -388,13 +389,15 @@ public final class SkyParkourCourse {
             }
 
             if (!placed) {
-                dy = 0;
-                double safeDist = Math.min(2.0, edgeMax) + prev.halfRadius() + radius;
+                dy = afterSlime ? 2 : 0;
+                double safeGap = afterSlime ? 4.6 : Math.max(2.0, (edgeMin + edgeMax) * 0.5);
+                double safeDist = prev.halfRadius() + radius + 1.0 + safeGap;
                 if (archetype == StepArchetype.CLIMB_WALL_TOWER) {
-                    safeDist = 2.0 + prev.halfRadius() + 3.0;
+                    safeDist = prev.halfRadius() + 1 + 1.0 + 2.2 + 2.0;
                 }
-                bestX = (int) Math.round(prev.x() + Math.cos(baseHeading) * safeDist);
-                bestZ = (int) Math.round(prev.z() + Math.sin(baseHeading) * safeDist);
+                double fallbackYaw = afterSlime ? incomingYaw : baseHeading;
+                bestX = (int) Math.round(prev.x() + Math.cos(fallbackYaw) * safeDist);
+                bestZ = (int) Math.round(prev.z() + Math.sin(fallbackYaw) * safeDist);
             }
 
             int dirDx = Integer.compare(bestX, prev.x());
@@ -450,18 +453,17 @@ public final class SkyParkourCourse {
         }
 
         int roll = rng.nextInt(100);
-        if (roll < 34) return StepArchetype.SCENIC_ISLAND;
-        if (roll < 58) return StepArchetype.SUSPENSION_BRIDGE;
+        if (roll < 22 && prev.archetype() != StepArchetype.SCENIC_ISLAND) return StepArchetype.SCENIC_ISLAND;
+        if (roll < 42 && prev.archetype() != StepArchetype.SUSPENSION_BRIDGE) return StepArchetype.SUSPENSION_BRIDGE;
         return StepArchetype.GRAND_TERRACE;
     }
 
     private static int radiusFor(StepArchetype archetype) {
         return switch (archetype) {
             case START_TEMPLE, FINISH_CATHEDRAL -> 7;
-            case CHECKPOINT_SANCTUARY -> 5;
-            case SCENIC_ISLAND, SLIME_LAUNCH_PAD, SUSPENSION_BRIDGE, ICE_GLIDE_BRIDGE -> 3;
-            case GRAND_TERRACE -> 2;
-            case CLIMB_WALL_TOWER -> 1;
+            case CHECKPOINT_SANCTUARY -> 4;
+            case SCENIC_ISLAND, SLIME_LAUNCH_PAD, SUSPENSION_BRIDGE, ICE_GLIDE_BRIDGE -> 2;
+            case GRAND_TERRACE, CLIMB_WALL_TOWER -> 1;
         };
     }
 
@@ -487,12 +489,12 @@ public final class SkyParkourCourse {
     }
 
     private static double edgeMinFor(HypeConfig.SkyDifficulty difficulty, boolean afterSlime, boolean isFinish) {
-        if (afterSlime) return 3.0;
-        if (isFinish) return 1.4;
+        if (afterSlime) return 4.0;
+        if (isFinish) return 1.8;
         return switch (difficulty) {
-            case EASY -> 1.2;
-            case NORMAL -> 1.5;
-            case HARD -> 1.9;
+            case EASY -> 1.8;
+            case NORMAL -> 2.1;
+            case HARD -> 2.6;
         };
     }
 
@@ -503,21 +505,33 @@ public final class SkyParkourCourse {
             boolean isCp,
             boolean isFinish
     ) {
-        if (afterSlime) return 5.2;
+        if (afterSlime) return 5.6;
         double base = switch (difficulty) {
-            case EASY -> 2.15;
-            case NORMAL -> 2.65;
-            case HARD -> 3.10;
+            case EASY -> 2.55;
+            case NORMAL -> 3.15;
+            case HARD -> 3.65;
         };
-        if (dy > 0) base = Math.min(base, 2.50);
-        if (isCp || isFinish) base = Math.min(base, 2.25);
+        if (dy > 0) {
+            double upCap = switch (difficulty) {
+                case EASY -> 2.25;
+                case NORMAL -> 2.65;
+                case HARD -> 2.95;
+            };
+            base = Math.min(base, upCap);
+        }
+        if (isCp || isFinish) base = Math.min(base, 2.75);
         return base;
     }
 
     public static double horizontalEdgeGap(StepNode a, int bx, int bz, int bRadius) {
-        double dx = Math.max(0.0, Math.abs(bx - a.x()) - (a.halfRadius() + bRadius) - 0.15);
-        double dz = Math.max(0.0, Math.abs(bz - a.z()) - (a.halfRadius() + bRadius) - 0.15);
+        double reachSum = a.halfRadius() + bRadius + 1.0;
+        double dx = Math.max(0.0, Math.abs(bx - a.x()) - reachSum);
+        double dz = Math.max(0.0, Math.abs(bz - a.z()) - reachSum);
         return Math.hypot(dx, dz);
+    }
+
+    public static double radialAirGap(StepNode a, int bx, int bz, int bRadius) {
+        return Math.hypot(bx - a.x(), bz - a.z()) - (a.halfRadius() + bRadius + 1.0);
     }
 
     public static boolean withinPlayableReach(
@@ -530,22 +544,25 @@ public final class SkyParkourCourse {
             HypeConfig.SkyDifficulty difficulty
     ) {
         int dy = ny - prev.y();
+        double boxGap = horizontalEdgeGap(prev, nx, nz, nRadius);
+        double radGap = radialAirGap(prev, nx, nz, nRadius);
         if (afterSlime) {
-            if (dy > 3 || dy < -2) return false;
-            double gap = horizontalEdgeGap(prev, nx, nz, nRadius);
-            return gap >= 1.5 && gap <= 5.8;
+            if (dy < 1 || dy > 3) return false;
+            return radGap >= 3.6 && radGap <= 6.2 && boxGap >= 3.0;
         }
         if (dy > 1 || dy < -1) return false;
-        double centerDist = Math.hypot(nx - prev.x(), nz - prev.z());
-        if (centerDist < prev.halfRadius() + nRadius + 0.9) return false;
-        double gap = horizontalEdgeGap(prev, nx, nz, nRadius);
+        double minGap = edgeMinFor(difficulty, false, false) - 0.15;
+        boolean bothCompact = prev.halfRadius() <= 2 && nRadius <= 2;
+        if (bothCompact ? boxGap < minGap : radGap < minGap) {
+            return false;
+        }
         double maxGap = switch (difficulty) {
-            case EASY -> 2.4;
-            case NORMAL -> 2.95;
-            case HARD -> 3.45;
+            case EASY -> 2.75;
+            case NORMAL -> 3.30;
+            case HARD -> 3.80;
         };
-        if (dy == 1) maxGap = Math.min(maxGap, 2.75);
-        return gap <= maxGap;
+        if (dy == 1) maxGap = Math.min(maxGap, 2.90);
+        return radGap <= maxGap;
     }
 
     private static boolean collidesWithEarlierNodes(List<StepNode> nodes, int cx, int cy, int cz, int radius) {
@@ -564,9 +581,9 @@ public final class SkyParkourCourse {
         Set<Long> air = new HashSet<>();
         for (int i = 0; i < steps.size(); i++) {
             StepNode s = steps.get(i);
-            int hr = s.halfRadius();
-            for (int dx = -hr; dx <= hr; dx++) {
-                for (int dz = -hr; dz <= hr; dz++) {
+            int clearHr = Math.min(2, s.halfRadius());
+            for (int dx = -clearHr; dx <= clearHr; dx++) {
+                for (int dz = -clearHr; dz <= clearHr; dz++) {
                     for (int oy = 1; oy <= 5; oy++) {
                         air.add(packPos(s.x() + dx, s.y() + oy, s.z() + dz));
                     }
@@ -588,7 +605,7 @@ public final class SkyParkourCourse {
                 StepNode next = steps.get(i + 1);
                 int samples = 7;
                 int minY = Math.min(s.y(), next.climbBaseY()) + 1;
-                int maxY = Math.max(s.y(), next.y()) + 5;
+                int maxY = Math.max(s.y(), next.y()) + (s.archetype() == StepArchetype.SLIME_LAUNCH_PAD ? 7 : 5);
                 for (int k = 1; k < samples; k++) {
                     double t = (double) k / (double) samples;
                     int mx = (int) Math.round(s.x() + (next.x() - s.x()) * t);
@@ -754,17 +771,17 @@ public final class SkyParkourCourse {
             Random rng
     ) {
         int cx = node.x(), cy = node.y(), cz = node.z();
-        // 11x11 octagonal monument plaza
-        for (int dx = -5; dx <= 5; dx++) {
-            for (int dz = -5; dz <= 5; dz++) {
+        // 9x9 octagonal monument plaza (halfRadius = 4)
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dz = -4; dz <= 4; dz++) {
                 double r = Math.hypot(dx, dz);
-                if (r > 5.4) continue;
+                if (r > 4.4) continue;
                 String top;
                 if (dx == 0 && dz == 0) {
                     top = pal.lightBlock();
-                } else if (r <= 1.6) {
+                } else if (r <= 1.5) {
                     top = pal.ornamentTop();
-                } else if (r > 4.2) {
+                } else if (r > 3.3) {
                     top = pal.collarTrim();
                 } else if (((dx + dz) & 1) == 0) {
                     top = pal.deckPrimary();
@@ -775,21 +792,21 @@ public final class SkyParkourCourse {
             }
         }
         putForce(cells, cx, cy + 1, cz, "minecraft:light_weighted_pressure_plate", wave, 125);
-        paintOrganicCliffHull(cells, cx, cy, cz, 5, 9, node.zone(), pal, wave, seed);
+        paintOrganicCliffHull(cells, cx, cy, cz, 4, 9, node.zone(), pal, wave, seed);
 
         boolean archAlongX = Math.abs(node.dirDz()) >= Math.abs(node.dirDx());
         switch (node.zone()) {
             case QUARTZ_WATERFALL -> {
                 // Tiered Marble Aqueduct Colonnade + Twin Cascading Waterfalls
                 paintAqueductArchway(cells, protectedHeadroom, cx, cy, cz, archAlongX, wave, pal);
-                paintEdgeWaterfall(cells, protectedHeadroom, waterfallSources, cx, cy, cz, archAlongX ? 5 : 0, archAlongX ? 0 : 5, pal, wave);
-                paintEdgeWaterfall(cells, protectedHeadroom, waterfallSources, cx, cy, cz, archAlongX ? -5 : 0, archAlongX ? 0 : -5, pal, wave);
+                paintEdgeWaterfall(cells, protectedHeadroom, waterfallSources, cx, cy, cz, archAlongX ? 4 : 0, archAlongX ? 0 : 4, pal, wave);
+                paintEdgeWaterfall(cells, protectedHeadroom, waterfallSources, cx, cy, cz, archAlongX ? -4 : 0, archAlongX ? 0 : -4, pal, wave);
             }
             case EMERALD_CANOPY -> {
                 // Twin Giant Living Emerald Canopy Trees arching cleanly above + cascading spring waterfall
-                paintSculptedGiantTree(cells, protectedHeadroom, cx - 4, cy + 1, cz - 4, 1, 1, 7, ZoneTheme.EMERALD_CANOPY, wave, seed + wave);
-                paintSculptedGiantTree(cells, protectedHeadroom, cx + 4, cy + 1, cz + 4, -1, -1, 7, ZoneTheme.EMERALD_CANOPY, wave, seed + wave + 31);
-                paintEdgeWaterfall(cells, protectedHeadroom, waterfallSources, cx, cy, cz, archAlongX ? 5 : 0, archAlongX ? 0 : 5, pal, wave);
+                paintSculptedGiantTree(cells, protectedHeadroom, cx - 3, cy + 1, cz - 3, 1, 1, 7, ZoneTheme.EMERALD_CANOPY, wave, seed + wave);
+                paintSculptedGiantTree(cells, protectedHeadroom, cx + 3, cy + 1, cz + 3, -1, -1, 7, ZoneTheme.EMERALD_CANOPY, wave, seed + wave + 31);
+                paintEdgeWaterfall(cells, protectedHeadroom, waterfallSources, cx, cy, cz, archAlongX ? 4 : 0, archAlongX ? 0 : 4, pal, wave);
             }
             case CELESTIAL_CITADEL -> {
                 // Monumental Cosmic Amethyst Portal Ring soaring over Y+6..11
@@ -797,7 +814,7 @@ public final class SkyParkourCourse {
             }
             case SAKURA_ISLES -> {
                 paintDoubleToriiGate(cells, protectedHeadroom, cx, cy, cz, archAlongX, wave);
-                paintSculptedGiantTree(cells, protectedHeadroom, cx - 4, cy + 1, cz - 4, 1, 1, 6, ZoneTheme.SAKURA_ISLES, wave, seed + wave);
+                paintSculptedGiantTree(cells, protectedHeadroom, cx - 3, cy + 1, cz - 3, 1, 1, 6, ZoneTheme.SAKURA_ISLES, wave, seed + wave);
             }
         }
     }
@@ -810,19 +827,20 @@ public final class SkyParkourCourse {
             ZonePalette pal,
             int wave,
             long seed,
-            Random rng
+            Random rng,
+            boolean isSlimeLanding
     ) {
         int cx = node.x(), cy = node.y(), cz = node.z();
-        // 7x7 rounded sculpted biome floating island (walking pad 5x5 + organic rim)
-        for (int dx = -3; dx <= 3; dx++) {
-            for (int dz = -3; dz <= 3; dz++) {
+        // 5x5 rounded sculpted biome floating island (halfRadius = 2)
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
                 double r = Math.hypot(dx, dz);
-                if (r > 3.55) continue;
+                if (r > 2.55) continue;
                 int h = coordHash(cx + dx, cy, cz + dz, seed);
                 String top;
                 if (dx == 0 && dz == 0) {
                     top = pal.lightBlock();
-                } else if (r > 2.6) {
+                } else if (r > 2.0) {
                     top = pal.collarTrim();
                 } else if ((h & 3) == 0) {
                     top = pal.deckAccent();
@@ -832,45 +850,52 @@ public final class SkyParkourCourse {
                 putForce(cells, cx + dx, cy, cz + dz, top, wave, 98);
             }
         }
-        paintOrganicCliffHull(cells, cx, cy, cz, 3, 7, node.zone(), pal, wave, seed);
+        paintOrganicCliffHull(cells, cx, cy, cz, 2, 7, node.zone(), pal, wave, seed);
 
-        // Rich biome signature on the outer edge (r = 3, completely outside central jump corridor)
-        int side = (node.index() & 1) == 0 ? 1 : -1;
-        switch (node.zone()) {
-            case SAKURA_ISLES -> {
-                if (node.index() % 2 == 0) {
-                    paintSculptedGiantTree(cells, protectedHeadroom, cx + side * 3, cy + 1, cz - side, -side, 0, 5, ZoneTheme.SAKURA_ISLES, wave, seed + wave);
-                } else {
-                    placeGroundPlant(cells, protectedHeadroom, cx + side * 3, cy + 1, cz, "minecraft:pink_petals", wave);
-                    placeBambooStalk(cells, protectedHeadroom, cx - side * 3, cy + 1, cz, 3, wave);
+        // Keep slime landing pads 100% obstacle-free on top; otherwise place outer side accent perpendicular to travel
+        int[] card = snapCardinal(node.dirDx(), node.dirDz());
+        int perpX = -card[1];
+        int perpZ = card[0];
+        if (!isSlimeLanding) {
+            int side = (node.index() & 1) == 0 ? 1 : -1;
+            int rx = cx + perpX * side * 2;
+            int rz = cz + perpZ * side * 2;
+            int ox = cx - perpX * side * 2;
+            int oz = cz - perpZ * side * 2;
+            switch (node.zone()) {
+                case SAKURA_ISLES -> {
+                    if (node.index() % 2 == 0) {
+                        paintSculptedGiantTree(cells, protectedHeadroom, cx + perpX * side * 3, cy + 1, cz + perpZ * side * 3, -perpX * side, -perpZ * side, 5, ZoneTheme.SAKURA_ISLES, wave, seed + wave);
+                    } else {
+                        placeGroundPlant(cells, protectedHeadroom, rx, cy + 1, rz, "minecraft:pink_petals", wave);
+                        placeBambooStalk(cells, protectedHeadroom, ox, cy + 1, oz, 3, wave);
+                    }
                 }
-            }
-            case QUARTZ_WATERFALL -> {
-                if (node.index() % 2 == 0) {
-                    paintEdgeWaterfall(cells, protectedHeadroom, waterfallSources, cx, cy, cz, side * 3, 0, pal, wave);
+                case QUARTZ_WATERFALL -> {
+                    if (node.index() % 2 == 0) {
+                        paintEdgeWaterfall(cells, protectedHeadroom, waterfallSources, cx, cy, cz, perpX * side * 2, perpZ * side * 2, pal, wave);
+                    }
+                    putSafe(cells, protectedHeadroom, ox, cy + 1, oz, "minecraft:quartz_pillar", wave, 58);
+                    putSafe(cells, protectedHeadroom, ox, cy + 2, oz, "minecraft:quartz_pillar", wave, 58);
+                    putSafe(cells, protectedHeadroom, ox, cy + 3, oz, "minecraft:sea_lantern", wave, 58);
+                    putSafe(cells, protectedHeadroom, ox, cy + 4, oz, "minecraft:smooth_quartz_slab[type=top]", wave, 58);
                 }
-                putSafe(cells, protectedHeadroom, cx - side * 3, cy + 1, cz, "minecraft:quartz_pillar", wave, 58);
-                putSafe(cells, protectedHeadroom, cx - side * 3, cy + 2, cz, "minecraft:quartz_pillar", wave, 58);
-                putSafe(cells, protectedHeadroom, cx - side * 3, cy + 3, cz, "minecraft:sea_lantern", wave, 58);
-                putSafe(cells, protectedHeadroom, cx - side * 3, cy + 4, cz, "minecraft:smooth_quartz_slab[type=top]", wave, 58);
-            }
-            case EMERALD_CANOPY -> {
-                if (node.index() % 2 == 0) {
-                    paintSculptedGiantTree(cells, protectedHeadroom, cx + side * 3, cy + 1, cz, -side, 0, 5, ZoneTheme.EMERALD_CANOPY, wave, seed + wave);
-                } else {
-                    placeGroundPlant(cells, protectedHeadroom, cx + side * 3, cy + 1, cz, "minecraft:flowering_azalea", wave);
+                case EMERALD_CANOPY -> {
+                    if (node.index() % 2 == 0) {
+                        paintSculptedGiantTree(cells, protectedHeadroom, cx + perpX * side * 3, cy + 1, cz + perpZ * side * 3, -perpX * side, -perpZ * side, 5, ZoneTheme.EMERALD_CANOPY, wave, seed + wave);
+                    } else {
+                        placeGroundPlant(cells, protectedHeadroom, rx, cy + 1, rz, "minecraft:flowering_azalea", wave);
+                    }
+                    putSafe(cells, protectedHeadroom, ox, cy - 1, oz, "minecraft:moss_block", wave, 52);
+                    putSafe(cells, protectedHeadroom, ox, cy - 2, oz, "minecraft:azalea_leaves[persistent=true]", wave, 52);
+                    putSafe(cells, protectedHeadroom, ox, cy - 3, oz, "minecraft:lantern[hanging=true]", wave, 52);
                 }
-                // Trailing hanging vines off rim
-                putSafe(cells, protectedHeadroom, cx - side * 3, cy - 1, cz, "minecraft:moss_block", wave, 52);
-                putSafe(cells, protectedHeadroom, cx - side * 3, cy - 2, cz, "minecraft:azalea_leaves[persistent=true]", wave, 52);
-                putSafe(cells, protectedHeadroom, cx - side * 3, cy - 3, cz, "minecraft:lantern[hanging=true]", wave, 52);
-            }
-            case CELESTIAL_CITADEL -> {
-                // Outward-jutting amethyst crystal spike on island rim
-                putSafe(cells, protectedHeadroom, cx + side * 3, cy + 1, cz, "minecraft:amethyst_block", wave, 60);
-                putSafe(cells, protectedHeadroom, cx + side * 3, cy + 2, cz, "minecraft:purple_stained_glass", wave, 60);
-                putSafe(cells, protectedHeadroom, cx + side * 3, cy + 3, cz, "minecraft:pearlescent_froglight", wave, 60);
-                putSafe(cells, protectedHeadroom, cx + side * 3, cy + 4, cz, "minecraft:amethyst_cluster[facing=up]", wave, 60);
+                case CELESTIAL_CITADEL -> {
+                    putSafe(cells, protectedHeadroom, rx, cy + 1, rz, "minecraft:amethyst_block", wave, 60);
+                    putSafe(cells, protectedHeadroom, rx, cy + 2, rz, "minecraft:purple_stained_glass", wave, 60);
+                    putSafe(cells, protectedHeadroom, rx, cy + 3, rz, "minecraft:pearlescent_froglight", wave, 60);
+                    putSafe(cells, protectedHeadroom, rx, cy + 4, rz, "minecraft:amethyst_cluster[facing=up]", wave, 60);
+                }
             }
         }
     }
@@ -884,26 +909,16 @@ public final class SkyParkourCourse {
             long seed
     ) {
         int cx = node.x(), cy = node.y(), cz = node.z();
-        // 5x5 chamfered ornate pedestal (core 3x3 walking pad + decorative slab collar + deep keel)
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int dz = -2; dz <= 2; dz++) {
-                if (Math.abs(dx) == 2 && Math.abs(dz) == 2) continue;
+        // Crisp 3x3 chamfered parkour pedestal (halfRadius = 1) + dramatic tapered cliff spire underneath
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
                 boolean center = (dx == 0 && dz == 0);
-                boolean rim = (Math.abs(dx) == 2 || Math.abs(dz) == 2);
-                String top = center ? pal.lightBlock()
-                        : (rim ? pal.deckSlabTop()
-                        : ((Math.abs(dx) == 1 && Math.abs(dz) == 1) ? pal.collarTrim() : pal.deckPrimary()));
+                boolean corner = (Math.abs(dx) == 1 && Math.abs(dz) == 1);
+                String top = center ? pal.lightBlock() : (corner ? pal.collarTrim() : pal.deckPrimary());
                 putForce(cells, cx + dx, cy, cz + dz, top, wave, 96);
             }
         }
-        paintOrganicCliffHull(cells, cx, cy, cz, 2, 5, node.zone(), pal, wave, seed);
-
-        // Diagonal corner ornate sconces outside walking core
-        for (int[] c : new int[][]{{-2, -2}, {2, -2}, {-2, 2}, {2, 2}}) {
-            putSafe(cells, protectedHeadroom, cx + c[0], cy, cz + c[1], pal.collarTrim(), wave, 60);
-            putSafe(cells, protectedHeadroom, cx + c[0], cy + 1, cz + c[1], pal.hullWall(), wave, 58);
-            putSafe(cells, protectedHeadroom, cx + c[0], cy + 2, cz + c[1], "minecraft:end_rod[facing=up]", wave, 58);
-        }
+        paintOrganicCliffHull(cells, cx, cy, cz, 1, 6, node.zone(), pal, wave, seed);
     }
 
     private static void paintSuspensionBridge(
@@ -917,20 +932,20 @@ public final class SkyParkourCourse {
         int[] card = snapCardinal(node.dirDx(), node.dirDz());
         boolean alongX = Math.abs(card[0]) >= Math.abs(card[1]);
 
-        // 7-long x 3-wide suspension skybridge with tall exterior pylons & overhead chain catenary
-        for (int along = -3; along <= 3; along++) {
+        // 5-long x 3-wide suspension skybridge with tall exterior pylons & overhead chain catenary
+        for (int along = -2; along <= 2; along++) {
             for (int side = -1; side <= 1; side++) {
                 int bx = cx + (alongX ? along : side);
                 int bz = cz + (alongX ? side : along);
                 String spec = (side == 0 && Math.abs(along) % 2 == 0) ? pal.deckAccent()
-                        : (Math.abs(along) == 3 ? pal.collarTrim() : pal.bridgePlank());
+                        : (Math.abs(along) == 2 ? pal.collarTrim() : pal.bridgePlank());
                 putForce(cells, bx, cy, bz, spec, wave, 96);
             }
             for (int s : new int[]{-2, 2}) {
                 int sx = cx + (alongX ? along : s);
                 int sz = cz + (alongX ? s : along);
-                if (Math.abs(along) == 2 || Math.abs(along) == 3) {
-                    int hTop = Math.abs(along) == 3 ? 5 : 3;
+                if (Math.abs(along) == 2) {
+                    int hTop = 5;
                     for (int dy = 0; dy <= hTop; dy++) {
                         putSafe(cells, protectedHeadroom, sx, cy + dy, sz,
                                 (dy == hTop) ? pal.lightBlock() : (dy == 0 ? pal.collarTrim() : pal.hullWall()), wave, 58);
@@ -938,13 +953,12 @@ public final class SkyParkourCourse {
                     putSafe(cells, protectedHeadroom, sx, cy - 1, sz, "minecraft:chain", wave, 58);
                     putSafe(cells, protectedHeadroom, sx, cy - 2, sz, pal.hangingFixture(), wave, 58);
                 } else {
-                    // Graceful catenary suspension cable spanning above Y+4..Y+6
                     int cableY = cy + 4 + (Math.abs(along) == 1 ? 1 : 0);
                     putSafe(cells, protectedHeadroom, sx, cableY, sz, "minecraft:chain", wave, 56);
                 }
             }
         }
-        // Overhead truss beam at center (Y+6 clear of player!)
+        // Overhead truss beam at center (Y+6 clear of player)
         for (int s = -2; s <= 2; s++) {
             int tx = cx + (alongX ? 0 : s);
             int tz = cz + (alongX ? s : 0);
@@ -959,33 +973,28 @@ public final class SkyParkourCourse {
             Map<Long, CellValue> cells,
             Set<Long> protectedHeadroom,
             StepNode node,
+            StepNode nextNode,
             ZonePalette pal,
             int wave,
             long seed
     ) {
         int cx = node.x(), cy = node.y(), cz = node.z();
-        // 7x7 Alchemical Launch Pad: 3x3 slime_block core + emerald/gold stepped frame + 4 corner obelisks
-        for (int dx = -3; dx <= 3; dx++) {
-            for (int dz = -3; dz <= 3; dz++) {
-                double r = Math.hypot(dx, dz);
-                if (r > 3.6) continue;
+        // 5x5 Alchemical Launch Pad: centered 3x3 slime_block + flush emerald/gold frame (zero above-deck pillars to obstruct launch!)
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
                 boolean inner = Math.abs(dx) <= 1 && Math.abs(dz) <= 1;
-                boolean midRing = Math.abs(dx) <= 2 && Math.abs(dz) <= 2;
+                boolean corner = Math.abs(dx) == 2 && Math.abs(dz) == 2;
                 String top = inner ? "minecraft:slime_block"
-                        : (midRing ? ((Math.abs(dx) == 2 && Math.abs(dz) == 2) ? "minecraft:gold_block" : "minecraft:emerald_block")
-                        : "minecraft:oxidized_cut_copper");
+                        : (corner ? "minecraft:gold_block" : "minecraft:emerald_block");
                 putForce(cells, cx + dx, cy, cz + dz, top, wave, 105);
             }
         }
-        paintOrganicCliffHull(cells, cx, cy, cz, 3, 6, node.zone(), pal, wave, seed);
-
-        for (int[] c : new int[][]{{-3, -2}, {3, -2}, {-3, 2}, {3, 2}}) {
-            int px = cx + c[0];
-            int pz = cz + c[1];
-            putSafe(cells, protectedHeadroom, px, cy + 1, pz, "minecraft:oxidized_cut_copper", wave, 62);
-            putSafe(cells, protectedHeadroom, px, cy + 2, pz, "minecraft:verdant_froglight", wave, 62);
-            putSafe(cells, protectedHeadroom, px, cy + 3, pz, "minecraft:end_rod[facing=up]", wave, 62);
+        // Flush directional beacon pointing straight toward the next landing pad
+        if (nextNode != null) {
+            int[] aim = snapCardinal(nextNode.x() - cx, nextNode.z() - cz);
+            putForce(cells, cx + aim[0] * 2, cy, cz + aim[1] * 2, "minecraft:verdant_froglight", wave, 108);
         }
+        paintOrganicCliffHull(cells, cx, cy, cz, 2, 6, node.zone(), pal, wave, seed);
     }
 
     private static void paintIceGlideBridge(
@@ -999,15 +1008,15 @@ public final class SkyParkourCourse {
         int[] card = snapCardinal(node.dirDx(), node.dirDz());
         boolean alongX = Math.abs(card[0]) >= Math.abs(card[1]);
 
-        // 7-long x 3-wide glacial ice speedway flanked by sculpted frost arches & icicle spikes
-        for (int along = -3; along <= 3; along++) {
+        // 5-long x 3-wide glacial ice speedway flanked by sculpted frost arches
+        for (int along = -2; along <= 2; along++) {
             for (int side = -1; side <= 1; side++) {
                 int bx = cx + (alongX ? along : side);
                 int bz = cz + (alongX ? side : along);
                 String ice = (side == 0) ? "minecraft:blue_ice" : "minecraft:packed_ice";
                 putForce(cells, bx, cy, bz, ice, wave, 102);
             }
-            if (along == 0 || Math.abs(along) == 3) {
+            if (Math.abs(along) == 2) {
                 for (int s : new int[]{-2, 2}) {
                     int ax = cx + (alongX ? along : s);
                     int az = cz + (alongX ? s : along);
@@ -1017,7 +1026,6 @@ public final class SkyParkourCourse {
                     putSafe(cells, protectedHeadroom, ax, cy + 4, az, "minecraft:packed_ice", wave, 60);
                     putSafe(cells, protectedHeadroom, ax, cy + 5, az, "minecraft:snow_block", wave, 60);
                 }
-                // High crystalline rib arching cleanly above at Y+6
                 for (int s = -1; s <= 1; s++) {
                     int rx = cx + (alongX ? along : s);
                     int rz = cz + (alongX ? s : along);
