@@ -23,7 +23,8 @@ Minecraft **Fabric 1.21.1** mod connecting directly to TikTok LIVE from inside t
 - **Pixel Studio UI & Broadcast HUD:**
   - Built-in `hype_studio_pack` resource pack (`279` PNGs) styling vanilla containers, HUD bars, tooltips, and menus with chamfered pixel frames.
   - Custom `studio_banner` swallowtail ribbon notifications replacing vanilla Minecraft titles, movable via the drag-and-drop HUD layout editor (`16:9` horizontal and `9:16` vertical presets).
-  - Searchable `GiftPickerScreen`, `HypeSettingsScreen` (`ESC -> hype settings` when paused or `H` in-game), live TR/EN language switch, optional Windows TTS readout, **Studio Worlds Hub** (`HypeWorldsScreen` replacing the Singleplayer list with filters, world pinning, telemetry inspector, backup/rename/delete), and Void studio world creation.
+  - **Studio Pre-Game Command Center (`HypeTitleScreen`)** & upgraded Splash Screen replacing vanilla `TitleScreen` (with a resize-safe classic vanilla escape hatch): live animated pixel-art mode dioramas (TNT Pit, Sky Parkour, Spiral Tower), one-click latest studio resume, inline TikTok LIVE `@username` & connect/disconnect pre-flight deck, instant mode/theme/HUD/sky/stadium switches, and keyboard shortcuts (`Enter`, `W`, `N`, `H`, `M`).
+  - Searchable `GiftPickerScreen`, `HypeSettingsScreen` (`ESC -> hype settings` when paused or `H` in-game), live TR/EN language switch, optional Windows TTS readout, **Studio Worlds Hub** (`HypeWorldsScreen` replacing the Singleplayer list with filters, world pinning, telemetry inspector, backup/rename/delete), and animated Void studio world creation.
 - **HWID Licensing:** Activation screen verified against `hype-license` with Ed25519-signed 24-hour offline grace tokens and an in-game Admin tab.
 
 ## Default Profiles
