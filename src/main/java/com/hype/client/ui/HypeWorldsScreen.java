@@ -68,6 +68,29 @@ public class HypeWorldsScreen extends Screen {
     private record QuickLaunchRect(int x, int y, int w, int h, GameModeType mode, HypeConfig.ParkourMapType parkourType, String title, String sub, int accent, Identifier icon, String tip) {}
 
     private final Screen parent;
+    public enum WorldSort {
+        RECENT("Son", "Recent"),
+        NAME("A-Z", "A-Z"),
+        MODE("Mod", "Mode");
+
+        private final String tr;
+        private final String en;
+
+        WorldSort(String tr, String en) {
+            this.tr = tr;
+            this.en = en;
+        }
+
+        public String label(boolean turkish) {
+            return turkish ? tr : en;
+        }
+
+        public WorldSort next() {
+            WorldSort[] all = values();
+            return all[(this.ordinal() + 1) % all.length];
+        }
+    }
+
     private final List<FlatButton> trackedButtons = new ArrayList<>();
     private final Map<HypeWorldListBadgeHelper.WorldFilter, FlatButton> filterButtons = new java.util.EnumMap<>(HypeWorldListBadgeHelper.WorldFilter.class);
     private final List<CardRect> cardRects = new ArrayList<>();
@@ -80,12 +103,14 @@ public class HypeWorldsScreen extends Screen {
     private String selectedFolder = "";
 
     private HypeWorldListBadgeHelper.WorldFilter activeFilter = HypeWorldListBadgeHelper.WorldFilter.ALL;
+    private WorldSort activeSort = WorldSort.RECENT;
     private String searchQuery = "";
     private StudioTextField searchBox;
     private StudioTextField renameBox;
     private boolean renameMode = false;
 
     private int scrollY = 0;
+    private float smoothScrollY = 0f;
     private int lastMaxScroll = 0;
     private int lastViewH = 120;
     private int lastTotalH = 120;
@@ -232,10 +257,11 @@ public class HypeWorldsScreen extends Screen {
             ));
         }
 
-        // Filter row + search + refresh
-        int refW = 46;
-        int searchW = Math.max(90, Math.min(168, panelW / 4));
-        int filterMaxX = panelX + panelW - searchW - refW - 8;
+        // Filter row + search + sort + refresh
+        int refW = 42;
+        int sortW = 36;
+        int searchW = Math.max(76, Math.min(148, panelW / 5));
+        int filterMaxX = panelX + panelW - searchW - sortW - refW - 12;
         int fx = panelX;
         HypeWorldListBadgeHelper.WorldFilter[] filters = HypeWorldListBadgeHelper.WorldFilter.values();
         int availFilterW = Math.max(120, filterMaxX - panelX);
@@ -258,7 +284,7 @@ public class HypeWorldsScreen extends Screen {
             fx += bw + 3;
         }
 
-        int sx = panelX + panelW - searchW - refW - 4;
+        int sx = panelX + panelW - searchW - sortW - refW - 8;
         searchBox = new StudioTextField(this.textRenderer, sx, filterY, searchW, 18, Text.empty())
             .focusAccent(HypeUiTheme.accentWarn());
         searchBox.setMaxLength(40);
@@ -267,9 +293,22 @@ public class HypeWorldsScreen extends Screen {
         searchBox.setChangedListener(txt -> {
             this.searchQuery = txt == null ? "" : txt;
             this.scrollY = 0;
+            this.smoothScrollY = 0f;
             applyFilterAndSelection();
         });
         addDrawableChild(searchBox);
+
+        addTrackedButton(new FlatButton(panelX + panelW - sortW - refW - 4, filterY, sortW, 18,
+            Text.literal(activeSort.label(tr)), () -> {
+                this.activeSort = this.activeSort.next();
+                this.scrollY = 0;
+                this.smoothScrollY = 0f;
+                sortWorldEntries(allWorlds, this.activeSort);
+                applyFilterAndSelection();
+                showToast(HypeText.tr("Sıralama: ", "Sort: ") + this.activeSort.label(HypeText.isTurkish()), HypeUiTheme.accentWarn());
+                clearAndInit();
+            }).accent(HypeUiTheme.accentWarn())
+              .tooltip(HypeText.tr("Dünyaları sırala (Son / A-Z / Mod)", "Cycle world sort order (Recent / A-Z / Mode)")));
 
         addTrackedButton(new FlatButton(panelX + panelW - refW, filterY, refW, 18,
             Text.literal(HypeText.tr("Yenile", "Refresh")), () -> reloadWorldsAsync(true))
@@ -367,7 +406,7 @@ public class HypeWorldsScreen extends Screen {
                         boolean pinned = HypeWorldListBadgeHelper.isWorldPinned(sum.getName(), meta);
                         next.add(new WorldEntryData(sum, meta, pinned));
                     }
-                    sortWorldEntries(next);
+                    sortWorldEntries(next, activeSort);
                     this.allWorlds = next;
                     applyFilterAndSelection();
                     if (notify) {
@@ -383,14 +422,34 @@ public class HypeWorldsScreen extends Screen {
         });
     }
 
-    private static void sortWorldEntries(List<WorldEntryData> list) {
+    private static void sortWorldEntries(List<WorldEntryData> list, WorldSort sort) {
+        if (list == null || list.isEmpty()) return;
         list.sort(Comparator
             .comparing((WorldEntryData d) -> d.pinned() ? 0 : 1)
-            .thenComparing(Comparator.comparingLong((WorldEntryData d) -> d.summary().getLastPlayed()).reversed())
+            .thenComparing((WorldEntryData a, WorldEntryData b) -> {
+                if (sort == WorldSort.NAME) {
+                    return a.displayName().compareToIgnoreCase(b.displayName());
+                }
+                if (sort == WorldSort.MODE) {
+                    int mCmp = Integer.compare(modeSortRank(a.meta().orElse(null)), modeSortRank(b.meta().orElse(null)));
+                    if (mCmp != 0) return mCmp;
+                }
+                return Long.compare(b.summary().getLastPlayed(), a.summary().getLastPlayed());
+            })
             .thenComparing(d -> d.displayName().toLowerCase(Locale.ROOT)));
     }
 
+    private static int modeSortRank(HypeWorldState st) {
+        if (st == null || st.mode == null) return 3;
+        if (st.mode == GameModeType.PIT_TNT) return 0;
+        if (st.mode == GameModeType.PARKOUR) {
+            return st.parkourMapType == HypeConfig.ParkourMapType.SPIRAL ? 2 : 1;
+        }
+        return 3;
+    }
+
     private void applyFilterAndSelection() {
+        sortWorldEntries(allWorlds, activeSort);
         String q = searchQuery == null ? "" : searchQuery.trim().toLowerCase(Locale.ROOT);
         boolean tr = HypeText.isTurkish();
         List<WorldEntryData> out = new ArrayList<>();
@@ -700,7 +759,7 @@ public class HypeWorldsScreen extends Screen {
                                 boolean p = w.folderName().equals(entry.folderName()) ? nowPinned : w.pinned();
                                 updated.add(new WorldEntryData(w.summary(), w.meta(), p));
                             }
-                            sortWorldEntries(updated);
+                            sortWorldEntries(updated, activeSort);
                             allWorlds = updated;
                             applyFilterAndSelection();
                             showToast(nowPinned ? HypeText.tr("Üste sabitlendi", "Pinned to top") : HypeText.tr("Sabit kaldırıldı", "Unpinned"), HypeUiTheme.accentWarn());
@@ -769,18 +828,31 @@ public class HypeWorldsScreen extends Screen {
         lastFrameNs = nowNs;
         boolean tr = HypeText.isTurkish();
 
-        // Backdrop + architectural 32px matte studio grid + corner crop marks
-        ctx.fill(0, 0, this.width, this.height, 0xFF0D0D12);
-        for (int gx = 0; gx < this.width; gx += 32) {
-            ctx.fill(gx, headerH, gx + 1, this.height - 22, 0xFF14141A);
-        }
-        for (int gy = headerH; gy < this.height - 22; gy += 32) {
-            ctx.fill(0, gy, this.width, gy + 1, 0xFF14141A);
-        }
-
-        // Mode-reactive ambient pixel motes
+        // Living mode-and-theme-reactive stepped pixel sky + starfield + corner brackets
         WorldEntryData sel = getSelectedWorld();
         int selAccent = sel != null ? HypeWorldListBadgeHelper.modeAccentColor(sel.meta()) : HypeUiTheme.accentWarn();
+        int themeBg = HypeUiTheme.bg();
+        int tint = (selAccent & 0x00FFFFFF);
+        int topSky = mixWorldsRgb(themeBg, 0xFF0A0B11, 0.50f);
+        int midSky = mixWorldsRgb(themeBg, 0xFF000000 | tint, 0.14f);
+        int lowSky = mixWorldsRgb(HypeUiTheme.panel(), 0xFF000000 | tint, 0.10f);
+        HypeUiTheme.drawPixelSkyBands(ctx, 0, headerH, this.width, Math.max(40, this.height - headerH - 20), new int[]{topSky, midSky, lowSky});
+        for (int i = 0; i < 28; i++) {
+            int sx = ((i * 211 + 47) * this.width) >> 10;
+            int sy = headerH + 6 + (((i * 157 + 23) * Math.max(40, this.height - headerH - 36)) >> 10);
+            if (sx >= 4 && sx < this.width - 4 && sy < this.height - 26) {
+                double tw = 0.40 + 0.60 * Math.sin(now / (440.0 + (i % 4) * 150.0) + i * 1.7);
+                int col = HypeUiTheme.withAlpha((i % 5 == 0) ? selAccent : 0xFFBBC4D8, (float) (0.22 + tw * 0.45));
+                ctx.fill(sx, sy, sx + 1, sy + 1, col);
+            }
+        }
+        int markCol = HypeUiTheme.withAlpha(HypeUiTheme.border(), 0.78f);
+        ctx.fill(8, headerH + 5, 20, headerH + 6, markCol);
+        ctx.fill(8, headerH + 5, 9, headerH + 17, markCol);
+        ctx.fill(this.width - 20, headerH + 5, this.width - 8, headerH + 6, markCol);
+        ctx.fill(this.width - 9, headerH + 5, this.width - 8, headerH + 17, markCol);
+
+        // Mode-reactive ambient pixel motes
         if (now - lastAmbientMs >= 260L) {
             lastAmbientMs = now;
             HypePixelParticles.spawnAmbientMotes(
@@ -790,8 +862,8 @@ public class HypeWorldsScreen extends Screen {
             );
         }
 
-        // Top studio header strip
-        ctx.fill(0, 0, this.width, headerH, 0xFF16161C);
+        // Top studio header strip (theme-reactive)
+        ctx.fill(0, 0, this.width, headerH, HypeUiTheme.panel());
         ctx.fill(0, headerH - 1, this.width, headerH, HypeUiTheme.border());
         ctx.fill(0, 0, 3, headerH, HypeUiTheme.accentLive());
         HypeUiTheme.drawHeaderSweepGlint(ctx, 4, 2, this.width - 12, 12, now);
@@ -815,13 +887,13 @@ public class HypeWorldsScreen extends Screen {
         // Filter glide underline tracking active filter button
         renderFilterGlideRail(ctx, tr, dt);
 
-        // Left scrollable world list card + right inspector card
-        renderWorldListPane(ctx, mouseX, mouseY, now, tr);
+        // Left scrollable world list card (with smooth inertia) + right inspector card (with animated mini-stage)
+        renderWorldListPane(ctx, mouseX, mouseY, now, dt, tr);
         renderInspectorPane(ctx, now, tr, sel, selAccent);
 
-        // Bottom studio footer
+        // Bottom studio footer (theme-reactive)
         int fy = this.height - 20;
-        ctx.fill(0, fy, this.width, this.height, 0xFF14141A);
+        ctx.fill(0, fy, this.width, this.height, HypeUiTheme.bg());
         ctx.fill(0, fy, this.width, fy + 1, HypeUiTheme.border());
         int pinnedCount = 0;
         for (WorldEntryData w : allWorlds) {
@@ -889,7 +961,7 @@ public class HypeWorldsScreen extends Screen {
         ctx.fill(rx + 2, filterY + 19, rx + rw - 2, filterY + 21, filterAccent(activeFilter));
     }
 
-    private void renderWorldListPane(DrawContext ctx, int mouseX, int mouseY, long now, boolean tr) {
+    private void renderWorldListPane(DrawContext ctx, int mouseX, int mouseY, long now, double dt, boolean tr) {
         HypeUiTheme.drawStudioCard(ctx, listX, listY, listW, listH, 0xEE141418, HypeUiTheme.border(), 0, false);
         cardRects.clear();
 
@@ -925,9 +997,15 @@ public class HypeWorldsScreen extends Screen {
         this.lastTotalH = filteredWorlds.size() * (cardH + gap) - gap;
         this.lastMaxScroll = Math.max(0, lastTotalH - lastViewH);
         scrollY = Math.max(0, Math.min(lastMaxScroll, scrollY));
+        if (draggingScrollbar || Math.abs(scrollY - smoothScrollY) < 0.35f) {
+            smoothScrollY = scrollY;
+        } else {
+            smoothScrollY += (scrollY - smoothScrollY) * (float) Math.min(1.0, dt * 16.0);
+        }
+        int drawScroll = Math.max(0, Math.min(lastMaxScroll, Math.round(smoothScrollY)));
 
         ctx.enableScissor(listX + 3, listY + 3, listX + listW - 10, listY + listH - 3);
-        int cy = viewTop - scrollY;
+        int cy = viewTop - drawScroll;
         for (int i = 0; i < filteredWorlds.size(); i++) {
             WorldEntryData entry = filteredWorlds.get(i);
             if (cy + cardH >= listY && cy <= listY + listH) {
@@ -987,7 +1065,7 @@ public class HypeWorldsScreen extends Screen {
 
         if (lastMaxScroll > 0) {
             boolean sbHov = draggingScrollbar || (mouseX >= listX + listW - 10 && mouseX <= listX + listW - 2 && mouseY >= listY + 4 && mouseY <= listY + listH - 4);
-            HypeUiTheme.drawPixelScrollbar(ctx, listX + listW - 8, listY + 6, 4, listH - 12, scrollY, lastMaxScroll, lastViewH, lastTotalH, sbHov, HypeUiTheme.accentWarn());
+            HypeUiTheme.drawPixelScrollbar(ctx, listX + listW - 8, listY + 6, 4, listH - 12, drawScroll, lastMaxScroll, lastViewH, lastTotalH, sbHov, HypeUiTheme.accentWarn());
         }
     }
 
@@ -1021,8 +1099,15 @@ public class HypeWorldsScreen extends Screen {
 
         HypeUiTheme.drawPixelDitherRule(ctx, ax, hy + 43, aw, HypeUiTheme.border(), 0xFF121217);
 
-        // 2x2 Per-World Telemetry Grid
+        // Animated mini-stage preview well when vertical inspector room allows
+        boolean showMiniStage = wsH >= 235 && aw >= 90;
         int gridY = hy + 48;
+        if (showMiniStage) {
+            renderInspectorMiniStage(ctx, ax, hy + 47, aw, 24, sel, selAccent, now);
+            gridY = hy + 75;
+        }
+
+        // 2x2 Per-World Telemetry Grid
         int cellW = (aw - 4) / 2;
         int cellH = 26;
         if (gridY + cellH * 2 + 34 <= wsY + wsH - 64) {
@@ -1050,6 +1135,67 @@ public class HypeWorldsScreen extends Screen {
             HypeUiTheme.drawStatusDot(ctx, ax + 5, preY + 6, connected ? HypeUiTheme.accentPositive() : HypeUiTheme.accentWarn(), connected);
             ctx.drawText(this.textRenderer, trim(this.textRenderer, chanTxt + " • " + profTxt, aw - 18), ax + 14, preY + 5, HypeUiTheme.textSecondary(), false);
         }
+    }
+
+    private void renderInspectorMiniStage(DrawContext ctx, int x, int y, int w, int h, WorldEntryData sel, int accent, long now) {
+        HypeUiTheme.drawMetricWell(ctx, x, y, w, h);
+        ctx.enableScissor(x + 1, y + 1, x + w - 1, y + h - 1);
+        HypeWorldState st = sel.meta().orElse(null);
+        if (st != null && st.mode == GameModeType.PIT_TNT) {
+            // Animated falling pixel TNT inside mini stadium cross-section
+            int pitW = Math.min(72, Math.max(38, w / 2));
+            int px = x + (w - pitW) / 2;
+            ctx.fill(px, y + 4, px + 2, y + h - 2, 0xFF5682A2);
+            ctx.fill(px + pitW - 2, y + 4, px + pitW, y + h - 2, 0xFF5682A2);
+            ctx.fill(px + 2, y + h - 5, px + pitW - 2, y + h - 2, 0xFF3A4E5E);
+            double cyc = (now % 1600L) / 1600.0;
+            int cx = x + w / 2;
+            if (cyc < 0.7) {
+                int ty = y + 3 + (int) Math.round((cyc / 0.7) * (h - 11));
+                ctx.fill(cx - 3, ty, cx + 3, ty + 5, 0xFFC94040);
+                ctx.fill(cx - 3, ty + 2, cx + 3, ty + 3, 0xFFF2F2F6);
+            } else {
+                int rad = (int) Math.round(((cyc - 0.7) / 0.3) * 14);
+                HypeUiTheme.drawChamferedBorder(ctx, cx - rad, y + h - 10, rad * 2, 7, 1, accent);
+            }
+            HypeUiTheme.drawPixelCrown(ctx, px + pitW + 6, y + 8, 0xFFD4A338, 0xFFF8F8FA);
+        } else if (st != null && st.mode == GameModeType.PARKOUR && st.parkourMapType == HypeConfig.ParkourMapType.SKY) {
+            int[] cols = {0xFFF49AC2, 0xFF56AED4, 0xFF3FA363, 0xFFA86BF0};
+            int step = Math.max(18, (w - 16) / 4);
+            for (int i = 0; i < 4; i++) {
+                int ix = x + 8 + i * step;
+                int bob = (int) Math.round(Math.sin(now / 420.0 + i * 1.4) * 1.5);
+                int iy = y + 12 + ((i & 1) == 0 ? 2 : -3) + bob;
+                ctx.fill(ix, iy, ix + Math.max(10, step - 6), iy + 3, cols[i]);
+            }
+            double t = (now % 2200L) / 2200.0;
+            int rx = x + 10 + (int) Math.round(t * Math.max(20, w - 24));
+            int ry = y + 10 - (int) Math.round(Math.abs(Math.sin(t * Math.PI * 3.0)) * 7.0);
+            ctx.fill(rx, ry, rx + 3, ry + 4, 0xFFF8F8FA);
+        } else if (st != null && st.mode == GameModeType.PARKOUR) {
+            int midX = x + w / 2;
+            ctx.fill(midX - 5, y + 4, midX + 5, y + h - 2, 0xFF1E202B);
+            for (int s = 0; s < 4; s++) {
+                int sy = y + h - 5 - s * 4;
+                int sx = (s % 2 == 0) ? (midX - 18) : (midX + 6);
+                ctx.fill(sx, sy, sx + 12, sy + 2, (s == 3) ? 0xFFD4A338 : accent);
+            }
+            int beamY = y + h - 4 - (int) ((now / 45L) % Math.max(8, h - 6));
+            ctx.fill(midX - 7, beamY, midX + 7, beamY + 1, HypeUiTheme.accentPositive());
+        } else {
+            HypeUiTheme.drawPixelSparkles(ctx, x + 6, y + 3, w - 12, h - 8, now, 4, accent, HypeUiTheme.accentWarn());
+            ctx.fill(x + 4, y + h - 6, x + w - 4, y + h - 2, 0xFF284830);
+            ctx.fill(x + 4, y + h - 7, x + w - 4, y + h - 6, 0xFF3E7846);
+        }
+        ctx.disableScissor();
+    }
+
+    private static int mixWorldsRgb(int colA, int colB, float tB) {
+        float tA = 1f - tB;
+        int r = Math.min(255, Math.round(((colA >> 16) & 0xFF) * tA + ((colB >> 16) & 0xFF) * tB));
+        int g = Math.min(255, Math.round(((colA >> 8) & 0xFF) * tA + ((colB >> 8) & 0xFF) * tB));
+        int b = Math.min(255, Math.round((colA & 0xFF) * tA + (colB & 0xFF) * tB));
+        return 0xFF000000 | (r << 16) | (g << 8) | b;
     }
 
     private void populateTelemetryCells(WorldEntryData entry, long now, boolean tr, String[] k, String[] v) {
