@@ -399,7 +399,7 @@ public class SettingsForm {
                 }
                 int textX = cx + 6;
                 if (item.icon() != null) {
-                    ctx.drawTexture(item.icon(), cx + 5, y + 5, 8, 8, 0, 0, 16, 16, 16, 16);
+                    HypeUiTheme.drawIcon16(ctx, item.icon(), cx + 5, y + 5, 8, 8);
                     textX = cx + 16;
                 }
                 String lbl = item.label();

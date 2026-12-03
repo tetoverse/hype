@@ -1539,7 +1539,7 @@ public class HypeSettingsScreen extends Screen {
         // Right header + tab icon + active mode pill + live status pill + toast banner
         ctx.fill(px + sideW + 1, py + 2, px + panelW - 2, py + 26, HypeUiTheme.panel());
         HypeUiTheme.drawHeaderSweepGlint(ctx, px + sideW + 1, py + 2, panelW - sideW - 3, 24, System.currentTimeMillis());
-        ctx.drawTexture(activeTab.icon, px + sideW + 10, py + 10, 8, 8, 0, 0, 16, 16, 16, 16);
+        HypeUiTheme.drawIcon16(ctx, activeTab.icon, px + sideW + 10, py + 10, 8, 8);
         String tabTitle = HypeText.get(activeTab.key);
         ctx.drawText(this.textRenderer, tabTitle, px + sideW + 22, py + 10, HypeUiTheme.textPrimary(), false);
         String modeLabel = ConfigManager.get().config().system.activeGameMode.label(HypeText.isTurkish());
