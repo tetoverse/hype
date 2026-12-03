@@ -19,7 +19,9 @@ import net.minecraft.client.gui.screen.multiplayer.MultiplayerScreen;
 import net.minecraft.client.gui.screen.option.OptionsScreen;
 import net.minecraft.client.gui.screen.world.WorldIcon;
 import net.minecraft.client.gui.widget.PressableWidget;
+import net.minecraft.client.sound.PositionedSoundInstance;
 import net.minecraft.client.texture.NativeImage;
+import net.minecraft.sound.SoundEvents;
 import net.minecraft.text.Text;
 import net.minecraft.util.Identifier;
 import net.minecraft.world.level.storage.LevelStorage;
@@ -154,6 +156,10 @@ public class HypeTitleScreen extends Screen {
     private FlatButton connectButton;
     private FlatButton drawerToggleButton;
     private int topClusterLeftX = 0;
+    private int telemetryPillX = 0;
+    private int telemetryPillY = 0;
+    private int telemetryPillW = 0;
+    private int telemetryPillH = 0;
 
     private final AtomicInteger scanGeneration = new AtomicInteger(0);
     private boolean worldsScanPending = true;
@@ -248,7 +254,7 @@ public class HypeTitleScreen extends Screen {
         // --- BOTTOM-RIGHT FLOATING TIKTOK LIVE POD + EXPANDABLE DRAWER ---
         initLivePodAndDrawer(l, tr, cfg);
 
-        syncDrawerWidgetStates();
+        syncDrawerWidgetStates(liveDrawerOpen && drawerAnim > 0.72f);
 
         if (worldsScanPending) {
             worldsScanPending = false;
@@ -560,7 +566,7 @@ public class HypeTitleScreen extends Screen {
 
     private void toggleLiveDrawer() {
         this.liveDrawerOpen = !this.liveDrawerOpen;
-        syncDrawerWidgetStates();
+        syncDrawerWidgetStates(liveDrawerOpen && drawerAnim > 0.72f);
         if (this.liveDrawerOpen && channelField != null) {
             setFocused(channelField);
         } else if (getFocused() == channelField) {
@@ -571,17 +577,35 @@ public class HypeTitleScreen extends Screen {
         }
     }
 
-    private void syncDrawerWidgetStates() {
+    private void syncDrawerWidgetStates(boolean showControls) {
         if (channelField != null) {
-            channelField.visible = liveDrawerOpen;
-            channelField.active = liveDrawerOpen;
-            if (!liveDrawerOpen && getFocused() == channelField) {
+            channelField.visible = showControls;
+            channelField.active = showControls;
+            if (!showControls && getFocused() == channelField) {
                 setFocused(null);
             }
         }
         for (FlatButton db : drawerButtons) {
-            db.visible = liveDrawerOpen;
-            db.active = liveDrawerOpen;
+            db.visible = showControls;
+            db.active = showControls;
+        }
+    }
+
+    public static boolean isInsideLiveDock(StageLayout l, boolean drawerOpen, double mouseX, double mouseY) {
+        if (l == null) return false;
+        boolean inPod = mouseX >= l.livePodX() && mouseX <= l.livePodX() + l.livePodW()
+            && mouseY >= l.livePodY() && mouseY <= l.livePodY() + l.livePodH();
+        if (inPod) return true;
+        return drawerOpen
+            && mouseX >= l.livePodX() && mouseX <= l.livePodX() + l.livePodW()
+            && mouseY >= l.drawerY() && mouseY <= l.drawerY() + l.drawerH();
+    }
+
+    private static void playUiClick() {
+        if (!ConfigManager.get().config().system.soundsEnabled) return;
+        MinecraftClient mc = MinecraftClient.getInstance();
+        if (mc != null && mc.getSoundManager() != null) {
+            mc.getSoundManager().play(PositionedSoundInstance.master(SoundEvents.UI_BUTTON_CLICK, 1.0f));
         }
     }
 
@@ -652,6 +676,10 @@ public class HypeTitleScreen extends Screen {
                         } else {
                             worldsButton.badge(null, 0, 0);
                         }
+                        if (overview.studioWorlds() > 0) {
+                            worldsButton.subtitle(overview.studioWorlds() + " " + HypeText.tr("stüdyo • ", "studio • ")
+                                + overview.pinnedWorlds() + " " + HypeText.tr("sabitli", "pinned"));
+                        }
                     }
                 }));
             } catch (Exception ignored) {
@@ -679,15 +707,22 @@ public class HypeTitleScreen extends Screen {
         loadedIconFolder = info.folderName();
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc == null || !Files.isRegularFile(info.iconPath())) return null;
+        NativeImage img = null;
         WorldIcon icon = null;
+        boolean loaded = false;
         try (InputStream is = Files.newInputStream(info.iconPath())) {
-            NativeImage img = NativeImage.read(is);
+            img = NativeImage.read(is);
             icon = WorldIcon.forWorld(mc.getTextureManager(), "hype_title_" + info.folderName());
             icon.load(img);
+            loaded = true;
             recentWorldIcon = icon;
             return icon.getTextureId();
         } catch (Exception ignored) {
-            if (icon != null) icon.close();
+            if (icon != null) {
+                icon.close();
+            } else if (!loaded && img != null) {
+                img.close();
+            }
             return null;
         }
     }
@@ -786,6 +821,7 @@ public class HypeTitleScreen extends Screen {
             }
             if (!isWs && (cfg.connection.username == null || cfg.connection.username.isBlank())) {
                 if (!liveDrawerOpen) {
+                    drawerAnim = 1f;
                     toggleLiveDrawer();
                 } else if (channelField != null) {
                     setFocused(channelField);
@@ -795,6 +831,7 @@ public class HypeTitleScreen extends Screen {
             }
             if (isWs && (cfg.connection.websocketUrl == null || cfg.connection.websocketUrl.isBlank())) {
                 if (!liveDrawerOpen) {
+                    drawerAnim = 1f;
                     toggleLiveDrawer();
                 } else if (channelField != null) {
                     setFocused(channelField);
@@ -953,7 +990,17 @@ public class HypeTitleScreen extends Screen {
                     HypePixelParticles.CHANNEL_UI, mouseX, mouseY, 24, col, 10,
                     new int[]{col, HypeUiTheme.textPrimary(), HypeUiTheme.accentWarn()}, 0.5
                 );
+                playUiClick();
                 launchHeroAction();
+                return true;
+            }
+
+            // 1b. Clickable Upper Stage Telemetry Pill -> cycle stadium theme / sky difficulty / open parkour
+            if (telemetryPillW > 0 && telemetryPillH > 0
+                && mouseX >= telemetryPillX && mouseX <= telemetryPillX + telemetryPillW
+                && mouseY >= telemetryPillY && mouseY <= telemetryPillY + telemetryPillH) {
+                playUiClick();
+                cycleStageTelemetrySpec(mouseX, mouseY);
                 return true;
             }
 
@@ -981,11 +1028,22 @@ public class HypeTitleScreen extends Screen {
         }
 
         if (!handled && button == 0 && l != null) {
-            // 4. Interactive Real-Skin Player Pedestal click (bounce + emote + ring)
-            if (avatarStage.handleClick(mouseX, mouseY, now, activeModeAccent())) {
+            // 4. Consume clicks inside LIVE pod or open drawer so they never trigger stage fireworks
+            if (isInsideLiveDock(l, liveDrawerOpen, mouseX, mouseY)) {
+                boolean inPod = mouseX >= l.livePodX() && mouseX <= l.livePodX() + l.livePodW()
+                    && mouseY >= l.livePodY() && mouseY <= l.livePodY() + l.livePodH();
+                if (inPod) {
+                    playUiClick();
+                    toggleLiveDrawer();
+                }
                 return true;
             }
-            // 5. Open Stage backdrop click -> sky firework / TNT drop / sakura burst / tower pulse
+            // 5. Interactive Real-Skin Player Pedestal click (bounce + emote + ring)
+            if (avatarStage.handleClick(mouseX, mouseY, now, activeModeAccent())) {
+                playUiClick();
+                return true;
+            }
+            // 6. Open Stage backdrop click -> sky firework / TNT drop / sakura burst / tower pulse
             if (mouseX > l.spineRightX() + 14 && mouseY > l.topPillY() + l.topPillH() && mouseY < l.tickerY()) {
                 backdropRenderer.triggerStageClick(mouseX, mouseY, this.height, activeModeIndex(), activeModeAccent());
                 return true;
@@ -1010,17 +1068,21 @@ public class HypeTitleScreen extends Screen {
         int modeIdx = activeModeIndex();
         int modeAccent = activeModeAccent();
 
-        // Smooth entrance ease (visual only during first 340ms)
+        // Smooth entrance scan-pulse along angled wing border (no horizontal widget/wing desync)
         float openP = Math.min(1f, Math.max(0f, (now - openTimeMs) / 340f));
-        float ease = 1f - (1f - openP) * (1f - openP) * (1f - openP);
-        int spineAnimShift = Math.round((1f - ease) * -14f);
 
-        // Animate drawer height smoothly
+        // Animate drawer height smoothly & sync drawer widget visibility atomically
         float targetDrawer = liveDrawerOpen ? 1f : 0f;
         drawerAnim += (targetDrawer - drawerAnim) * (float) Math.min(1.0, dt * 15.0);
+        syncDrawerWidgetStates(liveDrawerOpen && drawerAnim > 0.72f);
 
         // 1. Full-viewport 3-layer mouse-parallax pixel world + left angled studio wing
-        backdropRenderer.render(ctx, this.textRenderer, this.width, this.height, l.spineRightX() + spineAnimShift, modeIdx, modeAccent, mouseX, mouseY, now, dt);
+        backdropRenderer.render(ctx, this.textRenderer, this.width, this.height, l.spineRightX(), modeIdx, modeAccent, mouseX, mouseY, now, dt);
+        if (openP < 1f) {
+            int pulseY = Math.round(openP * this.height);
+            ctx.fill(0, Math.max(0, pulseY - 6), l.spineRightX() + 16, Math.min(this.height, pulseY + 2),
+                HypeUiTheme.withAlpha(modeAccent, (1f - openP) * 0.30f));
+        }
 
         // Mode-reactive ambient pixel motes across the open sky
         if (now - lastAmbientMs >= 220L) {
@@ -1035,14 +1097,15 @@ public class HypeTitleScreen extends Screen {
 
         // 2. Real-skin 2.5D Player Avatar standing on Holographic Pixel Pedestal
         if (l.avatarScale() > 0) {
-            avatarStage.render(ctx, this.textRenderer, l.avatarCenterX(), l.avatarPedestalY(), l.avatarScale(), modeIdx, modeAccent, mouseX, mouseY, now);
+            int maxAvatarSpan = Math.max(80, l.livePodX() - (l.spineRightX() + 20) - 10);
+            avatarStage.render(ctx, this.textRenderer, l.avatarCenterX(), l.avatarPedestalY(), l.avatarScale(), maxAvatarSpan, modeIdx, modeAccent, mouseX, mouseY, now);
         }
 
-        // 2b. Floating Stage Mode Telemetry Pill in open top sky (only when generous gap exists)
-        renderStageTelemetryBadge(ctx, l, tr, modeIdx, modeAccent);
+        // 2b. Floating Stage Mode Telemetry Pill in open top sky (clickable)
+        renderStageTelemetryBadge(ctx, l, mouseX, mouseY, tr, modeIdx, modeAccent);
 
         // 3. Left Asymmetric Spine header + Hero Launch Mega-CTA
-        renderLeftSpineHeaderAndCta(ctx, l, spineAnimShift, mouseX, mouseY, now, tr, modeAccent);
+        renderLeftSpineHeaderAndCta(ctx, l, 0, mouseX, mouseY, now, tr, modeAccent);
 
         // 4. Left Nav hover laser accent rails & bottom mode rail glide
         renderNavSpineAccents(ctx, l, mouseX, mouseY, dt, modeAccent);
@@ -1157,14 +1220,12 @@ public class HypeTitleScreen extends Screen {
     }
 
     private void renderNavSpineAccents(DrawContext ctx, StageLayout l, int mouseX, int mouseY, double dt, int modeAccent) {
-        // Vertical glowing marker beside hovered nav item in left spine
+        // Vertical glowing marker only for HypeSettingsButton (slot 3); StudioSpineNavButtons draw their own laser rail
         int step = l.navItemH() + l.navGap();
-        for (int i = 0; i < 5; i++) {
-            int ny = l.navY() + step * i;
-            if (mouseX >= l.spineX() && mouseX <= l.spineX() + l.spineW()
-                && mouseY >= ny && mouseY <= ny + l.navItemH()) {
-                ctx.fill(l.spineX() - 5, ny + 2, l.spineX() - 2, ny + l.navItemH() - 2, modeAccent);
-            }
+        int ny = l.navY() + step * 3;
+        if (mouseX >= l.spineX() && mouseX <= l.spineX() + l.spineW()
+            && mouseY >= ny && mouseY <= ny + l.navItemH()) {
+            ctx.fill(l.spineX() - 5, ny + 2, l.spineX() - 2, ny + l.navItemH() - 2, HypeUiTheme.accentLive());
         }
 
         // Gliding underline rail beneath bottom-left mode switcher tabs
@@ -1274,7 +1335,10 @@ public class HypeTitleScreen extends Screen {
         ctx.fill(0, fy, this.width, fy + 1, HypeUiTheme.withAlpha(modeAccent, 0.45f));
 
         String lic = LicenseManager.formatPlanLabel(tr) + " • " + LicenseManager.formatRemainingTime(tr);
-        String leftFoot = "hype studio v" + HypeMod.MOD_VERSION + "  •  " + lic;
+        String worldsInfo = savesOverview.totalWorlds() > 0
+            ? ("  •  " + savesOverview.totalWorlds() + " " + HypeText.tr("Dünya", "Worlds"))
+            : "";
+        String leftFoot = "hype studio v" + HypeMod.MOD_VERSION + "  •  " + lic + worldsInfo;
         String rightFoot = HypeText.tr(
             "Enter: Oyna • W: Dünyalar • L: Yayın • 1-3: Sahne",
             "Enter: Play • W: Worlds • L: Live • 1-3: Stage"
@@ -1288,7 +1352,9 @@ public class HypeTitleScreen extends Screen {
         }
     }
 
-    private void renderStageTelemetryBadge(DrawContext ctx, StageLayout l, boolean tr, int modeIdx, int modeAccent) {
+    private void renderStageTelemetryBadge(DrawContext ctx, StageLayout l, int mouseX, int mouseY, boolean tr, int modeIdx, int modeAccent) {
+        this.telemetryPillW = 0;
+        this.telemetryPillH = 0;
         int leftBound = l.spineRightX() + 26;
         int rightBound = topClusterLeftX - 10;
         if (rightBound - leftBound < 120) return;
@@ -1309,10 +1375,37 @@ public class HypeTitleScreen extends Screen {
         if (pillW > rightBound - leftBound) return;
         int px = leftBound + (rightBound - leftBound - pillW) / 2;
         int py = l.topPillY() + 1;
-        HypeUiTheme.drawChamferedRect(ctx, px, py, pillW, 15, 2, 0xCC0E1017);
-        HypeUiTheme.drawChamferedBorder(ctx, px, py, pillW, 15, 2, HypeUiTheme.withAlpha(modeAccent, 0.72f));
+        this.telemetryPillX = px;
+        this.telemetryPillY = py;
+        this.telemetryPillW = pillW;
+        this.telemetryPillH = 15;
+        boolean hov = mouseX >= px && mouseX <= px + pillW && mouseY >= py && mouseY <= py + 15;
+        HypeUiTheme.drawChamferedRect(ctx, px, py, pillW, 15, 2, hov ? 0xE6181A24 : 0xCC0E1017);
+        HypeUiTheme.drawChamferedBorder(ctx, px, py, pillW, 15, 2, hov ? modeAccent : HypeUiTheme.withAlpha(modeAccent, 0.72f));
         HypeUiTheme.drawStatusDot(ctx, px + 6, py + 5, modeAccent, true);
-        ctx.drawText(this.textRenderer, spec, px + 14, py + 4, HypeUiTheme.textPrimary(), false);
+        ctx.drawText(this.textRenderer, spec, px + 14, py + 4, hov ? 0xFFF8F8FA : HypeUiTheme.textPrimary(), false);
+    }
+
+    private void cycleStageTelemetrySpec(double mx, double my) {
+        HypeConfig cfg = ConfigManager.get().config();
+        int modeIdx = activeModeIndex();
+        if (modeIdx == 0) {
+            HypeConfig.PitStadiumTheme next = TitleScreenStudioHelper.nextStadiumTheme(cfg.pit.stadiumTheme);
+            cfg.pit.stadiumTheme = next;
+            ConfigManager.get().saveConfig();
+            HypePixelParticles.spawnRadialRing(HypePixelParticles.CHANNEL_UI, mx, my, 18, HypeUiTheme.accentLive(), 8,
+                new int[]{HypeUiTheme.accentLive(), HypeUiTheme.accentWarn()}, 0.45);
+            showToast(HypeText.tr("Stadyum: ", "Stadium: ") + next.label(HypeText.isTurkish()), HypeUiTheme.accentLive());
+        } else if (modeIdx == 1) {
+            HypeConfig.SkyDifficulty next = TitleScreenStudioHelper.nextSkyDifficulty(cfg.parkour.skyDifficulty);
+            cfg.parkour.skyDifficulty = next;
+            ConfigManager.get().saveConfig();
+            HypePixelParticles.spawnRadialRing(HypePixelParticles.CHANNEL_UI, mx, my, 18, 0xFF56AED4, 8,
+                new int[]{0xFF56AED4, HypeUiTheme.accentPositive()}, 0.45);
+            showToast(HypeText.tr("Zorluk: ", "Difficulty: ") + next.label(HypeText.isTurkish()), 0xFF56AED4);
+        } else {
+            openStudioSettings(HypeSettingsScreen.Tab.PARKOUR);
+        }
     }
 
     private void renderHoveredTooltips(DrawContext ctx, StageLayout l, int mouseX, int mouseY) {
@@ -1322,6 +1415,17 @@ public class HypeTitleScreen extends Screen {
                 ? HypeText.tr("Son stüdyo dünyasını tek tıkla başlat (Enter)", "Launch latest studio world in one click (Enter)")
                 : HypeText.tr("Yeni Void stüdyo dünyası oluştur (Enter)", "Create a new Void studio world (Enter)");
             HypeUiTheme.drawTooltipBox(ctx, this.textRenderer, mouseX, mouseY, this.width, this.height, List.of(tip), HypeUiTheme.accentPositive());
+            return;
+        }
+        if (telemetryPillW > 0 && telemetryPillH > 0
+            && mouseX >= telemetryPillX && mouseX <= telemetryPillX + telemetryPillW
+            && mouseY >= telemetryPillY && mouseY <= telemetryPillY + telemetryPillH) {
+            String tip = switch (activeModeIndex()) {
+                case 1 -> HypeText.tr("Tıkla: Sky Parkur zorluğunu değiştir", "Click: cycle Sky Parkour difficulty");
+                case 2 -> HypeText.tr("Tıkla: Parkur ayarlarını aç", "Click: open Parkour settings");
+                default -> HypeText.tr("Tıkla: Stadyum temasını değiştir", "Click: cycle TNT stadium theme");
+            };
+            HypeUiTheme.drawTooltipBox(ctx, this.textRenderer, mouseX, mouseY, this.width, this.height, List.of(tip), activeModeAccent());
             return;
         }
         if (liveDrawerOpen) {
