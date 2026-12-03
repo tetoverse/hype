@@ -90,6 +90,56 @@ public final class HypeUiTheme {
         drawIcon(ctx, tex, x, y, w, h, 16, 16);
     }
 
+    /**
+     * Draws an alpha-blended rectangular UV sub-region of a texture (e.g. skin parts) cleanly after fills.
+     */
+    public static void drawTextureRegion(
+        DrawContext ctx, Identifier tex,
+        int x, int y, int w, int h,
+        float u, float v, int regionW, int regionH,
+        int texW, int texH
+    ) {
+        if (ctx == null || tex == null || w <= 0 || h <= 0) return;
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        ctx.drawTexture(tex, x, y, w, h, u, v, regionW, regionH, texW, texH);
+        RenderSystem.disableBlend();
+    }
+
+    /**
+     * Crisp stepped horizontal sky bands separated by a 2px checkerboard pixel-dither seam (zero gradients).
+     */
+    public static void drawPixelSkyBands(DrawContext ctx, int x, int y, int w, int h, int[] bandColors) {
+        if (ctx == null || w <= 0 || h <= 0 || bandColors == null || bandColors.length == 0) return;
+        int n = bandColors.length;
+        if (n == 1) {
+            ctx.fill(x, y, x + w, y + h, bandColors[0]);
+            return;
+        }
+        int prevY = y;
+        for (int i = 0; i < n; i++) {
+            int nextY = (i == n - 1) ? (y + h) : (y + Math.round(((i + 1) * (float) h) / n));
+            if (nextY > prevY) {
+                ctx.fill(x, prevY, x + w, nextY, bandColors[i]);
+            }
+            if (i < n - 1 && nextY - prevY >= 4 && nextY < y + h) {
+                int nextCol = bandColors[i + 1];
+                int curCol = bandColors[i];
+                for (int dx = 0; dx < w; dx += 4) {
+                    int px1 = Math.min(x + w, x + dx + 2);
+                    ctx.fill(x + dx, nextY - 2, px1, nextY - 1, nextCol);
+                    int dx2 = dx + 2;
+                    if (dx2 < w) {
+                        int px2 = Math.min(x + w, x + dx2 + 2);
+                        ctx.fill(x + dx2, nextY - 1, px2, nextY, nextCol);
+                        ctx.fill(x + dx2, nextY - 2, px2, nextY - 1, curCol);
+                    }
+                }
+            }
+            prevY = nextY;
+        }
+    }
+
     public static void drawPanel(DrawContext ctx, int x, int y, int w, int h, int bgArgb, int borderArgb) {
         ctx.fill(x, y, x + w, y + h, bgArgb);
         drawBorder(ctx, x, y, w, h, borderArgb);
