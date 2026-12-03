@@ -3,6 +3,7 @@ package com.hype.client.ui;
 import com.hype.HypeMod;
 import com.hype.config.ConfigManager;
 import com.hype.config.GameModeType;
+import com.hype.config.HypeConfig;
 import com.hype.i18n.HypeText;
 import com.hype.license.LicenseManager;
 import com.hype.live.LiveService;
@@ -84,39 +85,156 @@ public final class TitleScreenStudioHelper {
         RenderSystem.disableBlend();
     }
 
+    public static HypeConfig.StudioThemePreset nextThemePreset(HypeConfig.StudioThemePreset current) {
+        HypeConfig.StudioThemePreset[] all = HypeConfig.StudioThemePreset.values();
+        if (current == null) return all[0];
+        return all[(current.ordinal() + 1) % all.length];
+    }
+
+    public static HypeConfig.StudioSkyMood nextSkyMood(HypeConfig.StudioSkyMood current) {
+        HypeConfig.StudioSkyMood[] all = HypeConfig.StudioSkyMood.values();
+        if (current == null) return all[0];
+        return all[(current.ordinal() + 1) % all.length];
+    }
+
+    public static HypeConfig.PitStadiumTheme nextStadiumTheme(HypeConfig.PitStadiumTheme current) {
+        HypeConfig.PitStadiumTheme[] all = HypeConfig.PitStadiumTheme.values();
+        if (current == null) return all[0];
+        return all[(current.ordinal() + 1) % all.length];
+    }
+
+    public static HypeConfig.SkyDifficulty nextSkyDifficulty(HypeConfig.SkyDifficulty current) {
+        HypeConfig.SkyDifficulty[] all = HypeConfig.SkyDifficulty.values();
+        if (current == null) return all[0];
+        return all[(current.ordinal() + 1) % all.length];
+    }
+
+    public static String formatSplashPercent(float progress) {
+        if (Float.isNaN(progress) || Float.isInfinite(progress)) return "0%";
+        int pct = Math.max(0, Math.min(100, Math.round(progress * 100.0f)));
+        return pct + "%";
+    }
+
     public static void renderSplashWordmark(DrawContext ctx) {
         int sw = ctx.getScaledWindowWidth();
         int sh = ctx.getScaledWindowHeight();
         int w = Math.max(120, Math.min(230, sw - 48));
         int h = Math.max(48, Math.round(w * 416f / 1024f));
         int x = (sw - w) / 2;
-        int y = (sh - h) / 2 - 12;
+        int y = (sh - h) / 2 - 16;
 
-        // Preserve vanilla SplashOverlay fade alpha (already bound on ShaderColor), switch away from additive blend
+        float[] shaderCol = RenderSystem.getShaderColor();
+        float alpha = (shaderCol != null && shaderCol.length >= 4)
+            ? Math.max(0.0f, Math.min(1.0f, shaderCol[3]))
+            : 1.0f;
+
+        long nowMs = System.currentTimeMillis();
+        ctx.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+        RenderSystem.enableBlend();
         RenderSystem.defaultBlendFunc();
+
+        // Subtle architectural studio grid + corner framing crop marks fading smoothly with splash alpha
+        int gridCol = HypeUiTheme.withAlpha(0x181820, alpha * 0.72f);
+        for (int gx = 0; gx < sw; gx += 32) {
+            ctx.fill(gx, 0, gx + 1, sh, gridCol);
+        }
+        for (int gy = 0; gy < sh; gy += 32) {
+            ctx.fill(0, gy, sw, gy + 1, gridCol);
+        }
+
+        int markCol = HypeUiTheme.withAlpha(0x343444, alpha);
+        int accentCol = HypeUiTheme.withAlpha(0xC94040, alpha);
+        ctx.fill(14, 14, 34, 15, markCol);
+        ctx.fill(14, 14, 15, 34, markCol);
+        ctx.fill(sw - 34, 14, sw - 14, 15, markCol);
+        ctx.fill(sw - 15, 14, sw - 14, 34, markCol);
+        ctx.fill(14, sh - 15, 34, sh - 14, markCol);
+        ctx.fill(14, sh - 34, 15, sh - 14, markCol);
+        ctx.fill(sw - 34, sh - 15, sw - 14, sh - 14, markCol);
+        ctx.fill(sw - 15, sh - 34, sw - 14, sh - 14, markCol);
+        ctx.fill(0, 0, sw, 2, accentCol);
+        ctx.fill(0, sh - 2, sw, sh, HypeUiTheme.withAlpha(0x282834, alpha));
+
+        // Draw crisp unified ||hype wordmark with preserved fade alpha
+        ctx.setShaderColor(1.0f, 1.0f, 1.0f, alpha);
         ctx.drawTexture(WORDMARK_TEX, x, y, w, h, 0, 0, 1024, 416, 1024, 416);
+        ctx.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+
+        if (alpha > 0.12f) {
+            HypeUiTheme.drawPixelSparkles(
+                ctx, x - 6, y - 4, w + 12, h + 8, nowMs, 5,
+                HypeUiTheme.withAlpha(0xC94040, alpha),
+                HypeUiTheme.withAlpha(0xD4A338, alpha)
+            );
+            MinecraftClient mc = MinecraftClient.getInstance();
+            TextRenderer tr = mc != null ? mc.textRenderer : null;
+            if (tr != null) {
+                String tag = "STUDIO  •  TIKTOK LIVE  •  v" + HypeMod.MOD_VERSION;
+                int tw = tr.getWidth(tag) + 16;
+                int tx = (sw - tw) / 2;
+                int ty = y + h + 8;
+                HypeUiTheme.drawPixelHexBadge(
+                    ctx, tx, ty, tw, 13,
+                    HypeUiTheme.withAlpha(0x16161D, alpha),
+                    HypeUiTheme.withAlpha(0x363646, alpha)
+                );
+                ctx.drawText(tr, tag, tx + 8, ty + 3, HypeUiTheme.withAlpha(0xD4A338, alpha), false);
+            }
+        }
+
+        // Restore vanilla expected shader alpha after the redirected logo draw
+        ctx.setShaderColor(1.0f, 1.0f, 1.0f, alpha);
     }
 
     public static void renderSplashProgressBar(DrawContext ctx, int minX, int minY, int maxX, int maxY, float progress, float opacity) {
         int bw = Math.max(40, maxX - minX);
-        int bh = Math.max(6, maxY - minY);
+        int bh = Math.max(8, maxY - minY);
         float clamped = Math.max(0.0f, Math.min(1.0f, progress));
         float a = Math.max(0.0f, Math.min(1.0f, opacity));
+        if (a <= 0.02f) return;
 
-        int trackBg = HypeUiTheme.withAlpha(0x16161C, a);
-        int border = HypeUiTheme.withAlpha(0x343440, a);
+        int trackBg = HypeUiTheme.withAlpha(0x14141B, a);
+        int border = HypeUiTheme.withAlpha(0x363644, a);
         int fill = HypeUiTheme.withAlpha(0xC94040, a);
-        int cap = HypeUiTheme.withAlpha(0xF4F4F6, a);
+        int glintCol = HypeUiTheme.withAlpha(0xF4F4F6, a);
+        int notchCol = HypeUiTheme.withAlpha(0x0A0A0E, a * 0.65f);
 
-        HypeUiTheme.drawChamferedRect(ctx, minX, minY, bw, bh, 1, trackBg);
-        HypeUiTheme.drawChamferedBorder(ctx, minX, minY, bw, bh, 1, border);
-        int innerW = Math.max(0, bw - 2);
+        HypeUiTheme.drawChamferedRect(ctx, minX, minY, bw, bh, 2, trackBg);
+        HypeUiTheme.drawChamferedBorder(ctx, minX, minY, bw, bh, 2, border);
+
+        int innerW = Math.max(0, bw - 4);
         int fillW = Math.round(innerW * clamped);
+        long nowMs = System.currentTimeMillis();
         if (fillW > 0) {
-            ctx.fill(minX + 1, minY + 1, minX + 1 + fillW, minY + bh - 1, fill);
-            if (fillW >= 2) {
-                ctx.fill(minX + fillW, minY + 1, minX + fillW + 1, minY + bh - 1, cap);
+            int sweep = (int) ((nowMs / 60L) % Math.max(14, innerW + 12));
+            for (int dx = 0; dx < fillW; dx += 4) {
+                int cw = Math.min(3, fillW - dx);
+                int cx = minX + 2 + dx;
+                boolean lit = (dx >= sweep - 2 && dx <= sweep + 2);
+                ctx.fill(cx, minY + 2, cx + cw, minY + bh - 2, lit ? glintCol : fill);
             }
+            if (fillW >= 2) {
+                ctx.fill(minX + 1 + fillW, minY + 2, minX + 2 + fillW, minY + bh - 2, glintCol);
+            }
+        }
+        if (innerW >= 32) {
+            for (int q = 1; q <= 3; q++) {
+                int qx = minX + 2 + (innerW * q) / 4;
+                ctx.fill(qx, minY + 2, qx + 1, minY + bh - 2, notchCol);
+            }
+        }
+
+        MinecraftClient mc = MinecraftClient.getInstance();
+        TextRenderer tr = mc != null ? mc.textRenderer : null;
+        if (tr != null && bw >= 96 && minY >= 16) {
+            int statusY = minY - 11;
+            HypeUiTheme.drawPixelSpinner(ctx, minX + 2, statusY + 1, nowMs, HypeUiTheme.withAlpha(0xD4A338, a));
+            String label = clamped >= 0.99f
+                ? HypeText.tr("STÜDYO HAZIR", "STUDIO READY")
+                : HypeText.tr("STÜDYO HAZIRLANIYOR...", "INITIALIZING STUDIO...");
+            ctx.drawText(tr, label, minX + 12, statusY, HypeUiTheme.withAlpha(0xA6A6B6, a), false);
+            String pct = formatSplashPercent(clamped);
+            ctx.drawText(tr, pct, minX + bw - tr.getWidth(pct) - 2, statusY, HypeUiTheme.withAlpha(0xF0F0F4, a), false);
         }
     }
 
@@ -282,6 +400,26 @@ public final class TitleScreenStudioHelper {
             }
         }).icon(Identifier.of(HypeMod.MOD_ID, "textures/gui/icons/clock.png"))
           .accent(HypeUiTheme.accentPositive());
+    }
+
+    public static PressableWidget createReturnToStudioButton(int width) {
+        if (!isCustomThemeEnabled() || !LicenseManager.isActivated() || width < 380) return null;
+        int settingsW = titleSettingsWidth();
+        int settingsX = Math.max(8, width - settingsW - 8);
+        String label = HypeText.tr("Stüdyo Menü", "Studio Menu");
+        MinecraftClient mcClient = MinecraftClient.getInstance();
+        TextRenderer tr = mcClient != null ? mcClient.textRenderer : null;
+        int rw = Math.max(76, (tr != null ? tr.getWidth(label) : label.length() * 6) + 20);
+        int rx = settingsX - rw - 6;
+        if (rx < 180) return null;
+        return new FlatButton(rx, 6, rw, 22, Text.literal(label), () -> {
+            MinecraftClient mc = MinecraftClient.getInstance();
+            if (mc != null) {
+                HypeTitleScreen.clearBypass();
+                mc.setScreen(new HypeTitleScreen());
+            }
+        }).icon(Identifier.of(HypeMod.MOD_ID, "textures/gui/icons/bolt.png"))
+          .accent(HypeUiTheme.accentLive());
     }
 
     public static PressableWidget createPauseSettingsButton(Screen parent, int bx, int by, int bw, int bh) {
