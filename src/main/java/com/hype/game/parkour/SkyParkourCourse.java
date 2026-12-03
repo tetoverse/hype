@@ -228,6 +228,7 @@ public final class SkyParkourCourse {
         List<HypeConfig.Pos3> waterfallSources = new ArrayList<>();
         int minY = origin.y - 12;
 
+        // PASS 1: Paint 100% of core playable islands, bridges, ladders & cliff hulls first
         for (int i = 0; i < steps.size(); i++) {
             StepNode node = steps.get(i);
             ZonePalette pal = PALETTES.get(node.zone());
@@ -247,6 +248,29 @@ public final class SkyParkourCourse {
                 case ICE_GLIDE_BRIDGE -> paintIceGlideBridge(cells, protectedHeadroom, node, pal, wave);
                 case CLIMB_WALL_TOWER -> paintClimbWallTower(cells, protectedHeadroom, node, pal, wave, seed);
             }
+        }
+
+        // PASS 2: Stage all decorative outcrops, overhead sky hoops & background monuments with strict zero-overlap
+        List<int[]> decorFootprints = new ArrayList<>();
+        for (int i = 0; i < steps.size(); i++) {
+            StepNode node = steps.get(i);
+            ZonePalette pal = PALETTES.get(node.zone());
+            int wave = i;
+            boolean isSlimeLanding = i > 0 && steps.get(i - 1).archetype() == StepArchetype.SLIME_LAUNCH_PAD;
+
+            // Flanking sculpted floating tree outcrops beside Scenic Islands
+            if (node.archetype() == StepArchetype.SCENIC_ISLAND && !isSlimeLanding && node.index() % 2 == 0
+                    && (node.zone() == ZoneTheme.SAKURA_ISLES || node.zone() == ZoneTheme.EMERALD_CANOPY)) {
+                int[] card = snapCardinal(node.dirDx(), node.dirDz());
+                int perpX = -card[1];
+                int perpZ = card[0];
+                int side = (node.index() & 1) == 0 ? 1 : -1;
+                paintFloatingTreeOutcrop(
+                        cells, protectedHeadroom, steps, decorFootprints,
+                        node.x() + perpX * side * 9, node.y(), node.z() + perpZ * side * 9,
+                        perpX * side, perpZ * side, 5, node.zone(), pal, wave, seed + wave
+                );
+            }
 
             // Periodic colossal overhead sky hoops arching cleanly above the jump route
             if (i >= 8 && i <= steps.size() - 6 && !node.checkpoint()
@@ -255,10 +279,10 @@ public final class SkyParkourCourse {
                 paintOverheadSkyHoop(cells, protectedHeadroom, node, pal, wave);
             }
 
-            // Frequent dramatic background sky mountains, pagodas, temples, world-trees, crystals & cloud shelves
+            // Dramatic background sky mountains, pagodas, temples, world-trees, crystals & cloud shelves
             if (i >= 2 && i <= steps.size() - 2 && i % 2 == 0) {
                 int side = ((i / 2) % 2 == 0) ? 1 : -1;
-                paintBackgroundPanorama(cells, protectedHeadroom, waterfallSources, steps, node, pal, side, wave, seed, rng);
+                paintBackgroundPanorama(cells, protectedHeadroom, waterfallSources, steps, decorFootprints, node, pal, side, wave, seed, rng);
             }
         }
 
@@ -374,13 +398,20 @@ public final class SkyParkourCourse {
                     if (!withinPlayableReach(prev, entryX, landingY, entryZ, 1, false, difficulty)) {
                         continue;
                     }
+                    if (Math.hypot(entryX - prev.x(), entryZ - prev.z()) < prev.halfRadius() + 2.5) {
+                        continue;
+                    }
+                    if (collidesWithEarlierNodes(nodes, cx, landingY, cz, 2)
+                            || collidesWithEarlierNodes(nodes, entryX, landingY, entryZ, 2, nodes.size() - 1)) {
+                        continue;
+                    }
                 } else {
                     if (!withinPlayableReach(prev, cx, landingY, cz, radius, afterSlime, difficulty)) {
                         continue;
                     }
-                }
-                if (collidesWithEarlierNodes(nodes, cx, landingY, cz, radius)) {
-                    continue;
+                    if (collidesWithEarlierNodes(nodes, cx, landingY, cz, radius)) {
+                        continue;
+                    }
                 }
                 bestX = cx;
                 bestZ = cz;
@@ -396,8 +427,20 @@ public final class SkyParkourCourse {
                     safeDist = prev.halfRadius() + 1 + 1.0 + 2.2 + 2.0;
                 }
                 double fallbackYaw = afterSlime ? incomingYaw : baseHeading;
-                bestX = (int) Math.round(prev.x() + Math.cos(fallbackYaw) * safeDist);
-                bestZ = (int) Math.round(prev.z() + Math.sin(fallbackYaw) * safeDist);
+                double[] offsets = {0.0, 0.28, -0.28, 0.56, -0.56};
+                int chosenX = (int) Math.round(prev.x() + Math.cos(fallbackYaw) * safeDist);
+                int chosenZ = (int) Math.round(prev.z() + Math.sin(fallbackYaw) * safeDist);
+                for (double off : offsets) {
+                    int fx = (int) Math.round(prev.x() + Math.cos(fallbackYaw + off) * safeDist);
+                    int fz = (int) Math.round(prev.z() + Math.sin(fallbackYaw + off) * safeDist);
+                    if (!collidesWithEarlierNodes(nodes, fx, prev.y() + dy, fz, Math.max(2, radius))) {
+                        chosenX = fx;
+                        chosenZ = fz;
+                        break;
+                    }
+                }
+                bestX = chosenX;
+                bestZ = chosenZ;
             }
 
             int dirDx = Integer.compare(bestX, prev.x());
@@ -566,11 +609,18 @@ public final class SkyParkourCourse {
     }
 
     private static boolean collidesWithEarlierNodes(List<StepNode> nodes, int cx, int cy, int cz, int radius) {
-        for (int j = 0; j < nodes.size(); j++) {
+        return collidesWithEarlierNodes(nodes, cx, cy, cz, radius, nodes.size());
+    }
+
+    private static boolean collidesWithEarlierNodes(List<StepNode> nodes, int cx, int cy, int cz, int radius, int limitExclusive) {
+        int limit = Math.min(nodes.size(), limitExclusive);
+        for (int j = 0; j < limit; j++) {
             StepNode other = nodes.get(j);
             double horiz = Math.hypot(cx - other.x(), cz - other.z());
-            int minHoriz = radius + other.halfRadius() + (j == nodes.size() - 1 ? 1 : 6);
-            if (horiz < minHoriz && Math.abs(cy - other.y()) < 9) {
+            boolean immediatePrev = (j == nodes.size() - 1);
+            int minHoriz = radius + other.halfRadius() + (immediatePrev ? 2 : 8);
+            int minVert = immediatePrev ? 9 : 13;
+            if (horiz < minHoriz && Math.abs(cy - other.y()) < minVert) {
                 return true;
             }
         }
@@ -864,9 +914,7 @@ public final class SkyParkourCourse {
             int oz = cz - perpZ * side * 2;
             switch (node.zone()) {
                 case SAKURA_ISLES -> {
-                    if (node.index() % 2 == 0) {
-                        paintFloatingTreeOutcrop(cells, protectedHeadroom, cx + perpX * side * 7, cy, cz + perpZ * side * 7, perpX * side, perpZ * side, 5, ZoneTheme.SAKURA_ISLES, pal, wave, seed + wave);
-                    } else {
+                    if (node.index() % 2 != 0) {
                         placeGroundPlant(cells, protectedHeadroom, rx, cy + 1, rz, "minecraft:pink_petals", wave);
                         placeBambooStalk(cells, protectedHeadroom, ox, cy + 1, oz, 3, wave);
                     }
@@ -881,9 +929,7 @@ public final class SkyParkourCourse {
                     putSafe(cells, protectedHeadroom, ox, cy + 4, oz, "minecraft:smooth_quartz_slab[type=top]", wave, 58);
                 }
                 case EMERALD_CANOPY -> {
-                    if (node.index() % 2 == 0) {
-                        paintFloatingTreeOutcrop(cells, protectedHeadroom, cx + perpX * side * 7, cy, cz + perpZ * side * 7, perpX * side, perpZ * side, 5, ZoneTheme.EMERALD_CANOPY, pal, wave, seed + wave);
-                    } else {
+                    if (node.index() % 2 != 0) {
                         placeGroundPlant(cells, protectedHeadroom, rx, cy + 1, rz, "minecraft:flowering_azalea", wave);
                     }
                     putSafe(cells, protectedHeadroom, ox, cy - 1, oz, "minecraft:moss_block", wave, 52);
@@ -1177,6 +1223,8 @@ public final class SkyParkourCourse {
     private static void paintFloatingTreeOutcrop(
             Map<Long, CellValue> cells,
             Set<Long> protectedHeadroom,
+            List<StepNode> steps,
+            List<int[]> decorFootprints,
             int tx,
             int deckY,
             int tz,
@@ -1188,6 +1236,17 @@ public final class SkyParkourCourse {
             int wave,
             long seed
     ) {
+        int rad = 4;
+        for (StepNode s : steps) {
+            if (Math.hypot(tx - s.x(), tz - s.z()) < s.halfRadius() + rad + 2.5 && Math.abs(deckY - s.y()) < 10) {
+                return;
+            }
+        }
+        for (int[] f : decorFootprints) {
+            if (Math.hypot(tx - f[0], tz - f[2]) < rad + f[3] + 3 && Math.abs(deckY - f[1]) < 14) {
+                return;
+            }
+        }
         Map<Long, CellValue> staging = new LinkedHashMap<>();
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
@@ -1196,7 +1255,9 @@ public final class SkyParkourCourse {
         }
         paintOrganicCliffHull(staging, tx, deckY, tz, 1, 4, zone, pal, wave, seed);
         stageSculptedGiantTree(staging, tx, deckY + 1, tz, leanX, leanZ, height, zone, wave, seed);
-        tryCommitIntact(cells, protectedHeadroom, staging);
+        if (tryCommitIntact(cells, protectedHeadroom, staging)) {
+            decorFootprints.add(new int[]{tx, deckY, tz, rad});
+        }
     }
 
     private static void paintSculptedGiantTree(
@@ -1406,6 +1467,7 @@ public final class SkyParkourCourse {
             ZonePalette pal,
             int wave
     ) {
+        Map<Long, CellValue> staging = new LinkedHashMap<>();
         int cx = node.x(), cy = node.y(), cz = node.z();
         boolean alongX = Math.abs(node.dirDz()) >= Math.abs(node.dirDx());
         int arcBase = cy + 6;
@@ -1422,10 +1484,11 @@ public final class SkyParkourCourse {
                     case EMERALD_CANOPY -> v >= 4 ? "minecraft:flowering_azalea_leaves[persistent=true]" : "minecraft:azalea_leaves[persistent=true]";
                     case CELESTIAL_CITADEL -> ((u + v) & 1) == 0 ? "minecraft:amethyst_block" : "minecraft:magenta_stained_glass";
                 };
-                putSafe(cells, protectedHeadroom, rx, ry, rz, spec, wave, 56);
+                putKey(staging, packPos(rx, ry, rz), spec, wave, 56);
             }
         }
-        putSafe(cells, protectedHeadroom, cx, arcBase + 6, cz, pal.lightBlock(), wave, 58);
+        putKey(staging, packPos(cx, arcBase + 6, cz), pal.lightBlock(), wave, 58);
+        tryCommitIntact(cells, protectedHeadroom, staging);
     }
 
     private static void paintEdgeWaterfall(
@@ -1460,6 +1523,7 @@ public final class SkyParkourCourse {
             Set<Long> protectedHeadroom,
             List<HypeConfig.Pos3> waterfallSources,
             List<StepNode> steps,
+            List<int[]> decorFootprints,
             StepNode node,
             ZonePalette pal,
             int sideSign,
@@ -1471,28 +1535,52 @@ public final class SkyParkourCourse {
         if (len < 0.1) len = 1.0;
         double px = -node.dirDz() / len;
         double pz = node.dirDx() / len;
-        int dist = 18 + rng.nextInt(10);
-        int bx = (int) Math.round(node.x() + px * dist * sideSign);
-        int bz = (int) Math.round(node.z() + pz * dist * sideSign);
+        int baseDist = 18 + rng.nextInt(10);
         int by = node.y() + 1 + rng.nextInt(8);
-
         int rad = 4 + (node.index() % 2); // 9x9 to 11x11 giant floating mountain terrace
-        // Keep wide clearance from EVERY walkable parkour island & jump midpoint corridor
-        for (int k = 0; k < steps.size(); k++) {
-            StepNode other = steps.get(k);
-            if (Math.hypot(bx - other.x(), bz - other.z()) < other.halfRadius() + rad + 6.5
-                    && Math.abs(by - other.y()) < 14) {
-                return;
-            }
-            if (k + 1 < steps.size()) {
-                StepNode next = steps.get(k + 1);
-                double mx = (other.x() + next.x()) * 0.5;
-                double mz = (other.z() + next.z()) * 0.5;
-                double my = (other.y() + next.y()) * 0.5;
-                if (Math.hypot(bx - mx, bz - mz) < rad + 7.5 && Math.abs(by - my) < 14) {
-                    return;
+
+        int bx = 0;
+        int bz = 0;
+        boolean foundClearSpot = false;
+        for (int distOff : new int[]{0, 7}) {
+            int candX = (int) Math.round(node.x() + px * (baseDist + distOff) * sideSign);
+            int candZ = (int) Math.round(node.z() + pz * (baseDist + distOff) * sideSign);
+            boolean clear = true;
+            for (int k = 0; k < steps.size(); k++) {
+                StepNode other = steps.get(k);
+                if (Math.hypot(candX - other.x(), candZ - other.z()) < other.halfRadius() + rad + 6.5
+                        && Math.abs(by - other.y()) < 14) {
+                    clear = false;
+                    break;
+                }
+                if (k + 1 < steps.size()) {
+                    StepNode next = steps.get(k + 1);
+                    double mx = (other.x() + next.x()) * 0.5;
+                    double mz = (other.z() + next.z()) * 0.5;
+                    double my = (other.y() + next.y()) * 0.5;
+                    if (Math.hypot(candX - mx, candZ - mz) < rad + 7.5 && Math.abs(by - my) < 14) {
+                        clear = false;
+                        break;
+                    }
                 }
             }
+            if (clear) {
+                for (int[] f : decorFootprints) {
+                    if (Math.hypot(candX - f[0], candZ - f[2]) < rad + f[3] + 4 && Math.abs(by - f[1]) < 16) {
+                        clear = false;
+                        break;
+                    }
+                }
+            }
+            if (clear) {
+                bx = candX;
+                bz = candZ;
+                foundClearSpot = true;
+                break;
+            }
+        }
+        if (!foundClearSpot) {
+            return;
         }
 
         // Stage entire background island + monument all-or-nothing so headroom never slices pagodas, temples, trees, or crystals
@@ -1537,6 +1625,7 @@ public final class SkyParkourCourse {
         }
 
         if (tryCommitIntact(cells, protectedHeadroom, staging)) {
+            decorFootprints.add(new int[]{bx, by, bz, rad});
             waterfallSources.addAll(stagedWaterfalls);
         }
     }
@@ -1662,11 +1751,7 @@ public final class SkyParkourCourse {
             Map<Long, CellValue> staging
     ) {
         for (long k : staging.keySet()) {
-            if (protectedHeadroom.contains(k)) {
-                return false;
-            }
-            CellValue existing = cells.get(k);
-            if (existing != null && existing.priority() >= 85) {
+            if (protectedHeadroom.contains(k) || cells.containsKey(k)) {
                 return false;
             }
         }
