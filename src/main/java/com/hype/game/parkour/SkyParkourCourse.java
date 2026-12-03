@@ -803,9 +803,9 @@ public final class SkyParkourCourse {
                 paintEdgeWaterfall(cells, protectedHeadroom, waterfallSources, cx, cy, cz, archAlongX ? -4 : 0, archAlongX ? 0 : -4, pal, wave);
             }
             case EMERALD_CANOPY -> {
-                // Twin Giant Living Emerald Canopy Trees arching cleanly above + cascading spring waterfall
-                paintSculptedGiantTree(cells, protectedHeadroom, cx - 3, cy + 1, cz - 3, 1, 1, 7, ZoneTheme.EMERALD_CANOPY, wave, seed + wave);
-                paintSculptedGiantTree(cells, protectedHeadroom, cx + 3, cy + 1, cz + 3, -1, -1, 7, ZoneTheme.EMERALD_CANOPY, wave, seed + wave + 31);
+                // Twin Giant Living Emerald Canopy Trees leaning outward + cascading spring waterfall
+                paintSculptedGiantTree(cells, protectedHeadroom, cx - 4, cy + 1, cz - 4, -1, -1, 7, ZoneTheme.EMERALD_CANOPY, wave, seed + wave);
+                paintSculptedGiantTree(cells, protectedHeadroom, cx + 4, cy + 1, cz + 4, 1, 1, 7, ZoneTheme.EMERALD_CANOPY, wave, seed + wave + 31);
                 paintEdgeWaterfall(cells, protectedHeadroom, waterfallSources, cx, cy, cz, archAlongX ? 4 : 0, archAlongX ? 0 : 4, pal, wave);
             }
             case CELESTIAL_CITADEL -> {
@@ -814,7 +814,7 @@ public final class SkyParkourCourse {
             }
             case SAKURA_ISLES -> {
                 paintDoubleToriiGate(cells, protectedHeadroom, cx, cy, cz, archAlongX, wave);
-                paintSculptedGiantTree(cells, protectedHeadroom, cx - 3, cy + 1, cz - 3, 1, 1, 6, ZoneTheme.SAKURA_ISLES, wave, seed + wave);
+                paintSculptedGiantTree(cells, protectedHeadroom, cx - 4, cy + 1, cz - 4, -1, -1, 6, ZoneTheme.SAKURA_ISLES, wave, seed + wave);
             }
         }
     }
@@ -865,7 +865,7 @@ public final class SkyParkourCourse {
             switch (node.zone()) {
                 case SAKURA_ISLES -> {
                     if (node.index() % 2 == 0) {
-                        paintSculptedGiantTree(cells, protectedHeadroom, cx + perpX * side * 3, cy + 1, cz + perpZ * side * 3, -perpX * side, -perpZ * side, 5, ZoneTheme.SAKURA_ISLES, wave, seed + wave);
+                        paintFloatingTreeOutcrop(cells, protectedHeadroom, cx + perpX * side * 7, cy, cz + perpZ * side * 7, perpX * side, perpZ * side, 5, ZoneTheme.SAKURA_ISLES, pal, wave, seed + wave);
                     } else {
                         placeGroundPlant(cells, protectedHeadroom, rx, cy + 1, rz, "minecraft:pink_petals", wave);
                         placeBambooStalk(cells, protectedHeadroom, ox, cy + 1, oz, 3, wave);
@@ -882,7 +882,7 @@ public final class SkyParkourCourse {
                 }
                 case EMERALD_CANOPY -> {
                     if (node.index() % 2 == 0) {
-                        paintSculptedGiantTree(cells, protectedHeadroom, cx + perpX * side * 3, cy + 1, cz + perpZ * side * 3, -perpX * side, -perpZ * side, 5, ZoneTheme.EMERALD_CANOPY, wave, seed + wave);
+                        paintFloatingTreeOutcrop(cells, protectedHeadroom, cx + perpX * side * 7, cy, cz + perpZ * side * 7, perpX * side, perpZ * side, 5, ZoneTheme.EMERALD_CANOPY, pal, wave, seed + wave);
                     } else {
                         placeGroundPlant(cells, protectedHeadroom, rx, cy + 1, rz, "minecraft:flowering_azalea", wave);
                     }
@@ -1174,9 +1174,51 @@ public final class SkyParkourCourse {
         putForce(cells, cx, spireBase - 3, cz, pal.hangingFixture(), wave, 72);
     }
 
+    private static void paintFloatingTreeOutcrop(
+            Map<Long, CellValue> cells,
+            Set<Long> protectedHeadroom,
+            int tx,
+            int deckY,
+            int tz,
+            int leanX,
+            int leanZ,
+            int height,
+            ZoneTheme zone,
+            ZonePalette pal,
+            int wave,
+            long seed
+    ) {
+        Map<Long, CellValue> staging = new LinkedHashMap<>();
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                putForce(staging, tx + dx, deckY, tz + dz, "minecraft:moss_block", wave, 58);
+            }
+        }
+        paintOrganicCliffHull(staging, tx, deckY, tz, 1, 4, zone, pal, wave, seed);
+        stageSculptedGiantTree(staging, tx, deckY + 1, tz, leanX, leanZ, height, zone, wave, seed);
+        tryCommitIntact(cells, protectedHeadroom, staging);
+    }
+
     private static void paintSculptedGiantTree(
             Map<Long, CellValue> cells,
             Set<Long> protectedHeadroom,
+            int tx,
+            int baseY,
+            int tz,
+            int leanX,
+            int leanZ,
+            int height,
+            ZoneTheme zone,
+            int wave,
+            long seed
+    ) {
+        Map<Long, CellValue> staging = new LinkedHashMap<>();
+        stageSculptedGiantTree(staging, tx, baseY, tz, leanX, leanZ, height, zone, wave, seed);
+        tryCommitIntact(cells, protectedHeadroom, staging);
+    }
+
+    private static void stageSculptedGiantTree(
+            Map<Long, CellValue> staging,
             int tx,
             int baseY,
             int tz,
@@ -1197,9 +1239,9 @@ public final class SkyParkourCourse {
                 : "minecraft:flowering_azalea_leaves[persistent=true]";
 
         // Ground root mound
-        putSafe(cells, protectedHeadroom, tx, baseY - 1, tz, "minecraft:moss_block", wave, 58);
+        putKey(staging, packPos(tx, baseY - 1, tz), "minecraft:moss_block", wave, 58);
         for (int[] d : new int[][]{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) {
-            putSafe(cells, protectedHeadroom, tx + d[0], baseY, tz + d[1], bark, wave, 52);
+            putKey(staging, packPos(tx + d[0], baseY, tz + d[1]), bark, wave, 52);
         }
 
         // Curved ascending trunk
@@ -1212,22 +1254,21 @@ public final class SkyParkourCourse {
             if (dy == (height * 3) / 4) {
                 curZ += Integer.signum(leanZ);
             }
-            putSafe(cells, protectedHeadroom, curX, baseY + dy, curZ, dy % 3 == 0 ? bark : log, wave, 54);
+            putKey(staging, packPos(curX, baseY + dy, curZ), dy % 3 == 0 ? bark : log, wave, 54);
         }
 
         // Primary billowing crown + offset secondary branch canopy for natural asymmetry
         int crownY = baseY + height - 1;
-        paintTreeCanopyCluster(cells, protectedHeadroom, curX, crownY, curZ, 3, leafA, leafB, wave, seed);
-        paintTreeCanopyCluster(cells, protectedHeadroom, curX - leanX * 2, crownY - 1, curZ - leanZ * 2, 2, leafA, leafB, wave, seed + 9);
+        stageTreeCanopyCluster(staging, curX, crownY, curZ, 3, leafA, leafB, wave, seed);
+        stageTreeCanopyCluster(staging, curX - leanX * 2, crownY - 1, curZ - leanZ * 2, 2, leafA, leafB, wave, seed + 9);
 
         // Glowing warm lantern hanging delicately beneath canopy
-        putSafe(cells, protectedHeadroom, curX + 1, crownY - 2, curZ, "minecraft:chain", wave, 44);
-        putSafe(cells, protectedHeadroom, curX + 1, crownY - 3, curZ, "minecraft:lantern[hanging=true]", wave, 44);
+        putKey(staging, packPos(curX + 1, crownY - 2, curZ), "minecraft:chain", wave, 44);
+        putKey(staging, packPos(curX + 1, crownY - 3, curZ), "minecraft:lantern[hanging=true]", wave, 44);
     }
 
-    private static void paintTreeCanopyCluster(
-            Map<Long, CellValue> cells,
-            Set<Long> protectedHeadroom,
+    private static void stageTreeCanopyCluster(
+            Map<Long, CellValue> staging,
             int cx,
             int cy,
             int cz,
@@ -1246,13 +1287,13 @@ public final class SkyParkourCourse {
                     int h = coordHash(cx + dx, cy + dy, cz + dz, seed);
                     if (d > rad - 0.3 && (h & 3) == 0) continue;
                     String mat = ((h & 7) == 0) ? leafAccent : leafPrimary;
-                    putSafe(cells, protectedHeadroom, cx + dx, cy + dy, cz + dz, mat, wave, 46);
+                    putKey(staging, packPos(cx + dx, cy + dy, cz + dz), mat, wave, 46);
                 }
             }
         }
         // Soft inner glow inside big canopy
         if (maxR >= 3) {
-            putSafe(cells, protectedHeadroom, cx, cy, cz, "minecraft:shroomlight", wave, 48);
+            putKey(staging, packPos(cx, cy, cz), "minecraft:shroomlight", wave, 48);
         }
     }
 
@@ -1430,20 +1471,34 @@ public final class SkyParkourCourse {
         if (len < 0.1) len = 1.0;
         double px = -node.dirDz() / len;
         double pz = node.dirDx() / len;
-        int dist = 15 + rng.nextInt(10);
+        int dist = 18 + rng.nextInt(10);
         int bx = (int) Math.round(node.x() + px * dist * sideSign);
         int bz = (int) Math.round(node.z() + pz * dist * sideSign);
         int by = node.y() + 1 + rng.nextInt(8);
 
-        // Keep wide clearance from EVERY walkable parkour island & flight lane
-        for (StepNode other : steps) {
-            if (Math.hypot(bx - other.x(), bz - other.z()) < other.halfRadius() + 9.0
-                    && Math.abs(by - other.y()) < 11) {
+        int rad = 4 + (node.index() % 2); // 9x9 to 11x11 giant floating mountain terrace
+        // Keep wide clearance from EVERY walkable parkour island & jump midpoint corridor
+        for (int k = 0; k < steps.size(); k++) {
+            StepNode other = steps.get(k);
+            if (Math.hypot(bx - other.x(), bz - other.z()) < other.halfRadius() + rad + 6.5
+                    && Math.abs(by - other.y()) < 14) {
                 return;
+            }
+            if (k + 1 < steps.size()) {
+                StepNode next = steps.get(k + 1);
+                double mx = (other.x() + next.x()) * 0.5;
+                double mz = (other.z() + next.z()) * 0.5;
+                double my = (other.y() + next.y()) * 0.5;
+                if (Math.hypot(bx - mx, bz - mz) < rad + 7.5 && Math.abs(by - my) < 14) {
+                    return;
+                }
             }
         }
 
-        int rad = 4 + (node.index() % 2); // 9x9 to 11x11 giant floating mountain terrace
+        // Stage entire background island + monument all-or-nothing so headroom never slices pagodas, temples, trees, or crystals
+        Map<Long, CellValue> staging = new LinkedHashMap<>();
+        List<HypeConfig.Pos3> stagedWaterfalls = new ArrayList<>();
+
         for (int dx = -rad; dx <= rad; dx++) {
             for (int dz = -rad; dz <= rad; dz++) {
                 double r = Math.hypot(dx, dz);
@@ -1451,40 +1506,43 @@ public final class SkyParkourCourse {
                 int h = coordHash(bx + dx, by, bz + dz, seed);
                 String top = (r > rad - 0.8) ? pal.collarTrim()
                         : ((h & 3) == 0 ? pal.deckAccent() : pal.deckPrimary());
-                putSafe(cells, protectedHeadroom, bx + dx, by, bz + dz, top, wave, 36);
+                putKey(staging, packPos(bx + dx, by, bz + dz), top, wave, 36);
             }
         }
-        paintOrganicCliffHull(cells, bx, by, bz, rad, 8 + (rad - 4) * 2, node.zone(), pal, wave, seed + bx);
+        paintOrganicCliffHull(staging, bx, by, bz, rad, 8 + (rad - 4) * 2, node.zone(), pal, wave, seed + bx);
 
         switch (node.zone()) {
             case SAKURA_ISLES -> {
                 if ((node.index() & 1) == 0) {
-                    paintMiniJapanesePagoda(cells, protectedHeadroom, bx, by + 1, bz, wave);
+                    stageMiniJapanesePagoda(staging, bx, by + 1, bz, wave);
                 } else {
-                    paintSculptedGiantTree(cells, protectedHeadroom, bx, by + 1, bz, sideSign, 1, 7, ZoneTheme.SAKURA_ISLES, wave, seed + bx);
+                    stageSculptedGiantTree(staging, bx, by + 1, bz, sideSign, 1, 7, ZoneTheme.SAKURA_ISLES, wave, seed + bx);
                 }
-                paintCloudShelf(cells, protectedHeadroom, bx + sideSign * 3, by - 6, bz, "minecraft:pink_stained_glass", wave);
+                stageCloudShelf(staging, bx + sideSign * 3, by - 6, bz, "minecraft:pink_stained_glass", wave);
             }
             case QUARTZ_WATERFALL -> {
-                paintMiniTempleRuins(cells, protectedHeadroom, bx, by + 1, bz, pal, wave);
-                paintEdgeWaterfall(cells, protectedHeadroom, waterfallSources, bx, by, bz, -sideSign * rad, 0, pal, wave);
-                paintCloudShelf(cells, protectedHeadroom, bx - sideSign * 2, by - 7, bz, "minecraft:white_stained_glass", wave);
+                stageMiniTempleRuins(staging, bx, by + 1, bz, pal, wave);
+                paintEdgeWaterfall(staging, protectedHeadroom, stagedWaterfalls, bx, by, bz, -sideSign * rad, 0, pal, wave);
+                stageCloudShelf(staging, bx - sideSign * 2, by - 7, bz, "minecraft:white_stained_glass", wave);
             }
             case EMERALD_CANOPY -> {
-                paintSculptedGiantTree(cells, protectedHeadroom, bx, by + 1, bz, -sideSign, 1, 9, ZoneTheme.EMERALD_CANOPY, wave, seed + bx);
-                paintEdgeWaterfall(cells, protectedHeadroom, waterfallSources, bx, by, bz, -sideSign * rad, 0, pal, wave);
-                paintCloudShelf(cells, protectedHeadroom, bx + sideSign * 2, by - 6, bz, "minecraft:white_stained_glass", wave);
+                stageSculptedGiantTree(staging, bx, by + 1, bz, -sideSign, 1, 9, ZoneTheme.EMERALD_CANOPY, wave, seed + bx);
+                paintEdgeWaterfall(staging, protectedHeadroom, stagedWaterfalls, bx, by, bz, -sideSign * rad, 0, pal, wave);
+                stageCloudShelf(staging, bx + sideSign * 2, by - 6, bz, "minecraft:white_stained_glass", wave);
             }
             case CELESTIAL_CITADEL -> {
-                paintCrystalNeedleCluster(cells, protectedHeadroom, bx, by + 1, bz, wave);
-                paintCloudShelf(cells, protectedHeadroom, bx + sideSign * 3, by - 5, bz, "minecraft:purple_stained_glass", wave);
+                stageCrystalNeedleCluster(staging, bx, by + 1, bz, wave);
+                stageCloudShelf(staging, bx + sideSign * 3, by - 5, bz, "minecraft:purple_stained_glass", wave);
             }
+        }
+
+        if (tryCommitIntact(cells, protectedHeadroom, staging)) {
+            waterfallSources.addAll(stagedWaterfalls);
         }
     }
 
-    private static void paintMiniJapanesePagoda(
-            Map<Long, CellValue> cells,
-            Set<Long> protectedHeadroom,
+    private static void stageMiniJapanesePagoda(
+            Map<Long, CellValue> staging,
             int cx,
             int baseY,
             int cz,
@@ -1496,9 +1554,9 @@ public final class SkyParkourCourse {
                 boolean corner = Math.abs(dx) == 2 && Math.abs(dz) == 2;
                 boolean wall = Math.abs(dx) == 2 || Math.abs(dz) == 2;
                 if (wall) {
-                    putSafe(cells, protectedHeadroom, cx + dx, baseY, cz + dz,
+                    putKey(staging, packPos(cx + dx, baseY, cz + dz),
                             corner ? "minecraft:red_nether_bricks" : "minecraft:cherry_planks", wave, 38);
-                    putSafe(cells, protectedHeadroom, cx + dx, baseY + 1, cz + dz,
+                    putKey(staging, packPos(cx + dx, baseY + 1, cz + dz),
                             corner ? "minecraft:red_nether_bricks" : "minecraft:ochre_froglight", wave, 38);
                 }
             }
@@ -1507,29 +1565,28 @@ public final class SkyParkourCourse {
         for (int dx = -3; dx <= 3; dx++) {
             for (int dz = -3; dz <= 3; dz++) {
                 boolean outer = Math.abs(dx) == 3 || Math.abs(dz) == 3;
-                putSafe(cells, protectedHeadroom, cx + dx, baseY + 2, cz + dz,
+                putKey(staging, packPos(cx + dx, baseY + 2, cz + dz),
                         outer ? "minecraft:red_nether_brick_slab[type=top]" : "minecraft:polished_blackstone", wave, 39);
             }
         }
         // Tier 2 smaller shrine + spire finial
         for (int dx = -1; dx <= 1; dx++) {
             for (int dz = -1; dz <= 1; dz++) {
-                putSafe(cells, protectedHeadroom, cx + dx, baseY + 3, cz + dz,
+                putKey(staging, packPos(cx + dx, baseY + 3, cz + dz),
                         (Math.abs(dx) == 1 && Math.abs(dz) == 1) ? "minecraft:red_nether_bricks" : "minecraft:ochre_froglight", wave, 39);
-                putSafe(cells, protectedHeadroom, cx + dx, baseY + 4, cz + dz, "minecraft:polished_blackstone", wave, 39);
+                putKey(staging, packPos(cx + dx, baseY + 4, cz + dz), "minecraft:polished_blackstone", wave, 39);
             }
         }
         for (int d = -2; d <= 2; d++) {
-            putSafe(cells, protectedHeadroom, cx + d, baseY + 4, cz - 2, "minecraft:polished_blackstone_slab[type=top]", wave, 39);
-            putSafe(cells, protectedHeadroom, cx + d, baseY + 4, cz + 2, "minecraft:polished_blackstone_slab[type=top]", wave, 39);
+            putKey(staging, packPos(cx + d, baseY + 4, cz - 2), "minecraft:polished_blackstone_slab[type=top]", wave, 39);
+            putKey(staging, packPos(cx + d, baseY + 4, cz + 2), "minecraft:polished_blackstone_slab[type=top]", wave, 39);
         }
-        putSafe(cells, protectedHeadroom, cx, baseY + 5, cz, "minecraft:gold_block", wave, 40);
-        putSafe(cells, protectedHeadroom, cx, baseY + 6, cz, "minecraft:end_rod[facing=up]", wave, 40);
+        putKey(staging, packPos(cx, baseY + 5, cz), "minecraft:gold_block", wave, 40);
+        putKey(staging, packPos(cx, baseY + 6, cz), "minecraft:end_rod[facing=up]", wave, 40);
     }
 
-    private static void paintMiniTempleRuins(
-            Map<Long, CellValue> cells,
-            Set<Long> protectedHeadroom,
+    private static void stageMiniTempleRuins(
+            Map<Long, CellValue> staging,
             int cx,
             int baseY,
             int cz,
@@ -1539,21 +1596,20 @@ public final class SkyParkourCourse {
         for (int[] p : new int[][]{{-2, -2}, {2, -2}, {-2, 2}, {2, 2}}) {
             int h = (p[0] > 0 && p[1] > 0) ? 3 : 5;
             for (int dy = 0; dy < h; dy++) {
-                putSafe(cells, protectedHeadroom, cx + p[0], baseY + dy, cz + p[1], "minecraft:quartz_pillar", wave, 38);
+                putKey(staging, packPos(cx + p[0], baseY + dy, cz + p[1]), "minecraft:quartz_pillar", wave, 38);
             }
             if (h == 5) {
-                putSafe(cells, protectedHeadroom, cx + p[0], baseY + h, cz + p[1], "minecraft:sea_lantern", wave, 38);
+                putKey(staging, packPos(cx + p[0], baseY + h, cz + p[1]), "minecraft:sea_lantern", wave, 38);
             }
         }
         for (int dx = -2; dx <= 2; dx++) {
-            putSafe(cells, protectedHeadroom, cx + dx, baseY + 5, cz - 2, pal.deckSlabTop(), wave, 39);
+            putKey(staging, packPos(cx + dx, baseY + 5, cz - 2), pal.deckSlabTop(), wave, 39);
         }
-        putSafe(cells, protectedHeadroom, cx, baseY + 1, cz, "minecraft:gold_block", wave, 39);
+        putKey(staging, packPos(cx, baseY + 1, cz), "minecraft:gold_block", wave, 39);
     }
 
-    private static void paintCrystalNeedleCluster(
-            Map<Long, CellValue> cells,
-            Set<Long> protectedHeadroom,
+    private static void stageCrystalNeedleCluster(
+            Map<Long, CellValue> staging,
             int cx,
             int baseY,
             int cz,
@@ -1564,24 +1620,23 @@ public final class SkyParkourCourse {
             String mat = (dy < 3) ? "minecraft:crying_obsidian"
                     : (dy < 6 ? "minecraft:amethyst_block"
                     : (dy < 8 ? "minecraft:magenta_stained_glass" : "minecraft:pearlescent_froglight"));
-            putSafe(cells, protectedHeadroom, cx, baseY + dy, cz, mat, wave, 40);
+            putKey(staging, packPos(cx, baseY + dy, cz), mat, wave, 40);
             if (dy < 5) {
-                putSafe(cells, protectedHeadroom, cx + 1, baseY + dy, cz, "minecraft:amethyst_block", wave, 39);
-                putSafe(cells, protectedHeadroom, cx - 1, baseY + dy, cz, "minecraft:purple_stained_glass", wave, 39);
+                putKey(staging, packPos(cx + 1, baseY + dy, cz), "minecraft:amethyst_block", wave, 39);
+                putKey(staging, packPos(cx - 1, baseY + dy, cz), "minecraft:purple_stained_glass", wave, 39);
             }
         }
-        putSafe(cells, protectedHeadroom, cx, baseY + 9, cz, "minecraft:amethyst_cluster[facing=up]", wave, 41);
+        putKey(staging, packPos(cx, baseY + 9, cz), "minecraft:amethyst_cluster[facing=up]", wave, 41);
         for (int[] off : new int[][]{{2, 1}, {-2, -1}}) {
             for (int dy = 0; dy < 5; dy++) {
-                putSafe(cells, protectedHeadroom, cx + off[0] + (dy / 2) * Integer.signum(off[0]), baseY + dy, cz + off[1],
+                putKey(staging, packPos(cx + off[0] + (dy / 2) * Integer.signum(off[0]), baseY + dy, cz + off[1]),
                         dy == 4 ? "minecraft:amethyst_cluster[facing=up]" : "minecraft:amethyst_block", wave, 39);
             }
         }
     }
 
-    private static void paintCloudShelf(
-            Map<Long, CellValue> cells,
-            Set<Long> protectedHeadroom,
+    private static void stageCloudShelf(
+            Map<Long, CellValue> staging,
             int cx,
             int cy,
             int cz,
@@ -1592,13 +1647,34 @@ public final class SkyParkourCourse {
             for (int dz = -2; dz <= 2; dz++) {
                 if (Math.abs(dx) == 3 && Math.abs(dz) >= 1) continue;
                 int dy = (Math.abs(dx) <= 1 && dz == 0) ? 1 : 0;
-                putSafe(cells, protectedHeadroom, cx + dx, cy + dy, cz + dz,
+                putKey(staging, packPos(cx + dx, cy + dy, cz + dz),
                         ((dx + dz) & 1) == 0 ? tintGlass : "minecraft:snow_block", wave, 26);
                 if (dy == 1) {
-                    putSafe(cells, protectedHeadroom, cx + dx, cy, cz + dz, "minecraft:snow_block", wave, 26);
+                    putKey(staging, packPos(cx + dx, cy, cz + dz), "minecraft:snow_block", wave, 26);
                 }
             }
         }
+    }
+
+    private static boolean tryCommitIntact(
+            Map<Long, CellValue> cells,
+            Set<Long> protectedHeadroom,
+            Map<Long, CellValue> staging
+    ) {
+        for (long k : staging.keySet()) {
+            if (protectedHeadroom.contains(k)) {
+                return false;
+            }
+            CellValue existing = cells.get(k);
+            if (existing != null && existing.priority() >= 85) {
+                return false;
+            }
+        }
+        for (Map.Entry<Long, CellValue> e : staging.entrySet()) {
+            CellValue v = e.getValue();
+            putKey(cells, e.getKey(), v.spec(), v.waveOrder(), v.priority());
+        }
+        return true;
     }
 
     // =========================================================================
