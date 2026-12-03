@@ -10,6 +10,7 @@ import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.Drawable;
 import net.minecraft.client.gui.Element;
 import net.minecraft.client.gui.Selectable;
+import net.minecraft.client.gui.screen.Screen;
 import net.minecraft.client.gui.screen.narration.NarrationMessageBuilder;
 import net.minecraft.client.gui.screen.world.CreateWorldScreen;
 import net.minecraft.client.gui.screen.world.WorldCreator;
@@ -42,6 +43,8 @@ public class HypeWorldCreatorUi {
     private static final Identifier ICON_TNT = Identifier.of("hype", "textures/gui/icons/tnt.png");
     private static final Identifier ICON_FLAG = Identifier.of("hype", "textures/gui/icons/flag.png");
     private static final Identifier ICON_BOLT = Identifier.of("hype", "textures/gui/icons/bolt.png");
+    private static volatile GameModeType pendingPresetMode = null;
+    private static volatile HypeConfig.ParkourMapType pendingPresetParkourType = null;
 
     private final Host host;
     private final WorldCreator worldCreator;
@@ -59,9 +62,28 @@ public class HypeWorldCreatorUi {
     private int cardStartX;
     private int controlsY;
 
+    public static void openWithPreset(MinecraftClient mc, Screen parent, GameModeType mode, HypeConfig.ParkourMapType parkourType) {
+        pendingPresetMode = mode;
+        pendingPresetParkourType = parkourType;
+        if (mc != null) {
+            CreateWorldScreen.create(mc, parent);
+        }
+    }
+
     public HypeWorldCreatorUi(Host host) {
         this.host = host;
         this.worldCreator = host.hype$getWorldCreator();
+        GameModeType presetMode = pendingPresetMode;
+        HypeConfig.ParkourMapType presetParkour = pendingPresetParkourType;
+        pendingPresetMode = null;
+        pendingPresetParkourType = null;
+        if (presetParkour != null) {
+            this.selectedParkourType = presetParkour;
+        }
+        if (presetMode != null) {
+            this.selectedMode = presetMode;
+            this.worldName = defaultNameFor(presetMode);
+        }
     }
 
     public void init(int width, int height, TextRenderer tr) {
@@ -214,6 +236,7 @@ public class HypeWorldCreatorUi {
                 drawable.render(ctx, mouseX, mouseY, delta);
             }
         }
+        HypePixelParticles.tickAndRender(ctx, HypePixelParticles.CHANNEL_UI);
     }
 
     private class ModeCardWidget extends PressableWidget {
