@@ -162,14 +162,19 @@ public class ActivationScreen extends Screen {
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         long nowMs = System.currentTimeMillis();
-        ctx.fill(0, 0, this.width, this.height, 0xFF0C0C11);
-        for (int gx = 0; gx < this.width; gx += 32) {
-            ctx.fill(gx, 26, gx + 1, this.height - 20, 0xFF13131A);
+        // Living pixel-dithered sky + starfield + octagonal security halo
+        HypeUiTheme.drawPixelSkyBands(ctx, 0, 26, this.width, Math.max(40, this.height - 46),
+            new int[]{0xFF0A0B11, 0xFF12131E, HypeUiTheme.bg()});
+        for (int i = 0; i < 34; i++) {
+            int sx = ((i * 199 + 31) * this.width) >> 10;
+            int sy = 28 + (((i * 223 + 41) * Math.max(40, this.height - 54)) >> 10);
+            if (sx >= 4 && sx < this.width - 4 && sy < this.height - 24) {
+                double tw = 0.40 + 0.60 * Math.sin(nowMs / (380.0 + (i % 5) * 140.0) + i * 2.1);
+                int col = HypeUiTheme.withAlpha((i % 6 == 0) ? HypeUiTheme.accentLive() : 0xFFB8C4DA, (float) (0.25 + tw * 0.55));
+                ctx.fill(sx, sy, sx + 1, sy + 1, col);
+            }
         }
-        for (int gy = 26; gy < this.height - 20; gy += 32) {
-            ctx.fill(0, gy, this.width, gy + 1, 0xFF13131A);
-        }
-        int markCol = 0xFF2A2A38;
+        int markCol = HypeUiTheme.border();
         ctx.fill(10, 32, 24, 33, markCol);
         ctx.fill(10, 32, 11, 46, markCol);
         ctx.fill(this.width - 24, 32, this.width - 10, 33, markCol);
@@ -194,6 +199,12 @@ public class ActivationScreen extends Screen {
 
         int[] bounds = computeCardBounds(this.width, this.height);
         int cx = bounds[0], cy = bounds[1], cardW = bounds[2], cardH = bounds[3];
+
+        // Subtle octagonal Ed25519 security aura halo rings around card
+        HypeUiTheme.drawChamferedBorder(ctx, cx - 6, cy - 6, cardW + 12, cardH + 12, 4,
+            HypeUiTheme.withAlpha(HypeUiTheme.accentLive(), 0.22f));
+        HypeUiTheme.drawChamferedBorder(ctx, cx - 12, cy - 12, cardW + 24, cardH + 24, 5,
+            HypeUiTheme.withAlpha(HypeUiTheme.accentWarn(), 0.10f));
 
         HypeUiTheme.drawStudioCard(ctx, cx, cy, cardW, cardH, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentLive(), true);
         ctx.fill(cx + 3, cy + 2, cx + cardW - 2, cy + 52, HypeUiTheme.panel());
@@ -221,7 +232,14 @@ public class ActivationScreen extends Screen {
             boolean checking = LicenseManager.getState() == LicenseManager.LicenseState.CHECKING;
             String trimmed = this.textRenderer.trimToWidth(statusMsg, cardW - (checking ? 62 : 50));
             HypeUiTheme.drawChamferedRect(ctx, cx + 20, cy + 90, cardW - 40, 18, 2, 0xFF16161C);
-            HypeUiTheme.drawChamferedBorder(ctx, cx + 20, cy + 90, cardW - 40, 18, 2, statusColor);
+            if (checking) {
+                HypeUiTheme.drawAnimatedMarqueeBorder(ctx, cx + 20, cy + 90, cardW - 40, 18, nowMs, statusColor);
+                int scanW = Math.max(8, (cardW - 48) / 4);
+                int scanX = cx + 23 + (int) ((nowMs / 18L) % Math.max(8, (cardW - 48) - scanW));
+                ctx.fill(scanX, cy + 106, scanX + scanW, cy + 107, statusColor);
+            } else {
+                HypeUiTheme.drawChamferedBorder(ctx, cx + 20, cy + 90, cardW - 40, 18, 2, statusColor);
+            }
             ctx.fill(cx + 20, cy + 92, cx + 22, cy + 106, statusColor);
             int textX = cx + 26;
             if (checking) {
