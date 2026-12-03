@@ -4,11 +4,16 @@ import com.hype.i18n.HypeText;
 import com.hype.license.LicenseManager;
 import com.hype.live.LiveService;
 import com.hype.live.LiveSessionState;
+import com.mojang.authlib.GameProfile;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.util.SkinTextures;
 import net.minecraft.util.Identifier;
+
+import java.util.Objects;
+import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Renders the player's actual Minecraft skin as a 2.5D pixel-art character
@@ -30,6 +35,9 @@ public final class HypeTitleAvatarStage {
     private int lastBoxY = 0;
     private int lastBoxW = 0;
     private int lastBoxH = 0;
+
+    private UUID cachedProfileId = null;
+    private Supplier<SkinTextures> cachedSkinSupplier = null;
 
     public boolean isHovered(double mouseX, double mouseY) {
         return lastBoxW > 0 && lastBoxH > 0
@@ -67,6 +75,7 @@ public final class HypeTitleAvatarStage {
         int centerX,
         int pedestalBaseY,
         int scale,
+        int maxStageW,
         int modeIdx,
         int modeAccent,
         int mouseX,
@@ -87,7 +96,14 @@ public final class HypeTitleAvatarStage {
                 username = mc.getSession().getUsername();
             }
             if (mc.getSkinProvider() != null && mc.getGameProfile() != null) {
-                skin = mc.getSkinProvider().getSkinTextures(mc.getGameProfile());
+                GameProfile profile = mc.getGameProfile();
+                if (cachedSkinSupplier == null || !Objects.equals(cachedProfileId, profile.getId())) {
+                    cachedProfileId = profile.getId();
+                    cachedSkinSupplier = mc.getSkinProvider().getSkinTexturesSupplier(profile);
+                }
+                if (cachedSkinSupplier != null) {
+                    skin = cachedSkinSupplier.get();
+                }
             }
         }
         Identifier skinTex = skin != null ? skin.texture() : null;
@@ -202,10 +218,10 @@ public final class HypeTitleAvatarStage {
             // Mode-reactive animated held prop in viewer-left (character's right hand)
             renderHeldModeProp(ctx, rArmX - 2, rArmY + torsoH - 2 * scale, scale, modeIdx, modeAccent, now);
 
-            // Admin crown or Pro star sparkles
+            // Admin crown or Pro star sparkles (crown stays centered above cursor-tracking head)
             if (LicenseManager.isAdmin()) {
                 int crownBob = ((now / 420L) & 1L) == 0L ? 0 : -1;
-                HypeUiTheme.drawPixelCrown(ctx, centerX - 3, hy - 8 + crownBob, 0xFFD4A338, 0xFFF8F8FA);
+                HypeUiTheme.drawPixelCrown(ctx, hx + headSize / 2 - 3, hy - 8 + crownBob, 0xFFD4A338, 0xFFF8F8FA);
             } else {
                 HypeUiTheme.drawPixelSparkles(ctx, hx - 6, hy - 6, headSize + 12, 10, now, 2, rimAccent, 0xFFD4A338);
             }
@@ -230,23 +246,25 @@ public final class HypeTitleAvatarStage {
                 : pool[emoteIndex % pool.length];
             int ew = tr.getWidth(emote) + 12;
             int ex = centerX - ew / 2;
-            int ey = pedY - figH - jumpOffset - 22;
+            int ey = Math.max(6, pedY - figH - jumpOffset - 22);
             HypeUiTheme.drawChamferedRect(ctx, ex, ey, ew, 14, 2, 0xF012131B);
             HypeUiTheme.drawChamferedBorder(ctx, ex, ey, ew, 14, 2, clickCombo >= 3 ? 0xFFD4A338 : HypeUiTheme.accentWarn());
             ctx.drawText(tr, emote, ex + 6, ey + 3, HypeUiTheme.textPrimary(), false);
         }
 
-        // Compact floating nameplate directly below pedestal
+        // Compact floating nameplate directly below pedestal, strictly clamped inside stage span
         if (tr != null) {
             boolean admin = LicenseManager.isAdmin();
             String rank = admin ? "ADMIN" : "PRO";
             int rankBg = admin ? 0xFF332614 : 0xFF1A202E;
             int rankBd = admin ? 0xFFD4A338 : rimAccent;
-            String nameTrim = tr.getWidth(username) > 74 ? tr.trimToWidth(username, 68) + ".." : username;
-            int nameW = tr.getWidth(nameTrim);
             int rankW = tr.getWidth(rank) + 10;
             int eqW = isLive ? 14 : 0;
-            int plateW = Math.max(pedW + 10, nameW + rankW + eqW + 20);
+            int maxPlateW = Math.max(76, maxStageW - 8);
+            int maxNameW = Math.min(74, Math.max(18, maxPlateW - rankW - eqW - 18));
+            String nameTrim = tr.getWidth(username) > maxNameW ? tr.trimToWidth(username, Math.max(8, maxNameW - 6)) + ".." : username;
+            int nameW = tr.getWidth(nameTrim);
+            int plateW = Math.min(maxPlateW, Math.max(pedW + 10, nameW + rankW + eqW + 20));
             int px = centerX - plateW / 2;
             int py = pedY + pedH + 4;
             HypeUiTheme.drawChamferedRect(ctx, px, py, plateW, 15, 2, 0xD80E1017);
