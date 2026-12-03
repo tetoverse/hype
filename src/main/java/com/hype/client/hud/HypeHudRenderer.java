@@ -115,7 +115,6 @@ public final class HypeHudRenderer implements HudRenderCallback {
         Map<String, int[]> bounds = renderAllWidgets(ctx, mc.textRenderer, sw, sh, false);
         spawnHudWidgetParticles(bounds);
         renderGiftAlerts(ctx, mc.textRenderer, sw, sh, hud);
-        renderStudioBanner(ctx, mc.textRenderer, sw, sh);
         HypePixelParticles.tickAndRender(ctx, HypePixelParticles.CHANNEL_HUD);
     }
 
@@ -150,6 +149,17 @@ public final class HypeHudRenderer implements HudRenderCallback {
                     HypePixelParticles.Shape.DIAMOND
                 );
             }
+        }
+
+        int[] bannerBox = bounds.get("studio_banner");
+        var activeBanner = live.getActiveBanner();
+        if (bannerBox != null && activeBanner != null && activeBanner.createdAtMs() != seenBannerCreatedMs) {
+            seenBannerCreatedMs = activeBanner.createdAtMs();
+            int accent = activeBanner.accentArgb() == 0 ? HypeUiTheme.accentLive() : activeBanner.accentArgb();
+            int[] pal = new int[]{accent, HypeUiTheme.accentWarn(), 0xFFF8F8FA};
+            double midY = bannerBox[1] + bannerBox[3] * 0.5;
+            HypePixelParticles.spawnBurst(HypePixelParticles.CHANNEL_HUD, bannerBox[0] + 6, midY, 14, pal, 24.0, 68.0, 45.0, 0.9, HypePixelParticles.Shape.STAR);
+            HypePixelParticles.spawnBurst(HypePixelParticles.CHANNEL_HUD, bannerBox[0] + bannerBox[2] - 6, midY, 14, pal, 24.0, 68.0, 45.0, 0.9, HypePixelParticles.Shape.CONFETTI);
         }
 
         if (now - lastEmberSpawnMs >= 160L) {
@@ -239,6 +249,9 @@ public final class HypeHudRenderer implements HudRenderCallback {
             if (!previewMode && "queue_pill".equals(id) && LiveService.get().getActionQueue().getPendingCount() == 0) {
                 continue;
             }
+            if (!previewMode && "studio_banner".equals(id) && LiveService.get().getState().getActiveBanner() == null) {
+                continue;
+            }
 
             WidgetSize base = computeBaseSize(id, cfg, previewMode);
             float scale = Math.max(0.5f, Math.min(2.0f, wl.scale * hud.scaleGlobal));
@@ -301,6 +314,7 @@ public final class HypeHudRenderer implements HudRenderCallback {
                     : Math.max(1, Math.min(hud.leaderboardMaxRows, Math.max(1, count)));
                 yield new WidgetSize(190, 22 + rows * 15);
             }
+            case "studio_banner" -> new WidgetSize(222, 50);
             case "brand_mark" -> new WidgetSize(74, 24);
             default -> new WidgetSize(128, 24);
         };
@@ -348,6 +362,7 @@ public final class HypeHudRenderer implements HudRenderCallback {
                 HypeUiTheme.drawStudioCard(ctx, 0, 0, w, h, bg, border, 0, false);
                 renderLeaderboard(ctx, tr, w, h, live, cfg, previewMode);
             }
+            case "studio_banner" -> renderStudioBannerWidget(ctx, tr, w, h, ((bg >>> 24) & 0xFF) / 255.0f, previewMode, isTr);
             case "brand_mark" -> {
                 boolean isLive = previewMode || live.getStatus() == LiveSessionState.ConnectionStatus.CONNECTED;
                 HypeUiTheme.drawStudioCard(ctx, 0, 0, w, h, bg, border, isLive ? HypeUiTheme.accentLive() : HypeUiTheme.border(), true);
@@ -1246,49 +1261,49 @@ public final class HypeHudRenderer implements HudRenderCallback {
         }
     }
 
-    private void renderStudioBanner(DrawContext ctx, TextRenderer tr, int sw, int sh) {
+    private void renderStudioBannerWidget(DrawContext ctx, TextRenderer tr, int w, int h, float effOpacity, boolean previewMode, boolean isTr) {
         LiveSessionState.StudioBanner banner = LiveService.get().getState().getActiveBanner();
-        if (banner == null || banner.title() == null || banner.title().isBlank()) return;
-
         long now = System.currentTimeMillis();
+        boolean isPreview = false;
+        if (banner == null || banner.title() == null || banner.title().isBlank()) {
+            if (!previewMode) return;
+            isPreview = true;
+            banner = new LiveSessionState.StudioBanner(
+                isTr ? "BÖLGE 2 • KUVARS TAPINAĞI" : "ZONE 2 • QUARTZ TEMPLE",
+                isTr ? "Checkpoint 1/3 • Adım 15/60" : "Checkpoint 1/3 • Step 15/60",
+                isTr ? "YENİ BİYOM • CP #1" : "NEW BIOME • CP #1",
+                0xFF56AED4,
+                now - 500L,
+                now + 2200L
+            );
+        }
+
         long ageMs = Math.max(0L, now - banner.createdAtMs());
         long remMs = Math.max(0L, banner.expiresAtMs() - now);
-        if (remMs == 0L) return;
+        if (!isPreview && remMs == 0L) return;
 
         double tIn = Math.min(1.0, ageMs / 220.0);
         double easeIn = 1.0 - Math.pow(1.0 - tIn, 3);
-        int slideY = (int) Math.round((1.0 - easeIn) * -14.0);
-        float alpha = remMs < 300L ? Math.max(0.05f, remMs / 300.0f) : 1.0f;
+        int slideY = isPreview ? 0 : (int) Math.round((1.0 - easeIn) * -10.0);
+        float exitAlpha = (!isPreview && remMs < 300L) ? Math.max(0.05f, remMs / 300.0f) : 1.0f;
+        float alpha = Math.max(0.05f, effOpacity * exitAlpha);
 
         String rawTitle = banner.title();
         String rawSub = banner.subtitle() == null ? "" : banner.subtitle();
         String rawTag = banner.tag() == null ? "" : banner.tag();
         boolean hasSub = !rawSub.isBlank();
 
-        float titleScale = 1.35f;
-        int rawTitleW = Math.round(tr.getWidth(rawTitle) * titleScale);
-        int rawSubW = hasSub ? tr.getWidth(rawSub) : 0;
         int notch = 9;
-        int maxCardW = Math.max(120, sw - 24);
-        int maxInnerW = Math.max(100, maxCardW - notch * 2);
-        int cardW = Math.min(maxInnerW, Math.max(204, Math.max(rawTitleW, rawSubW) + 40));
-        int cardH = hasSub ? 50 : 40;
-        int x = (sw - cardW) / 2;
-        int y = Math.max(46, sh / 6) + slideY;
+        int maxCardW = Math.max(120, w);
+        int cardW = Math.max(100, maxCardW - notch * 2);
+        int cardH = h;
+        int x = notch;
+        int y = slideY;
 
         int accent = banner.accentArgb() == 0 ? HypeUiTheme.accentLive() : banner.accentArgb();
         int cardBg = HypeUiTheme.withAlpha(HypeUiTheme.bg(), 0.94f * alpha);
-        int ribbonW = cardW + notch * 2;
-        int rx = x - notch;
 
-        if (banner.createdAtMs() != seenBannerCreatedMs) {
-            seenBannerCreatedMs = banner.createdAtMs();
-            int[] pal = new int[]{accent, HypeUiTheme.accentWarn(), 0xFFF8F8FA};
-            HypePixelParticles.spawnBurst(HypePixelParticles.CHANNEL_HUD, rx + 6, y + cardH * 0.5, 14, pal, 24.0, 68.0, 45.0, 0.9, HypePixelParticles.Shape.STAR);
-            HypePixelParticles.spawnBurst(HypePixelParticles.CHANNEL_HUD, rx + ribbonW - 6, y + cardH * 0.5, 14, pal, 24.0, 68.0, 45.0, 0.9, HypePixelParticles.Shape.CONFETTI);
-        }
-
-        HypeUiTheme.drawRibbonBanner(ctx, rx, y, ribbonW, cardH, notch, cardBg, accent, accent);
+        HypeUiTheme.drawRibbonBanner(ctx, 0, y, w, cardH, notch, cardBg, accent, accent);
         HypeUiTheme.drawHeaderSweepGlint(ctx, x + 4, y + 1, cardW - 8, 14, now);
         HypeUiTheme.drawPixelSparkles(ctx, x, y, cardW, cardH, now, 8, accent, 0xFFF4F4F6);
 
@@ -1302,7 +1317,8 @@ public final class HypeHudRenderer implements HudRenderCallback {
             HypeUiTheme.drawPill(ctx, tr, x + 20, y + 3, trim(tr, rawTag, Math.max(24, cardW - 48)), 0xFF1A1A22, accent, accent);
         }
 
-        int maxUnscaledTitleW = Math.max(40, Math.round((cardW - 22) / titleScale));
+        float titleScale = 1.25f;
+        int maxUnscaledTitleW = Math.max(40, Math.round((cardW - 20) / titleScale));
         String shownTitle = trim(tr, rawTitle, maxUnscaledTitleW);
         int centerX = x + cardW / 2;
         ctx.getMatrices().push();
@@ -1312,13 +1328,13 @@ public final class HypeHudRenderer implements HudRenderCallback {
         ctx.getMatrices().pop();
 
         if (hasSub) {
-            String shownSub = trim(tr, rawSub, cardW - 18);
+            String shownSub = trim(tr, rawSub, cardW - 16);
             int swText = tr.getWidth(shownSub);
             ctx.drawText(tr, shownSub, centerX - swText / 2, y + 33, HypeUiTheme.withAlpha(HypeUiTheme.textSecondary(), alpha), false);
         }
 
         long span = Math.max(1L, banner.expiresAtMs() - banner.createdAtMs());
-        double rem = Math.max(0.0, Math.min(1.0, (double) remMs / span));
+        double rem = isPreview ? 0.78 : Math.max(0.0, Math.min(1.0, (double) remMs / span));
         int totalBarW = Math.max(6, cardW - 6);
         int barW = (int) Math.round(totalBarW * rem);
         int barCol = HypeUiTheme.withAlpha(accent, alpha);
