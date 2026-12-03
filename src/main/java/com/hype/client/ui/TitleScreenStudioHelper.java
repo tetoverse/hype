@@ -348,13 +348,21 @@ public final class TitleScreenStudioHelper {
 
     public static void renderPauseHeader(DrawContext ctx, int width, TextRenderer tr) {
         if (!isCustomThemeEnabled() || tr == null) return;
-        boolean live = LiveService.get().getState().getStatus() == LiveSessionState.ConnectionStatus.CONNECTED;
-        String status = live ? HypeText.get("status.connected") : HypeText.get("status.disconnected");
+        long now = System.currentTimeMillis();
+        LiveSessionState liveSt = LiveService.get().getState();
+        boolean live = liveSt.getStatus() == LiveSessionState.ConnectionStatus.CONNECTED;
+        boolean connecting = liveSt.getStatus() == LiveSessionState.ConnectionStatus.CONNECTING;
+        String status = live ? HypeText.get("status.connected")
+            : (connecting ? HypeText.get("status.connecting") : HypeText.get("status.disconnected"));
         GameModeType mode = ConfigManager.get().config().system.activeGameMode;
         String modeTxt = mode != null ? mode.label(HypeText.isTurkish()) : "";
+        String liveStats = live
+            ? (liveSt.getViewers() + " " + HypeText.tr("izl", "live") + " • " + liveSt.getTotalLikes() + " " + HypeText.tr("bğn", "likes"))
+            : "";
 
         int brandW = 44;
-        int contentW = brandW + tr.getWidth(status) + (modeTxt.isEmpty() ? 0 : tr.getWidth(modeTxt) + 18) + 32;
+        int extraW = (live ? 14 + tr.getWidth(liveStats) + 8 : (connecting ? 12 : 0));
+        int contentW = brandW + tr.getWidth(status) + (modeTxt.isEmpty() ? 0 : tr.getWidth(modeTxt) + 18) + extraW + 34;
         int pillW = Math.min(width - 16, contentW);
         int x = 8;
         int y = 8;
@@ -362,19 +370,31 @@ public final class TitleScreenStudioHelper {
             ctx, x, y, pillW, 20,
             HypeUiTheme.withAlpha(HypeUiTheme.bg(), 0.94f),
             HypeUiTheme.border(),
-            live ? HypeUiTheme.accentLive() : HypeUiTheme.accentWarn(),
+            live ? HypeUiTheme.accentPositive() : (connecting ? HypeUiTheme.accentWarn() : HypeUiTheme.accentLive()),
             false
         );
+        HypeUiTheme.drawHeaderSweepGlint(ctx, x + 4, y + 2, pillW - 8, 10, now);
         drawBrandHeaderLogo(ctx, x + 7, y + 4, false);
         int sx = x + 7 + brandW + 4;
         sx += HypeUiTheme.drawHexPill(
             ctx, tr, sx, y + 4, status,
-            live ? 0xFF183022 : 0xFF1B1B22,
-            live ? HypeUiTheme.accentPositive() : HypeUiTheme.border(),
-            live ? HypeUiTheme.accentPositive() : HypeUiTheme.textSecondary()
-        ) + 6;
-        if (!modeTxt.isEmpty() && sx + tr.getWidth(modeTxt) + 10 <= x + pillW) {
+            live ? 0xFF183022 : (connecting ? 0xFF282214 : 0xFF1B1B22),
+            live ? HypeUiTheme.accentPositive() : (connecting ? HypeUiTheme.accentWarn() : HypeUiTheme.border()),
+            live ? HypeUiTheme.accentPositive() : (connecting ? HypeUiTheme.accentWarn() : HypeUiTheme.textSecondary())
+        ) + 5;
+        if (live && sx + 12 <= x + pillW - 6) {
+            HypeUiTheme.drawPixelEqBars(ctx, sx, y + 6, 8, now, 1, HypeUiTheme.accentPositive(), HypeUiTheme.accentWarn());
+            sx += 13;
+        } else if (connecting && sx + 10 <= x + pillW - 6) {
+            HypeUiTheme.drawPixelSpinner(ctx, sx, y + 7, now, HypeUiTheme.accentWarn());
+            sx += 11;
+        }
+        if (!modeTxt.isEmpty() && sx + tr.getWidth(modeTxt) + 10 <= x + pillW - 4) {
             ctx.drawText(tr, modeTxt, sx, y + 6, HypeUiTheme.textSecondary(), false);
+            sx += tr.getWidth(modeTxt) + 8;
+        }
+        if (live && !liveStats.isEmpty() && sx + tr.getWidth(liveStats) + 6 <= x + pillW - 4) {
+            ctx.drawText(tr, liveStats, sx, y + 6, HypeUiTheme.accentPositive(), false);
         }
     }
 
