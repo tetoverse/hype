@@ -1,5 +1,6 @@
 package com.hype.mixin;
 
+import com.hype.client.ui.HypeTitleScreen;
 import com.hype.client.ui.TitleScreenStudioHelper;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -14,8 +15,9 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /**
- * Replaces the vanilla panorama backdrop on TitleScreen with the flat matte hype studio backdrop,
- * hides tilted splash text over the ||hype wordmark, and adds a clean top-right hype settings button.
+ * Redirects vanilla TitleScreen to the custom pixel-studio HypeTitleScreen broadcast hub
+ * when studio menus and license activation are active, while keeping a resize-safe classic
+ * vanilla escape hatch with studio backdrop, settings, and return-to-studio controls.
  */
 @Mixin(TitleScreen.class)
 public abstract class TitleScreenUiMixin extends Screen {
@@ -25,6 +27,13 @@ public abstract class TitleScreenUiMixin extends Screen {
 
     protected TitleScreenUiMixin(Text title) {
         super(title);
+    }
+
+    @Inject(method = "init", at = @At("HEAD"), cancellable = true)
+    private void hype$redirectToStudioTitle(CallbackInfo ci) {
+        if (HypeTitleScreen.tryRedirectFromVanilla((TitleScreen) (Object) this)) {
+            ci.cancel();
+        }
     }
 
     @Inject(method = "render", at = @At("HEAD"))
@@ -45,9 +54,14 @@ public abstract class TitleScreenUiMixin extends Screen {
     @Inject(method = "init", at = @At("TAIL"))
     private void hype$addTitleSettingsButton(CallbackInfo ci) {
         this.addDrawableChild(TitleScreenStudioHelper.createTitleSettingsButton(this, this.width));
-        var resumeBtn = TitleScreenStudioHelper.createResumeLastWorldButton(this, this.width);
-        if (resumeBtn != null) {
-            this.addDrawableChild(resumeBtn);
+        var studioBtn = TitleScreenStudioHelper.createReturnToStudioButton(this.width);
+        if (studioBtn != null) {
+            this.addDrawableChild(studioBtn);
+        } else {
+            var resumeBtn = TitleScreenStudioHelper.createResumeLastWorldButton(this, this.width);
+            if (resumeBtn != null) {
+                this.addDrawableChild(resumeBtn);
+            }
         }
     }
 }
