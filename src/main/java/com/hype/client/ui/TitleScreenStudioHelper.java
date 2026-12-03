@@ -130,35 +130,41 @@ public final class TitleScreenStudioHelper {
 
         long nowMs = System.currentTimeMillis();
         ctx.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
 
         // Subtle architectural studio grid + corner framing crop marks fading smoothly with splash alpha
-        int gridCol = HypeUiTheme.withAlpha(0x181820, alpha * 0.72f);
-        for (int gx = 0; gx < sw; gx += 32) {
-            ctx.fill(gx, 0, gx + 1, sh, gridCol);
-        }
-        for (int gy = 0; gy < sh; gy += 32) {
-            ctx.fill(0, gy, sw, gy + 1, gridCol);
+        if (alpha > 0.02f) {
+            int gridCol = HypeUiTheme.withAlpha(0x181820, alpha * 0.72f);
+            for (int gx = 0; gx < sw; gx += 32) {
+                ctx.fill(gx, 0, gx + 1, sh, gridCol);
+            }
+            for (int gy = 0; gy < sh; gy += 32) {
+                ctx.fill(0, gy, sw, gy + 1, gridCol);
+            }
+
+            int markCol = HypeUiTheme.withAlpha(0x343444, alpha);
+            int accentCol = HypeUiTheme.withAlpha(0xC94040, alpha);
+            ctx.fill(14, 14, 34, 15, markCol);
+            ctx.fill(14, 14, 15, 34, markCol);
+            ctx.fill(sw - 34, 14, sw - 14, 15, markCol);
+            ctx.fill(sw - 15, 14, sw - 14, 34, markCol);
+            ctx.fill(14, sh - 15, 34, sh - 14, markCol);
+            ctx.fill(14, sh - 34, 15, sh - 14, markCol);
+            ctx.fill(sw - 34, sh - 15, sw - 14, sh - 14, markCol);
+            ctx.fill(sw - 15, sh - 34, sw - 14, sh - 14, markCol);
+            ctx.fill(0, 0, sw, 2, accentCol);
+            ctx.fill(0, sh - 2, sw, sh, HypeUiTheme.withAlpha(0x282834, alpha));
         }
 
-        int markCol = HypeUiTheme.withAlpha(0x343444, alpha);
-        int accentCol = HypeUiTheme.withAlpha(0xC94040, alpha);
-        ctx.fill(14, 14, 34, 15, markCol);
-        ctx.fill(14, 14, 15, 34, markCol);
-        ctx.fill(sw - 34, 14, sw - 14, 15, markCol);
-        ctx.fill(sw - 15, 14, sw - 14, 34, markCol);
-        ctx.fill(14, sh - 15, 34, sh - 14, markCol);
-        ctx.fill(14, sh - 34, 15, sh - 14, markCol);
-        ctx.fill(sw - 34, sh - 15, sw - 14, sh - 14, markCol);
-        ctx.fill(sw - 15, sh - 34, sw - 14, sh - 14, markCol);
-        ctx.fill(0, 0, sw, 2, accentCol);
-        ctx.fill(0, sh - 2, sw, sh, HypeUiTheme.withAlpha(0x282834, alpha));
-
-        // Draw crisp unified ||hype wordmark with preserved fade alpha
+        // Re-enable GL blending AFTER ctx.fill() (RenderLayer.getGui().endDrawing() disables blend)
+        // so transparent PNG pixels around ||hype never draw as a black box and fade smoothly with alpha.
+        RenderSystem.disableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
         ctx.setShaderColor(1.0f, 1.0f, 1.0f, alpha);
         ctx.drawTexture(WORDMARK_TEX, x, y, w, h, 0, 0, 1024, 416, 1024, 416);
         ctx.setShaderColor(1.0f, 1.0f, 1.0f, 1.0f);
+        RenderSystem.disableBlend();
 
         if (alpha > 0.12f) {
             HypeUiTheme.drawPixelSparkles(
@@ -182,7 +188,11 @@ public final class TitleScreenStudioHelper {
             }
         }
 
-        // Restore vanilla expected shader alpha after the redirected logo draw
+        // Restore vanilla SplashOverlay expected GL state & shader alpha after the redirected logo draw
+        RenderSystem.disableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.enableBlend();
+        RenderSystem.blendFunc(770, 1);
         ctx.setShaderColor(1.0f, 1.0f, 1.0f, alpha);
     }
 
@@ -301,24 +311,30 @@ public final class TitleScreenStudioHelper {
         ctx.fill(width - 13, height - 45, width - 12, height - 29, markCol);
 
         // Top studio header strip with authentic brand mark + wordmark
-        ctx.fill(0, 0, width, 28, 0xFF16161C);
+        ctx.fill(0, 0, width, 28, HypeUiTheme.panel());
         ctx.fill(0, 27, width, 28, HypeUiTheme.border());
         ctx.fill(0, 0, 3, 28, HypeUiTheme.accentLive());
-        drawBrandHeaderLogo(ctx, 10, 8, false);
+        drawBrandHeaderLogo(ctx, 10, 7, false);
 
         // Bottom studio status footer
-        ctx.fill(0, height - 20, width, height, 0xFF141419);
+        ctx.fill(0, height - 20, width, height, HypeUiTheme.bg());
         ctx.fill(0, height - 20, width, height - 19, HypeUiTheme.border());
 
         if (tr != null) {
-            int bx = 10 + 48;
+            int rightReserve = titleSettingsWidth() + (LicenseManager.isActivated() ? 104 : 16) + 16;
+            int maxLeftX = Math.max(60, width - rightReserve);
+            int bx = 58;
             String badge = "TikTok LIVE";
             int bw = tr.getWidth(badge) + 12;
-            if (bx + bw + 124 < width) {
+            if (bx + bw <= maxLeftX) {
                 bx += HypeUiTheme.drawHexPill(ctx, tr, bx, 8, badge, 0xFF1E1E26, HypeUiTheme.border(), HypeUiTheme.accentWarn()) + 6;
                 GameModeType mode = ConfigManager.get().config().system.activeGameMode;
-                if (mode != null && bx + 110 < width) {
-                    HypeUiTheme.drawHexPill(ctx, tr, bx, 8, mode.label(HypeText.isTurkish()), 0xFF191921, HypeUiTheme.border(), HypeUiTheme.textSecondary());
+                if (mode != null) {
+                    String modeLbl = mode.label(HypeText.isTurkish());
+                    int mw = tr.getWidth(modeLbl) + 12;
+                    if (bx + mw <= maxLeftX) {
+                        HypeUiTheme.drawHexPill(ctx, tr, bx, 8, modeLbl, 0xFF191921, HypeUiTheme.border(), HypeUiTheme.textSecondary());
+                    }
                 }
             }
 
@@ -369,8 +385,8 @@ public final class TitleScreenStudioHelper {
     public static PressableWidget createTitleSettingsButton(Screen parent, int width) {
         int bw = Math.min(titleSettingsWidth(), Math.max(88, width - 16));
         int bx = Math.max(8, width - bw - 8);
-        int by = 6;
-        return new HypeSettingsButton(bx, by, bw, 22, () -> {
+        int by = 4;
+        return new HypeSettingsButton(bx, by, bw, 20, () -> {
             if (LicenseManager.isActivated()) {
                 MinecraftClient.getInstance().setScreen(new HypeSettingsScreen(parent, false));
             }
@@ -393,7 +409,7 @@ public final class TitleScreenStudioHelper {
         int rx = settingsX - rw - 6;
         if (rx < 220) return null;
 
-        return new FlatButton(rx, 6, rw, 22, Text.literal(label), () -> {
+        return new FlatButton(rx, 4, rw, 20, Text.literal(label), () -> {
             MinecraftClient mc = MinecraftClient.getInstance();
             if (mc != null) {
                 mc.createIntegratedServerLoader().start(latest, () -> mc.setScreen(parent));
@@ -403,16 +419,18 @@ public final class TitleScreenStudioHelper {
     }
 
     public static PressableWidget createReturnToStudioButton(int width) {
-        if (!isCustomThemeEnabled() || !LicenseManager.isActivated() || width < 380) return null;
+        if (!isCustomThemeEnabled() || !LicenseManager.isActivated() || width < 260) return null;
         int settingsW = titleSettingsWidth();
         int settingsX = Math.max(8, width - settingsW - 8);
-        String label = HypeText.tr("Stüdyo Menü", "Studio Menu");
+        String label = width >= 440
+            ? HypeText.tr("Stüdyo Menü", "Studio Menu")
+            : HypeText.tr("Stüdyo", "Studio");
         MinecraftClient mcClient = MinecraftClient.getInstance();
         TextRenderer tr = mcClient != null ? mcClient.textRenderer : null;
-        int rw = Math.max(76, (tr != null ? tr.getWidth(label) : label.length() * 6) + 20);
+        int rw = Math.max(58, (tr != null ? tr.getWidth(label) : label.length() * 6) + 20);
         int rx = settingsX - rw - 6;
-        if (rx < 180) return null;
-        return new FlatButton(rx, 6, rw, 22, Text.literal(label), () -> {
+        if (rx < 58) return null;
+        return new FlatButton(rx, 4, rw, 20, Text.literal(label), () -> {
             MinecraftClient mc = MinecraftClient.getInstance();
             if (mc != null) {
                 HypeTitleScreen.clearBypass();
