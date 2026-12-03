@@ -121,7 +121,7 @@ public class HypeSettingsButton extends PressableWidget {
         if (isAdmin && w >= 108) {
             int crownX = ledX - rightUsed;
             int crownY = y + (h - 8) / 2;
-            ctx.drawTexture(CROWN_ICON, crownX, crownY, 8, 8, 0, 0, 16, 16, 16, 16);
+            HypeUiTheme.drawIcon16(ctx, CROWN_ICON, crownX, crownY, 8, 8);
             rightUsed += 12;
         }
 

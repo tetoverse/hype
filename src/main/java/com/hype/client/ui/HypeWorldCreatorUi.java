@@ -282,7 +282,7 @@ public class HypeWorldCreatorUi {
 
             // Top header bar inside card
             Identifier icon = mode == GameModeType.PIT_TNT ? ICON_TNT : (mode == GameModeType.PARKOUR ? ICON_FLAG : ICON_BOLT);
-            ctx.drawTexture(icon, x + 7, y + 6, 8, 8, 0, 0, 16, 16, 16, 16);
+            HypeUiTheme.drawIcon16(ctx, icon, x + 7, y + 6, 8, 8);
             ctx.drawText(tr, trim(tr, cardTitle(mode), w - 24), x + 19, y + 6, HypeUiTheme.textPrimary(), false);
 
             // Mini schematic preview area (shown when card has height >= 84)
@@ -445,7 +445,9 @@ public class HypeWorldCreatorUi {
     private String modeTag(GameModeType mode) {
         return switch (mode) {
             case PIT_TNT -> "MVP 1/2/3";
-            case PARKOUR -> selectedParkourType == HypeConfig.ParkourMapType.SKY ? "60 Ada • 4 Biyom" : "8 CP";
+            case PARKOUR -> selectedParkourType == HypeConfig.ParkourMapType.SKY
+                    ? HypeText.tr("60 Ada • 4 Biyom", "60 Isl • 4 Biomes")
+                    : "8 CP";
             default -> "Void Pad";
         };
     }

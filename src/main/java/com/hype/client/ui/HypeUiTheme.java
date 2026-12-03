@@ -2,8 +2,10 @@ package com.hype.client.ui;
 
 import com.hype.config.ConfigManager;
 import com.hype.config.HypeConfig;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
+import net.minecraft.util.Identifier;
 
 /**
  * Strictly flat, anti-AI-slop palette and drawing primitives.
@@ -71,6 +73,21 @@ public final class HypeUiTheme {
 
     public static int accentWarn() {
         return parseHex(hud().accentWarn, 0xC9923A);
+    }
+
+    /**
+     * Draws a crisp alpha-blended texture/icon safely after ctx.fill() calls (which disable GL blend).
+     */
+    public static void drawIcon(DrawContext ctx, Identifier tex, int x, int y, int w, int h, int texW, int texH) {
+        if (ctx == null || tex == null || w <= 0 || h <= 0) return;
+        RenderSystem.enableBlend();
+        RenderSystem.defaultBlendFunc();
+        ctx.drawTexture(tex, x, y, w, h, 0, 0, texW, texH, texW, texH);
+        RenderSystem.disableBlend();
+    }
+
+    public static void drawIcon16(DrawContext ctx, Identifier tex, int x, int y, int w, int h) {
+        drawIcon(ctx, tex, x, y, w, h, 16, 16);
     }
 
     public static void drawPanel(DrawContext ctx, int x, int y, int w, int h, int bgArgb, int borderArgb) {
@@ -363,8 +380,9 @@ public final class HypeUiTheme {
                 // Single crisp twinkle pixel
                 ctx.fill(sx, sy, sx + 1, sy + 1, col);
             } else {
-                // 3x3 pixel '+' star sparkle
-                ctx.fill(sx, sy, sx + 1, sy + 1, 0xFFF8F8FA);
+                // 3x3 pixel '+' star sparkle (respects col alpha for smooth fade-out)
+                int coreCol = (col & 0xFF000000) | 0x00F8F8FA;
+                ctx.fill(sx, sy, sx + 1, sy + 1, coreCol);
                 ctx.fill(sx - 1, sy, sx, sy + 1, col);
                 ctx.fill(sx + 1, sy, sx + 2, sy + 1, col);
                 ctx.fill(sx, sy - 1, sx + 1, sy, col);
@@ -434,7 +452,8 @@ public final class HypeUiTheme {
      */
     public static void drawPixelSpinner(DrawContext ctx, int x, int y, long nowMs, int col) {
         int frame = (int) ((nowMs / 130L) % 4L);
-        ctx.fill(x + 2, y + 2, x + 4, y + 4, 0xFFF4F4F6);
+        int coreCol = (col & 0xFF000000) | 0x00F4F4F6;
+        ctx.fill(x + 2, y + 2, x + 4, y + 4, coreCol);
         switch (frame) {
             case 0 -> { ctx.fill(x + 2, y, x + 4, y + 2, col); ctx.fill(x + 2, y + 4, x + 4, y + 6, col); }
             case 1 -> { ctx.fill(x + 4, y, x + 6, y + 2, col); ctx.fill(x, y + 4, x + 2, y + 6, col); }
@@ -455,6 +474,9 @@ public final class HypeUiTheme {
         if (ctx == null || w < 8 || h < 6) return;
         int cap = Math.max(2, Math.min(4, Math.min((h - 1) / 2, w / 5)));
         double halfH = Math.max(1.0, (h - 1) / 2.0);
+        int bgAlpha = (bgCol >>> 24) & 0xFF;
+        int glintAlpha = (0x24 * bgAlpha) / 255;
+        int glintCol = (glintAlpha << 24) | 0x00FFFFFF;
         for (int row = 0; row < h; row++) {
             boolean centerRow = (row == h / 2) || (h % 2 == 0 && row == h / 2 - 1);
             double dist = Math.abs(row - halfH) / halfH;
@@ -468,8 +490,8 @@ public final class HypeUiTheme {
             } else {
                 ctx.fill(rx0, y + row, rx0 + 1, y + row + 1, borderCol);
                 ctx.fill(rx1 - 1, y + row, rx1, y + row + 1, borderCol);
-                if (row == 1 && rx1 - rx0 > 2) {
-                    ctx.fill(rx0 + 1, y + row, rx1 - 1, y + row + 1, 0x24FFFFFF);
+                if (row == 1 && rx1 - rx0 > 2 && glintAlpha > 0) {
+                    ctx.fill(rx0 + 1, y + row, rx1 - 1, y + row + 1, glintCol);
                 }
             }
         }

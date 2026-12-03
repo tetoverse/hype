@@ -154,7 +154,7 @@ public class FlatButton extends PressableWidget {
         int iconPad = (iconTex != null && w >= 48) ? 12 : 0;
         if (iconPad > 0) {
             int iy = y + (h - 8) / 2;
-            ctx.drawTexture(iconTex, x + 6, iy, 8, 8, 0, 0, 16, 16, 16, 16);
+            HypeUiTheme.drawIcon16(ctx, iconTex, x + 6, iy, 8, 8);
         }
 
         int badgePad = 0;
