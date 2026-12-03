@@ -263,4 +263,35 @@ class TitleScreenRemakeTest {
         assertTrue(avatarSrc.contains("renderHeldModeProp("));
         assertTrue(avatarSrc.contains("clickCombo"));
     }
+
+    @Test
+    void liveDockHitboxPreventsBackdropClickThrough() {
+        HypeTitleScreen.StageLayout l = HypeTitleScreen.computeStageLayout(854, 480);
+        int podCx = l.livePodX() + l.livePodW() / 2;
+        int podCy = l.livePodY() + l.livePodH() / 2;
+        int drawerCy = l.drawerY() + l.drawerH() / 2;
+
+        assertTrue(HypeTitleScreen.isInsideLiveDock(l, false, podCx, podCy));
+        assertFalse(HypeTitleScreen.isInsideLiveDock(l, false, podCx, drawerCy));
+        assertTrue(HypeTitleScreen.isInsideLiveDock(l, true, podCx, drawerCy));
+        assertFalse(HypeTitleScreen.isInsideLiveDock(l, true, l.spineRightX() + 40, l.topPillY() + 60));
+    }
+
+    @Test
+    void allUiIconDrawsUseAlphaBlendedHelpers() throws Exception {
+        String[] iconSafeFiles = new String[]{
+            "src/main/java/com/hype/client/ui/HypeWorldsScreen.java",
+            "src/main/java/com/hype/client/ui/HypeSettingsScreen.java",
+            "src/main/java/com/hype/client/ui/SettingsForm.java",
+            "src/main/java/com/hype/client/ui/HypeTitleScreen.java",
+            "src/main/java/com/hype/client/ui/HypeTitleAvatarStage.java",
+            "src/main/java/com/hype/client/ui/StudioSpineNavButton.java",
+            "src/main/java/com/hype/client/ui/HypeWorldCreatorUi.java"
+        };
+        for (String rel : iconSafeFiles) {
+            String src = Files.readString(Path.of(rel), StandardCharsets.UTF_8);
+            assertFalse(src.contains("ctx.drawTexture("),
+                rel + " should use HypeUiTheme.drawIcon / drawIcon16 / drawTextureRegion instead of raw ctx.drawTexture(");
+        }
+    }
 }

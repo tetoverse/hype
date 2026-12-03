@@ -2,6 +2,7 @@ package com.hype;
 
 import com.google.gson.Gson;
 import com.hype.client.ui.HypeWorldListBadgeHelper;
+import com.hype.client.ui.HypeWorldsScreen;
 import com.hype.config.ConfigManager;
 import com.hype.config.GameModeType;
 import com.hype.config.HypeConfig;
@@ -113,5 +114,25 @@ class WorldsHubTest {
         String mixinSrc = Files.readString(Path.of("src/main/java/com/hype/mixin/SelectWorldScreenMixin.java"), StandardCharsets.UTF_8);
         assertTrue(mixinSrc.contains("HypeWorldsScreen.tryRedirectFromVanilla"));
         assertFalse(mixinSrc.contains("->"), "SelectWorldScreenMixin must stay lambda-free");
+    }
+
+    @Test
+    void workspaceBoundsFitCompactAndDesktopWithoutOverflow() throws Exception {
+        int[][] viewports = new int[][]{{320, 240}, {427, 240}, {854, 480}};
+        for (int[] vp : viewports) {
+            int w = vp[0];
+            int h = vp[1];
+            int[] wb = HypeWorldsScreen.computeWorkspaceBounds(w, h);
+            assertEquals(6, wb.length);
+            int panelX = wb[0], panelW = wb[1], listX = wb[2], listW = wb[3], insX = wb[4], insW = wb[5];
+            assertTrue(panelX >= 4, "panelX >= 4 for " + w);
+            assertTrue(panelX + panelW <= w, "panel fits width for " + w);
+            assertTrue(listX + listW < insX, "list and inspector do not touch for " + w);
+            assertTrue(insX + insW <= panelX + panelW, "inspector stays inside panel for " + w);
+            assertTrue(insW >= 100, "inspector retains minimum width for " + w);
+        }
+        String screenSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/HypeWorldsScreen.java"), StandardCharsets.UTF_8);
+        assertTrue(screenSrc.contains("WeakReference<SelectWorldScreen>"),
+            "HypeWorldsScreen must use resize-safe WeakReference<SelectWorldScreen> for vanilla escape");
     }
 }
