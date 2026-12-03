@@ -1,10 +1,13 @@
 package com.hype;
 
+import com.hype.client.ui.ActivationScreen;
 import com.hype.client.ui.HypeWorldListBadgeHelper;
 import com.hype.client.ui.TitleScreenStudioHelper;
 import com.hype.config.ConfigManager;
 import com.hype.config.GameModeType;
 import com.hype.config.HypeConfig;
+import com.hype.live.LiveService;
+import com.hype.live.LiveSessionState;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -143,5 +146,58 @@ class TitleScreenRemakeTest {
         assertTrue(helperSrc.contains("drawPixelHexBadge("));
         assertTrue(helperSrc.contains("drawPixelSpinner("));
         assertTrue(helperSrc.contains("formatSplashPercent("));
+    }
+
+    @Test
+    void autoConnectOnJoinRespectsActiveSessionAndProvider() {
+        assertFalse(LiveService.shouldAutoConnectOnJoin(null, null));
+
+        HypeConfig.ConnectionConfig conn = new HypeConfig.ConnectionConfig();
+        conn.autoConnectOnJoin = false;
+        conn.providerType = HypeConfig.ProviderType.DIRECT_TIKTOK;
+        conn.username = "streamer";
+        assertFalse(LiveService.shouldAutoConnectOnJoin(conn, null));
+
+        conn.autoConnectOnJoin = true;
+        conn.username = "  ";
+        assertFalse(LiveService.shouldAutoConnectOnJoin(conn, null));
+
+        conn.username = "streamer";
+        LiveSessionState state = new LiveSessionState();
+        state.setStatus(LiveSessionState.ConnectionStatus.DISCONNECTED, "idle");
+        assertTrue(LiveService.shouldAutoConnectOnJoin(conn, state));
+
+        state.setStatus(LiveSessionState.ConnectionStatus.CONNECTING, "connecting");
+        assertFalse(LiveService.shouldAutoConnectOnJoin(conn, state));
+
+        state.setStatus(LiveSessionState.ConnectionStatus.CONNECTED, "live");
+        assertFalse(LiveService.shouldAutoConnectOnJoin(conn, state));
+
+        conn.providerType = HypeConfig.ProviderType.WEBSOCKET;
+        conn.websocketUrl = " ";
+        state.setStatus(LiveSessionState.ConnectionStatus.DISCONNECTED, "idle");
+        assertFalse(LiveService.shouldAutoConnectOnJoin(conn, state));
+
+        conn.websocketUrl = "ws://localhost:21213/";
+        assertTrue(LiveService.shouldAutoConnectOnJoin(conn, state));
+
+        state.setStatus(LiveSessionState.ConnectionStatus.CONNECTED, "live");
+        assertFalse(LiveService.shouldAutoConnectOnJoin(conn, state));
+    }
+
+    @Test
+    void activationCardBoundsFitCompactAndStandardViewports() {
+        int[][] viewports = new int[][]{{320, 240}, {427, 240}, {854, 480}};
+        for (int[] vp : viewports) {
+            int w = vp[0];
+            int h = vp[1];
+            int[] b = ActivationScreen.computeCardBounds(w, h);
+            assertEquals(4, b.length);
+            assertTrue(b[0] >= 4, "cx >= 4 for " + w + "x" + h);
+            assertTrue(b[1] >= 28, "cy >= 28 for " + w + "x" + h);
+            assertTrue(b[2] >= 220, "cardW >= 220 for " + w + "x" + h);
+            assertTrue(b[0] + b[2] <= w, "card right fits inside width " + w);
+            assertTrue(b[1] + b[3] <= h - 18, "card bottom clears footer for height " + h);
+        }
     }
 }
