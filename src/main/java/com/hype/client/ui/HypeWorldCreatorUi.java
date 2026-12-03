@@ -197,13 +197,14 @@ public class HypeWorldCreatorUi {
     }
 
     public void render(DrawContext ctx, TextRenderer tr, int width, int height, int mouseX, int mouseY, float delta) {
-        ctx.fill(0, 0, width, height, 0xFF0E0E12);
-        // Subtle matte studio architectural grid
+        long nowMs = System.currentTimeMillis();
+        ctx.fill(0, 0, width, height, 0xFF0C0C11);
+        // Subtle matte studio architectural grid + framing marks
         for (int x = 0; x < width; x += 32) {
-            ctx.fill(x, 0, x + 1, height, 0xFF14141A);
+            ctx.fill(x, 0, x + 1, height, 0xFF13131A);
         }
         for (int y = 0; y < height; y += 32) {
-            ctx.fill(0, y, width, y + 1, 0xFF14141A);
+            ctx.fill(0, y, width, y + 1, 0xFF13131A);
         }
 
         int panelW = Math.min(560, width - 16);
@@ -211,8 +212,10 @@ public class HypeWorldCreatorUi {
         int px = (width - panelW) / 2;
         int py = (height - panelH) / 2;
 
-        HypeUiTheme.drawStudioCard(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border(), HypeUiTheme.accentLive(), true);
+        int activeAccent = modeAccent(selectedMode);
+        HypeUiTheme.drawStudioCard(ctx, px, py, panelW, panelH, HypeUiTheme.bg(), HypeUiTheme.border(), activeAccent, true);
         ctx.fill(px + 3, py + 1, px + panelW - 1, py + 28, HypeUiTheme.panel());
+        HypeUiTheme.drawHeaderSweepGlint(ctx, px + 4, py + 2, panelW - 8, 25, nowMs);
         ctx.fill(px + 3, py + 28, px + panelW - 1, py + 29, HypeUiTheme.border());
 
         TitleScreenStudioHelper.drawBrandHeaderLogo(ctx, px + 10, py + 8, true);
@@ -236,6 +239,10 @@ public class HypeWorldCreatorUi {
                 drawable.render(ctx, mouseX, mouseY, delta);
             }
         }
+        HypePixelParticles.spawnAmbientMotes(
+            HypePixelParticles.CHANNEL_UI, width, height, 14,
+            new int[]{activeAccent, HypeUiTheme.accentWarn(), 0xFF68687A}
+        );
         HypePixelParticles.tickAndRender(ctx, HypePixelParticles.CHANNEL_UI);
     }
 
@@ -251,6 +258,13 @@ public class HypeWorldCreatorUi {
 
         @Override
         public void onPress() {
+            int col = modeAccent(mode);
+            HypePixelParticles.spawnRadialRing(
+                HypePixelParticles.CHANNEL_UI,
+                getX() + getWidth() * 0.5, getY() + getHeight() * 0.5,
+                22, col, 8,
+                new int[]{col, HypeUiTheme.textPrimary(), HypeUiTheme.accentWarn()}, 0.45
+            );
             if (onSelect != null) {
                 onSelect.run();
             }
@@ -298,56 +312,70 @@ public class HypeWorldCreatorUi {
     }
 
     private void drawSchematic(DrawContext ctx, int x, int y, int w, int h, GameModeType mode) {
+        long now = System.currentTimeMillis();
         int midX = x + w / 2;
         if (mode == GameModeType.PIT_TNT) {
-            // Left: mini glass pit tank + red falling TNT; Right: 3-tier MVP podium bars
+            // Left: mini glass pit tank + animated falling red TNT; Right: 3-tier MVP podium bars
             int tankX = x + Math.max(8, w / 5);
             int tankW = Math.min(26, w / 3);
             int tankY = y + 6;
             int tankH = h - 9;
             HypeUiTheme.drawBorder(ctx, tankX, tankY, tankW, tankH, 0xFF567890);
             ctx.fill(tankX + 2, tankY + tankH - 5, tankX + tankW - 2, tankY + tankH - 2, 0xFF4F6B7A);
-            ctx.fill(tankX + tankW / 2 - 2, y + 3, tankX + tankW / 2 + 2, y + 7, HypeUiTheme.accentLive());
+            long cyc = now % 1800L;
+            int tntY = cyc < 1100L
+                ? (y + 2 + (int) Math.round((cyc / 1100.0) * Math.max(2, tankH - 9)))
+                : (y + 2 + Math.max(2, tankH - 9));
+            int tntCol = (cyc >= 1100L && ((cyc / 120L) & 1L) == 0L) ? 0xFFF8F8FA : HypeUiTheme.accentLive();
+            ctx.fill(tankX + tankW / 2 - 2, tntY, tankX + tankW / 2 + 2, tntY + 4, tntCol);
 
             int podX = x + w - Math.max(30, w / 3) - 6;
             int base = y + h - 4;
             ctx.fill(podX, base - 10, podX + 6, base, 0xFFB8BEC8);      // #2
             ctx.fill(podX + 8, base - 16, podX + 16, base, 0xFFD4A338); // #1
             ctx.fill(podX + 18, base - 7, podX + 24, base, 0xFFC27D48); // #3
+            int crownBob = ((now / 420L) & 1L) == 0L ? 0 : -1;
+            ctx.fill(podX + 10, base - 19 + crownBob, podX + 14, base - 17 + crownBob, 0xFFF8F8FA);
         } else if (mode == GameModeType.PARKOUR) {
             if (selectedParkourType == HypeConfig.ParkourMapType.SKY) {
-                // 4-biome floating horizontal islands with sculpted tapered under-hulls
+                // 4-biome floating horizontal islands gently bobbing on integer pixels
                 int[] cols = {0xFFF49AC2, 0xFF56AED4, 0xFF3FA363, 0xFFA86BF0};
                 int segW = Math.max(12, (w - 18) / 4);
                 int baseY = y + h / 2;
                 for (int s = 0; s < 4; s++) {
                     int ix = x + 7 + s * segW;
-                    int iy = baseY + ((s & 1) == 0 ? 1 : -3);
+                    int bob = (int) Math.round(Math.sin(now / 520.0 + s * 1.4));
+                    int iy = baseY + ((s & 1) == 0 ? 1 : -3) + bob;
                     int iw = Math.max(8, segW - 4);
                     ctx.fill(ix, iy, ix + iw, iy + 3, cols[s]);
                     ctx.fill(ix + 2, iy + 3, ix + iw - 2, iy + 5, 0xFF565864);
                     ctx.fill(ix + iw / 2 - 1, iy + 5, ix + iw / 2 + 1, iy + 7, 0xFFD4A338);
                 }
             } else {
-                // Rising spiral staircase blocks + gold finish node
+                // Rising spiral staircase blocks + animated climber pulse + gold finish node
                 int steps = 5;
                 int stepW = Math.max(8, (w - 20) / steps);
+                int lit = (int) ((now / 360L) % steps);
                 for (int s = 0; s < steps; s++) {
                     int sx = x + 10 + s * stepW;
                     int sy = y + h - 6 - s * Math.max(3, (h - 12) / steps);
                     int col = (s == steps - 1) ? 0xFFD4A338 : ((s & 1) == 0 ? HypeUiTheme.accentPositive() : 0xFF34748A);
                     ctx.fill(sx, sy, sx + stepW - 2, sy + 3, col);
+                    if (s == lit) {
+                        ctx.fill(sx + 2, sy - 3, sx + 5, sy, 0xFFF8F8FA);
+                    }
                 }
             }
         } else {
-            // Clean architectural grid platform + corner lights
+            // Clean architectural grid platform + pulsing corner beacons
             int pw = Math.min(54, w - 16);
             int px0 = midX - pw / 2;
             int py0 = y + h / 2 - 4;
             ctx.fill(px0, py0, px0 + pw, py0 + 8, 0xFF2B2B36);
             HypeUiTheme.drawBorder(ctx, px0, py0, pw, 8, 0xFF444454);
-            ctx.fill(px0, py0, px0 + 3, py0 + 3, 0xFF7CC0D8);
-            ctx.fill(px0 + pw - 3, py0, px0 + pw, py0 + 3, 0xFF7CC0D8);
+            int beacon = ((now / 480L) & 1L) == 0L ? 0xFF7CC0D8 : 0xFFF8F8FA;
+            ctx.fill(px0, py0, px0 + 3, py0 + 3, beacon);
+            ctx.fill(px0 + pw - 3, py0, px0 + pw, py0 + 3, beacon);
         }
     }
 
