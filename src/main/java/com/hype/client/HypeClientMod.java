@@ -72,7 +72,7 @@ public class HypeClientMod implements ClientModInitializer {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> {
             if (!LicenseManager.isActivated()) return;
             var conn = ConfigManager.get().config().connection;
-            if (conn.autoConnectOnJoin && !conn.username.isBlank()) {
+            if (LiveService.shouldAutoConnectOnJoin(conn, LiveService.get().getState())) {
                 LiveService.get().connect();
             }
         });

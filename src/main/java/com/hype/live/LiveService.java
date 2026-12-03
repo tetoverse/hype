@@ -53,6 +53,22 @@ public final class LiveService {
         return base * Math.max(1, goalCycleIndex);
     }
 
+    public static boolean shouldAutoConnectOnJoin(HypeConfig.ConnectionConfig conn, LiveSessionState sessionState) {
+        if (conn == null || !conn.autoConnectOnJoin) {
+            return false;
+        }
+        if (sessionState != null) {
+            LiveSessionState.ConnectionStatus st = sessionState.getStatus();
+            if (st == LiveSessionState.ConnectionStatus.CONNECTED || st == LiveSessionState.ConnectionStatus.CONNECTING) {
+                return false;
+            }
+        }
+        if (conn.providerType == HypeConfig.ProviderType.WEBSOCKET) {
+            return conn.websocketUrl != null && !conn.websocketUrl.isBlank();
+        }
+        return conn.username != null && !conn.username.isBlank();
+    }
+
     public synchronized void connect() {
         disconnect();
         HypeConfig cfg = ConfigManager.get().config();
