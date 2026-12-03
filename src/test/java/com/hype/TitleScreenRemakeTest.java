@@ -1,0 +1,147 @@
+package com.hype;
+
+import com.hype.client.ui.HypeWorldListBadgeHelper;
+import com.hype.client.ui.TitleScreenStudioHelper;
+import com.hype.config.ConfigManager;
+import com.hype.config.GameModeType;
+import com.hype.config.HypeConfig;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class TitleScreenRemakeTest {
+
+    @Test
+    void scanStudioSummaryHandlesMissingEmptyMixedAndPinnedSaves(@TempDir Path tempDir) throws Exception {
+        ConfigManager cm = ConfigManager.get();
+        cm.initCustomDir(tempDir.resolve("cfg"));
+
+        assertEquals(HypeWorldListBadgeHelper.StudioSavesOverview.EMPTY,
+            HypeWorldListBadgeHelper.scanStudioSummary(null));
+        assertEquals(HypeWorldListBadgeHelper.StudioSavesOverview.EMPTY,
+            HypeWorldListBadgeHelper.scanStudioSummary(tempDir.resolve("does_not_exist")));
+
+        Path saves = tempDir.resolve("saves");
+        Files.createDirectories(saves);
+        assertEquals(0, HypeWorldListBadgeHelper.scanStudioSummary(saves).totalWorlds());
+
+        // Non-world directory (e.g. backups) must be ignored
+        Files.createDirectories(saves.resolve("backups"));
+
+        // Vanilla world without hype_world.json
+        Path vanilla = saves.resolve("vanilla_survival");
+        Files.createDirectories(vanilla);
+        Files.writeString(vanilla.resolve("level.dat"), "stub", StandardCharsets.UTF_8);
+        Files.setLastModifiedTime(vanilla.resolve("level.dat"), FileTime.fromMillis(10_000L));
+
+        // Corrupt studio json world counts as total world, not studio world
+        Path corrupt = saves.resolve("corrupt_world");
+        Files.createDirectories(corrupt);
+        Files.writeString(corrupt.resolve("level.dat"), "stub", StandardCharsets.UTF_8);
+        Files.writeString(corrupt.resolve("hype_world.json"), "{broken", StandardCharsets.UTF_8);
+        Files.setLastModifiedTime(corrupt.resolve("level.dat"), FileTime.fromMillis(15_000L));
+
+        // Older TNT Pit studio world (pinned via hype_world.json)
+        Path pit = saves.resolve("pit_arena");
+        Files.createDirectories(pit);
+        Files.writeString(pit.resolve("level.dat"), "stub", StandardCharsets.UTF_8);
+        Files.writeString(pit.resolve("hype_world.json"),
+            "{\"mode\":\"PIT_TNT\",\"initialized\":true,\"pinned\":true}", StandardCharsets.UTF_8);
+        Files.setLastModifiedTime(pit.resolve("level.dat"), FileTime.fromMillis(20_000L));
+
+        // Newer Sky Parkour studio world
+        Path sky = saves.resolve("sky_course");
+        Files.createDirectories(sky);
+        Files.writeString(sky.resolve("level.dat"), "stub", StandardCharsets.UTF_8);
+        Files.writeString(sky.resolve("hype_world.json"),
+            "{\"mode\":\"PARKOUR\",\"initialized\":true,\"parkourMapType\":\"SKY\"}", StandardCharsets.UTF_8);
+        Files.setLastModifiedTime(sky.resolve("level.dat"), FileTime.fromMillis(30_000L));
+
+        var overview = HypeWorldListBadgeHelper.scanStudioSummary(saves);
+        assertEquals(4, overview.totalWorlds());
+        assertEquals(2, overview.studioWorlds());
+        assertEquals(1, overview.pinnedWorlds());
+        assertTrue(overview.latestStudioWorld().isPresent());
+        assertEquals("sky_course", overview.latestStudioWorld().get().folderName());
+        assertEquals(GameModeType.PARKOUR, overview.latestStudioWorld().get().meta().orElseThrow().mode);
+        assertTrue(overview.latestAnyWorld().isPresent());
+        assertEquals("sky_course", overview.latestAnyWorld().get().folderName());
+    }
+
+    @Test
+    void presetCyclersWrapCleanlyAndHandleNulls() {
+        assertEquals(HypeConfig.StudioThemePreset.OBSIDIAN_CRIMSON, TitleScreenStudioHelper.nextThemePreset(null));
+        HypeConfig.StudioThemePreset theme = HypeConfig.StudioThemePreset.values()[0];
+        for (int i = 0; i < HypeConfig.StudioThemePreset.values().length; i++) {
+            theme = TitleScreenStudioHelper.nextThemePreset(theme);
+        }
+        assertEquals(HypeConfig.StudioThemePreset.values()[0], theme);
+
+        assertEquals(HypeConfig.StudioSkyMood.STUDIO_DAY, TitleScreenStudioHelper.nextSkyMood(null));
+        HypeConfig.StudioSkyMood mood = HypeConfig.StudioSkyMood.values()[0];
+        for (int i = 0; i < HypeConfig.StudioSkyMood.values().length; i++) {
+            mood = TitleScreenStudioHelper.nextSkyMood(mood);
+        }
+        assertEquals(HypeConfig.StudioSkyMood.values()[0], mood);
+
+        assertEquals(HypeConfig.PitStadiumTheme.OBSIDIAN_ESPORTS, TitleScreenStudioHelper.nextStadiumTheme(null));
+        HypeConfig.PitStadiumTheme stadium = HypeConfig.PitStadiumTheme.values()[0];
+        for (int i = 0; i < HypeConfig.PitStadiumTheme.values().length; i++) {
+            stadium = TitleScreenStudioHelper.nextStadiumTheme(stadium);
+        }
+        assertEquals(HypeConfig.PitStadiumTheme.values()[0], stadium);
+
+        assertEquals(HypeConfig.SkyDifficulty.EASY, TitleScreenStudioHelper.nextSkyDifficulty(null));
+        HypeConfig.SkyDifficulty diff = HypeConfig.SkyDifficulty.values()[0];
+        for (int i = 0; i < HypeConfig.SkyDifficulty.values().length; i++) {
+            diff = TitleScreenStudioHelper.nextSkyDifficulty(diff);
+        }
+        assertEquals(HypeConfig.SkyDifficulty.values()[0], diff);
+    }
+
+    @Test
+    void splashPercentFormattingClampsBoundariesAndNonFiniteValues() {
+        assertEquals("0%", TitleScreenStudioHelper.formatSplashPercent(0.0f));
+        assertEquals("50%", TitleScreenStudioHelper.formatSplashPercent(0.5f));
+        assertEquals("100%", TitleScreenStudioHelper.formatSplashPercent(1.0f));
+        assertEquals("0%", TitleScreenStudioHelper.formatSplashPercent(-0.4f));
+        assertEquals("100%", TitleScreenStudioHelper.formatSplashPercent(1.8f));
+        assertEquals("0%", TitleScreenStudioHelper.formatSplashPercent(Float.NaN));
+        assertEquals("0%", TitleScreenStudioHelper.formatSplashPercent(Float.POSITIVE_INFINITY));
+        assertEquals("0%", TitleScreenStudioHelper.formatSplashPercent(Float.NEGATIVE_INFINITY));
+    }
+
+    @Test
+    void titleScreenRemakeAndMixinEnforceStudioAndHygieneInvariants() throws Exception {
+        String titleSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/HypeTitleScreen.java"), StandardCharsets.UTF_8);
+        assertFalse(titleSrc.contains("fillGradient"), "HypeTitleScreen must never use fillGradient");
+        assertFalse(titleSrc.contains("new TextFieldWidget("), "HypeTitleScreen must use StudioTextField");
+        assertTrue(titleSrc.contains("new StudioTextField("));
+        assertTrue(titleSrc.contains("HypeUiTheme.drawStudioCard("));
+        assertTrue(titleSrc.contains("HypeUiTheme.drawHexPill("));
+        assertTrue(titleSrc.contains("HypeUiTheme.drawRibbonBanner("));
+        assertTrue(titleSrc.contains("HypeUiTheme.drawTooltipBox("));
+        assertTrue(titleSrc.contains("HypePixelParticles.tickAndRender("));
+        assertTrue(titleSrc.contains("new HypeSettingsButton("));
+        assertTrue(titleSrc.contains("openVanillaTitleScreen"));
+        assertTrue(titleSrc.contains("tryRedirectFromVanilla"));
+        // Focused channel input must return before letter hotkeys execute
+        assertTrue(titleSrc.contains("return super.keyPressed(keyCode, scanCode, modifiers);"));
+
+        String mixinSrc = Files.readString(Path.of("src/main/java/com/hype/mixin/TitleScreenUiMixin.java"), StandardCharsets.UTF_8);
+        assertTrue(mixinSrc.contains("HypeTitleScreen.tryRedirectFromVanilla"));
+        assertFalse(mixinSrc.contains("->"), "TitleScreenUiMixin must stay lambda-free");
+        assertFalse(mixinSrc.contains("::"), "TitleScreenUiMixin must stay method-reference-free");
+
+        String helperSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/TitleScreenStudioHelper.java"), StandardCharsets.UTF_8);
+        assertTrue(helperSrc.contains("drawPixelHexBadge("));
+        assertTrue(helperSrc.contains("drawPixelSpinner("));
+        assertTrue(helperSrc.contains("formatSplashPercent("));
+    }
+}

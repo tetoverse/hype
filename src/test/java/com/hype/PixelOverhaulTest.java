@@ -86,6 +86,7 @@ class PixelOverhaulTest {
             "src/main/java/com/hype/client/ui/RuleEditorScreen.java",
             "src/main/java/com/hype/client/ui/GiftPickerScreen.java",
             "src/main/java/com/hype/client/ui/HypeWorldsScreen.java",
+            "src/main/java/com/hype/client/ui/HypeTitleScreen.java",
             "src/main/java/com/hype/client/ui/HypeWorldCreatorUi.java",
             "src/main/java/com/hype/client/hud/HudEditorScreen.java"
         }) {
