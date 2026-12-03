@@ -119,9 +119,16 @@ public class HypeSettingsScreen extends Screen {
     private long lastRailNs = 0L;
 
     public HypeSettingsScreen(Screen parent, boolean pauseGame) {
+        this(parent, pauseGame, Tab.CONNECTION);
+    }
+
+    public HypeSettingsScreen(Screen parent, boolean pauseGame, Tab initialTab) {
         super(Text.literal("hype settings"));
         this.parent = parent;
         this.pauseGame = pauseGame;
+        if (initialTab != null && (initialTab != Tab.ADMIN || LicenseManager.isAdmin())) {
+            this.activeTab = initialTab;
+        }
     }
 
     @Override

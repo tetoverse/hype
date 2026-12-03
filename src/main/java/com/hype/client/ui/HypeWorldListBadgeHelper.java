@@ -14,7 +14,6 @@ import net.minecraft.world.level.storage.LevelSummary;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Comparator;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -224,26 +223,75 @@ public final class HypeWorldListBadgeHelper {
         return isTr ? (months + " ay önce") : (months + "mo ago");
     }
 
+    public record StudioWorldSummary(
+        String folderName,
+        long lastModifiedMs,
+        Optional<HypeWorldState> meta,
+        boolean pinned
+    ) {}
+
+    public record StudioSavesOverview(
+        int totalWorlds,
+        int studioWorlds,
+        int pinnedWorlds,
+        Optional<StudioWorldSummary> latestStudioWorld,
+        Optional<StudioWorldSummary> latestAnyWorld
+    ) {
+        public static final StudioSavesOverview EMPTY = new StudioSavesOverview(0, 0, 0, Optional.empty(), Optional.empty());
+    }
+
+    public static StudioSavesOverview scanStudioSummary(Path savesDir) {
+        if (savesDir == null || !Files.isDirectory(savesDir)) {
+            return StudioSavesOverview.EMPTY;
+        }
+        int total = 0;
+        int studio = 0;
+        int pinnedCount = 0;
+        StudioWorldSummary latestStudio = null;
+        StudioWorldSummary latestAny = null;
+        try (Stream<Path> dirs = Files.list(savesDir)) {
+            for (Path p : dirs.toList()) {
+                if (!Files.isDirectory(p)) continue;
+                Path levelDat = p.resolve("level.dat");
+                if (!Files.isRegularFile(levelDat)) continue;
+                total++;
+                String folder = p.getFileName().toString();
+                long mtime = 0L;
+                try {
+                    mtime = Files.getLastModifiedTime(levelDat).toMillis();
+                } catch (Exception ignored) {
+                }
+                Optional<HypeWorldState> meta = readWorldMetaSync(p);
+                boolean pinned = isWorldPinned(folder, meta);
+                if (pinned) pinnedCount++;
+                StudioWorldSummary summary = new StudioWorldSummary(folder, mtime, meta, pinned);
+                if (latestAny == null || mtime > latestAny.lastModifiedMs()) {
+                    latestAny = summary;
+                }
+                if (meta.isPresent()) {
+                    studio++;
+                    if (latestStudio == null || mtime > latestStudio.lastModifiedMs()) {
+                        latestStudio = summary;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            return StudioSavesOverview.EMPTY;
+        }
+        return new StudioSavesOverview(
+            total,
+            studio,
+            pinnedCount,
+            Optional.ofNullable(latestStudio),
+            Optional.ofNullable(latestAny)
+        );
+    }
+
     public static Optional<String> findMostRecentStudioWorld() {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc == null || mc.getLevelStorage() == null) return Optional.empty();
-        Path savesDir = mc.getLevelStorage().getSavesDirectory();
-        if (!Files.isDirectory(savesDir)) return Optional.empty();
-
-        try (Stream<Path> dirs = Files.list(savesDir)) {
-            return dirs
-                .filter(Files::isDirectory)
-                .filter(p -> Files.isRegularFile(p.resolve("hype_world.json")) && Files.isRegularFile(p.resolve("level.dat")))
-                .max(Comparator.comparingLong(p -> {
-                    try {
-                        return Files.getLastModifiedTime(p.resolve("level.dat")).toMillis();
-                    } catch (Exception e) {
-                        return 0L;
-                    }
-                }))
-                .map(p -> p.getFileName().toString());
-        } catch (Exception ignored) {
-            return Optional.empty();
-        }
+        return scanStudioSummary(mc.getLevelStorage().getSavesDirectory())
+            .latestStudioWorld()
+            .map(StudioWorldSummary::folderName);
     }
 }
