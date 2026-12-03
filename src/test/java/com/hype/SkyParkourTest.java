@@ -344,4 +344,50 @@ class SkyParkourTest {
         assertTrue(banner.subtitle().contains("1/3"), "Expected checkpoint progress in subtitle, got: " + banner.subtitle());
         state.clearStudioBanner();
     }
+
+    @Test
+    void decorativeTreesAndPagodasAreNeverSlicedByHeadroom() {
+        for (long seed = 1L; seed <= 4L; seed++) {
+            SkyParkourCourse.CourseData course = SkyParkourCourse.generate(
+                    seed * 7919L, new HypeConfig.Pos3(0, 96, 0), 60, HypeConfig.SkyDifficulty.NORMAL);
+
+            assertTrue(course.placements().size() >= 10_000,
+                    "Expected rich 60-step block density >= 10,000, got " + course.placements().size());
+
+            Map<Long, String> blockMap = new HashMap<>();
+            int treeTops = 0;
+            int pagodaFials = 0;
+            for (SkyParkourCourse.BlockPlacement bp : course.placements()) {
+                long pk = (((long) bp.x() & 0x3FFFFFFL) << 38) | (((long) bp.z() & 0x3FFFFFFL) << 12) | ((long) bp.y() & 0xFFFL);
+                blockMap.put(pk, bp.blockSpec());
+                if ("minecraft:cherry_log".equals(bp.blockSpec()) || "minecraft:oak_log".equals(bp.blockSpec())) {
+                    treeTops++;
+                }
+                if ("minecraft:red_nether_brick_slab[type=top]".equals(bp.blockSpec())) {
+                    pagodaFials++;
+                }
+            }
+            assertTrue(treeTops > 0, "Expected giant trees in seed " + seed);
+            assertTrue(pagodaFials > 0, "Expected Japanese pagodas in seed " + seed);
+
+            // Every decorative log, leaf canopy, and pagoda roof must stay completely clear of every step's [-2..2] x [y+1..y+5] headroom
+            for (SkyParkourCourse.StepNode step : course.steps()) {
+                int hr = Math.min(2, step.halfRadius());
+                for (int dx = -hr; dx <= hr; dx++) {
+                    for (int dz = -hr; dz <= hr; dz++) {
+                        for (int oy = 1; oy <= 5; oy++) {
+                            long k = (((long) (step.x() + dx) & 0x3FFFFFFL) << 38)
+                                    | (((long) (step.z() + dz) & 0x3FFFFFFL) << 12)
+                                    | ((long) (step.y() + oy) & 0xFFFL);
+                            String spec = blockMap.get(k);
+                            if (spec != null) {
+                                assertFalse(spec.contains("_log") || spec.contains("_leaves") || spec.contains("nether_brick_slab"),
+                                        "Headroom at step " + step.index() + " contains sliced tree/pagoda block: " + spec);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
