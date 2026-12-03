@@ -294,4 +294,17 @@ class TitleScreenRemakeTest {
                 rel + " should use HypeUiTheme.drawIcon / drawIcon16 / drawTextureRegion instead of raw ctx.drawTexture(");
         }
     }
+
+    @Test
+    void activationAndPauseChromeEnforceLivingPixelStyle() throws Exception {
+        String actSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/ActivationScreen.java"), StandardCharsets.UTF_8);
+        assertFalse(actSrc.contains("fillGradient"), "ActivationScreen must never use fillGradient");
+        assertTrue(actSrc.contains("HypeUiTheme.drawPixelSkyBands("));
+        assertTrue(actSrc.contains("HypeUiTheme.drawAnimatedMarqueeBorder("));
+
+        String helperSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/TitleScreenStudioHelper.java"), StandardCharsets.UTF_8);
+        assertFalse(helperSrc.contains("fillGradient"), "TitleScreenStudioHelper must never use fillGradient");
+        assertTrue(helperSrc.contains("drawHeaderSweepGlint("));
+        assertTrue(helperSrc.contains("drawPixelEqBars("));
+    }
 }

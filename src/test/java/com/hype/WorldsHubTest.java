@@ -135,4 +135,23 @@ class WorldsHubTest {
         assertTrue(screenSrc.contains("WeakReference<SelectWorldScreen>"),
             "HypeWorldsScreen must use resize-safe WeakReference<SelectWorldScreen> for vanilla escape");
     }
+
+    @Test
+    void worldSortOrdersCycleAndKeepLivingBackdropInvariants() throws Exception {
+        HypeWorldsScreen.WorldSort s = HypeWorldsScreen.WorldSort.RECENT;
+        assertEquals("Son", s.label(true));
+        assertEquals("Recent", s.label(false));
+        s = s.next();
+        assertEquals(HypeWorldsScreen.WorldSort.NAME, s);
+        s = s.next();
+        assertEquals(HypeWorldsScreen.WorldSort.MODE, s);
+        s = s.next();
+        assertEquals(HypeWorldsScreen.WorldSort.RECENT, s);
+
+        String screenSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/HypeWorldsScreen.java"), StandardCharsets.UTF_8);
+        assertFalse(screenSrc.contains("fillGradient"), "HypeWorldsScreen must never use fillGradient");
+        assertTrue(screenSrc.contains("drawPixelSkyBands("));
+        assertTrue(screenSrc.contains("smoothScrollY"));
+        assertTrue(screenSrc.contains("renderInspectorMiniStage("));
+    }
 }
