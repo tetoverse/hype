@@ -126,16 +126,15 @@ public final class HypeTitleBackdropRenderer {
         }
 
         HypeConfig cfg = ConfigManager.get().config();
-        HypeConfig.StudioSkyMood skyMood = cfg.system.studioSkyMood != null
-            ? cfg.system.studioSkyMood
-            : HypeConfig.StudioSkyMood.STUDIO_DAY;
+        // Continuous 48-second smooth atmospheric sky cycle (Day -> Golden Hour -> Starry Night -> Dawn -> Day)
+        float skyPhase = (float) ((now % 48_000L) / 48_000.0);
 
-        // === PLANE 0: STEPPED PIXEL SKY, AURORA, STARFIELD, SHOOTING STAR & 2-TIER MOUNTAINS ===
-        renderPixelSky(ctx, width, height, modeIdx, skyMood);
+        // === PLANE 0: HIGH-PERF STEPPED PIXEL SKY, AURORA, STARFIELD & 2-TIER MOUNTAINS ===
+        renderPixelSky(ctx, width, height, modeIdx, skyPhase);
         if (modeIdx == 1) {
             renderSkyAuroraRibbon(ctx, width, height, skyPx, skyPy, now);
         }
-        renderStarfieldShootingStarAndOrb(ctx, width, height, spineRightX, skyPx, skyPy, modeIdx, modeAccent, skyMood, now);
+        renderStarfieldShootingStarAndOrb(ctx, width, height, spineRightX, skyPx, skyPy, modeIdx, modeAccent, skyPhase, now);
         renderTwoTierHorizon(ctx, width, height, Math.round(-smoothParX * 6f), Math.round(-smoothParX * 10f), skyPy, modeIdx, modeAccent);
 
         // === PLANE 1: MONUMENTAL MODE STAGE ===
@@ -174,38 +173,42 @@ public final class HypeTitleBackdropRenderer {
         renderCameraCropMarks(ctx, width, height, spineRightX, modeAccent);
     }
 
-    private void renderPixelSky(DrawContext ctx, int width, int height, int modeIdx, HypeConfig.StudioSkyMood mood) {
+    private void renderPixelSky(DrawContext ctx, int width, int height, int modeIdx, float skyPhase) {
         int themeBg = HypeUiTheme.bg();
-        int top = switch (modeIdx) {
+        int baseTop = switch (modeIdx) {
             case 1 -> mixRgb(darkenRgb(themeBg, 0.54f), 0xFF0E162B, 0.55f);
             case 2 -> mixRgb(darkenRgb(themeBg, 0.52f), 0xFF0D1D1E, 0.55f);
             default -> mixRgb(darkenRgb(themeBg, 0.54f), 0xFF1A0E16, 0.45f);
         };
-        int mid1 = switch (modeIdx) {
+        int baseMid1 = switch (modeIdx) {
             case 1 -> mixRgb(darkenRgb(themeBg, 0.76f), 0xFF1A2644, 0.50f);
             case 2 -> mixRgb(darkenRgb(themeBg, 0.74f), 0xFF142A2C, 0.50f);
             default -> mixRgb(darkenRgb(themeBg, 0.76f), 0xFF28151D, 0.44f);
         };
-        int mid2 = switch (modeIdx) {
+        int baseMid2 = switch (modeIdx) {
             case 1 -> mixRgb(themeBg, 0xFF2B2A48, 0.46f);
             case 2 -> mixRgb(themeBg, 0xFF1A3434, 0.45f);
             default -> mixRgb(themeBg, 0xFF331B24, 0.38f);
         };
-        int horizon = switch (mood) {
-            case GOLDEN_HOUR -> mixRgb(mid2, 0xFF56321B, 0.58f);
-            case OBSIDIAN_NIGHT -> darkenRgb(mid2, 0.70f);
-            default -> switch (modeIdx) {
-                case 1 -> mixRgb(mid2, 0xFF3F2B46, 0.42f);
-                case 2 -> mixRgb(mid2, 0xFF213C38, 0.42f);
-                default -> mixRgb(mid2, 0xFF3C2029, 0.40f);
-            };
+
+        // Smooth sinusoidal day / golden-hour / night weights (zero abrupt jumps)
+        float goldenW = Math.max(0f, (float) Math.sin(skyPhase * Math.PI * 2.0));
+        float nightW = Math.max(0f, (float) -Math.sin(skyPhase * Math.PI * 2.0));
+        int top = mixRgb(mixRgb(baseTop, 0xFF1D1322, goldenW * 0.38f), darkenRgb(baseTop, 0.62f), nightW * 0.55f);
+        int mid1 = mixRgb(mixRgb(baseMid1, 0xFF321E28, goldenW * 0.38f), darkenRgb(baseMid1, 0.68f), nightW * 0.48f);
+        int mid2 = mixRgb(mixRgb(baseMid2, 0xFF452822, goldenW * 0.42f), darkenRgb(baseMid2, 0.70f), nightW * 0.45f);
+        int dayHorizon = switch (modeIdx) {
+            case 1 -> mixRgb(baseMid2, 0xFF3F2B46, 0.42f);
+            case 2 -> mixRgb(baseMid2, 0xFF213C38, 0.42f);
+            default -> mixRgb(baseMid2, 0xFF3C2029, 0.40f);
         };
+        int horizon = mixRgb(mixRgb(dayHorizon, 0xFF5A331C, goldenW * 0.56f), darkenRgb(dayHorizon, 0.65f), nightW * 0.50f);
         HypeUiTheme.drawPixelSkyBands(ctx, 0, 0, width, height, new int[]{top, mid1, mid2, horizon});
     }
 
     private static void renderSkyAuroraRibbon(DrawContext ctx, int width, int height, int px, int py, long now) {
         int bandY = Math.max(24, Math.round(height * 0.14f)) + py;
-        int segW = 8;
+        int segW = 24;
         for (int x = 0; x < width; x += segW) {
             double wave = Math.sin((x + now * 0.04) * 0.025) * 6.0;
             int ry = bandY + (int) Math.round(wave);
@@ -224,27 +227,26 @@ public final class HypeTitleBackdropRenderer {
         int py,
         int modeIdx,
         int modeAccent,
-        HypeConfig.StudioSkyMood mood,
+        float skyPhase,
         long now
     ) {
         int skyH = Math.max(60, (int) (height * 0.66f));
-        for (int i = 0; i < 46; i++) {
+        float nightBoost = Math.max(0f, (float) -Math.sin(skyPhase * Math.PI * 2.0));
+        for (int i = 0; i < 24; i++) {
             int hash1 = (i * 197 + 53) & 0x3FF;
             int hash2 = (i * 313 + 97) & 0x3FF;
             int sx = ((hash1 * width) >> 10) + px;
             int sy = ((hash2 * skyH) >> 10) + py;
             if (sx < 4 || sx >= width - 4 || sy < 4 || sy >= skyH) continue;
 
-            double tw = 0.45 + 0.55 * Math.sin(now / (400.0 + (i % 5) * 140.0) + i * 1.9);
-            int baseStar = (i % 7 == 0) ? modeAccent : ((i % 4 == 0) ? 0xFFD9E4F5 : 0xFFA6AFC4);
-            int col = HypeUiTheme.withAlpha(baseStar, (float) (0.30 + tw * 0.65));
-            ctx.fill(sx, sy, sx + 1, sy + 1, col);
-            if ((i % 6 == 0) && tw > 0.84) {
-                int arm = HypeUiTheme.withAlpha(baseStar, 0.45f);
-                ctx.fill(sx - 1, sy, sx, sy + 1, arm);
-                ctx.fill(sx + 1, sy, sx + 2, sy + 1, arm);
-                ctx.fill(sx, sy - 1, sx + 1, sy, arm);
-                ctx.fill(sx, sy + 1, sx + 1, sy + 2, arm);
+            double tw = 0.45 + 0.55 * Math.sin(now / (420.0 + (i % 5) * 140.0) + i * 1.9);
+            int baseStar = (i % 6 == 0) ? modeAccent : ((i % 3 == 0) ? 0xFFD9E4F5 : 0xFFA6AFC4);
+            float a = Math.min(0.95f, (float) (0.28 + tw * 0.52 + nightBoost * 0.20));
+            ctx.fill(sx, sy, sx + 1, sy + 1, HypeUiTheme.withAlpha(baseStar, a));
+            if ((i % 6 == 0) && tw > 0.86) {
+                int arm = HypeUiTheme.withAlpha(baseStar, 0.42f);
+                ctx.fill(sx - 1, sy, sx + 2, sy + 1, arm);
+                ctx.fill(sx, sy - 1, sx + 1, sy + 2, arm);
             }
         }
 
@@ -262,18 +264,16 @@ public final class HypeTitleBackdropRenderer {
             }
         }
 
-        // Crisp pixel celestial orb in open upper-right sky
+        // Crisp pixel celestial orb smoothly tinting across the auto sky cycle
         int openLeft = Math.min(width - 60, spineRightX + 24);
         int orbX = openLeft + Math.round((width - openLeft) * 0.72f) + px;
         int orbY = Math.max(28, Math.round(height * 0.19f)) + py;
         int radius = width >= 640 ? 18 : 13;
         if (orbX - radius > spineRightX - 8 && orbY + radius < height - 50) {
-            int orbCore = switch (mood) {
-                case GOLDEN_HOUR -> 0xFFE9A84C;
-                case OBSIDIAN_NIGHT -> 0xFFD8E4FF;
-                default -> modeIdx == 1 ? 0xFFF49AC2 : (modeIdx == 2 ? 0xFF7BE8AD : 0xFFE96B6B);
-            };
-            HypeUiTheme.drawChamferedRect(ctx, orbX - radius - 9, orbY - radius - 9, (radius + 9) * 2, (radius + 9) * 2, 6,
+            float goldenW = Math.max(0f, (float) Math.sin(skyPhase * Math.PI * 2.0));
+            int dayOrb = modeIdx == 1 ? 0xFFF49AC2 : (modeIdx == 2 ? 0xFF7BE8AD : 0xFFE96B6B);
+            int orbCore = mixRgb(mixRgb(dayOrb, 0xFFE9A84C, goldenW * 0.75f), 0xFFD8E4FF, nightBoost * 0.75f);
+            HypeUiTheme.drawChamferedRect(ctx, orbX - radius - 8, orbY - radius - 8, (radius + 8) * 2, (radius + 8) * 2, 6,
                 HypeUiTheme.withAlpha(orbCore, 0.08f));
             HypeUiTheme.drawChamferedRect(ctx, orbX - radius - 4, orbY - radius - 4, (radius + 4) * 2, (radius + 4) * 2, 5,
                 HypeUiTheme.withAlpha(orbCore, 0.16f));
@@ -281,8 +281,8 @@ public final class HypeTitleBackdropRenderer {
                 HypeUiTheme.withAlpha(orbCore, 0.94f));
             int innerCut = Math.max(2, radius / 3);
             HypeUiTheme.drawChamferedRect(ctx, orbX - radius + 3, orbY - radius + 3, radius - 2, radius - 2, 2, 0x36FFFFFF);
-            if (mood != HypeConfig.StudioSkyMood.GOLDEN_HOUR) {
-                ctx.fill(orbX + innerCut - 2, orbY - radius + 4, orbX + radius - 3, orbY + radius - 4, 0x1E0A0A12);
+            if (nightBoost > 0.25f) {
+                ctx.fill(orbX + innerCut - 2, orbY - radius + 4, orbX + radius - 3, orbY + radius - 4, 0x220A0A12);
             }
         }
     }
@@ -297,11 +297,11 @@ public final class HypeTitleBackdropRenderer {
         int modeIdx,
         int modeAccent
     ) {
-        // Tier 1 (Far misty peaks)
+        // Tier 1 (Far misty peaks - wide sculptural pixel steps for high FPS)
         int farBase = Math.round(height * 0.67f) + py;
         int farCol = HypeUiTheme.withAlpha(darkenRgb(HypeUiTheme.bg(), 0.56f), 0.72f);
         int farRim = HypeUiTheme.withAlpha(modeAccent, 0.14f);
-        int farW = 18;
+        int farW = 36;
         for (int x = -farW; x < width + farW; x += farW) {
             int idx = Math.floorDiv(x - farPx, farW);
             int stepH = 16 + ((Math.abs(idx * 53 + modeIdx * 23) % 5) * 9);
@@ -310,11 +310,11 @@ public final class HypeTitleBackdropRenderer {
             ctx.fill(x + farPx, topY, x + farPx + farW + 1, topY + 1, farRim);
         }
 
-        // Tier 2 (Closer crisp jagged skyline)
+        // Tier 2 (Closer crisp jagged skyline - optimized step width)
         int nearBase = Math.round(height * 0.75f) + py;
         int nearCol = HypeUiTheme.withAlpha(darkenRgb(HypeUiTheme.bg(), 0.36f), 0.90f);
         int nearRim = HypeUiTheme.withAlpha(modeAccent, 0.28f);
-        int nearW = 12;
+        int nearW = 28;
         for (int x = -nearW; x < width + nearW; x += nearW) {
             int idx = Math.floorDiv(x - nearPx, nearW);
             int stepH = 10 + ((Math.abs(idx * 37 + modeIdx * 17) % 4) * 7);
@@ -716,24 +716,25 @@ public final class HypeTitleBackdropRenderer {
     private void renderLeftAngledWing(DrawContext ctx, int width, int height, int spineRightX, int modeAccent) {
         if (spineRightX <= 12) return;
         int wingFill = HypeUiTheme.withAlpha(darkenRgb(HypeUiTheme.bg(), 0.70f), 0.90f);
-        int wingDot = HypeUiTheme.withAlpha(HypeUiTheme.border(), 0.28f);
+        int borderCol = HypeUiTheme.withAlpha(modeAccent, 0.88f);
 
         int topEdge = Math.min(width - 20, spineRightX + 18);
         int botEdge = Math.min(width - 20, spineRightX + 2);
-        int bandStep = 8;
+        int bandStep = 16;
         for (int y = 0; y < height; y += bandStep) {
             int y1 = Math.min(height, y + bandStep);
             float frac = y / Math.max(1f, (float) height);
             int edgeX = Math.round(topEdge + (botEdge - topEdge) * frac);
             ctx.fill(0, y, edgeX, y1, wingFill);
-            ctx.fill(edgeX - 2, y, edgeX, y1, HypeUiTheme.withAlpha(modeAccent, 0.88f));
+            ctx.fill(edgeX - 2, y, edgeX, y1, borderCol);
             ctx.fill(edgeX - 3, y, edgeX - 2, y1, 0x44000000);
         }
 
-        for (int gx = 20; gx < botEdge - 10; gx += 24) {
-            for (int gy = 20; gy < height - 24; gy += 24) {
-                ctx.fill(gx, gy, gx + 1, gy + 1, wingDot);
-            }
+        // Crisp left-rail architectural ticks (6 quads instead of ~200 dot matrix quads)
+        int tickCol = HypeUiTheme.withAlpha(HypeUiTheme.border(), 0.50f);
+        int tickStep = Math.max(36, height / 6);
+        for (int ty = 24; ty < height - 24; ty += tickStep) {
+            ctx.fill(4, ty, 8, ty + 1, tickCol);
         }
         ctx.fill(0, 0, 3, height, modeAccent);
     }

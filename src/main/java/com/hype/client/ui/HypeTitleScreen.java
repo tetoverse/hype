@@ -49,6 +49,7 @@ public class HypeTitleScreen extends Screen {
     private static final Identifier ICON_FLAG = Identifier.of(HypeMod.MOD_ID, "textures/gui/icons/flag.png");
     private static final Identifier ICON_BOLT = Identifier.of(HypeMod.MOD_ID, "textures/gui/icons/bolt.png");
     private static final Identifier ICON_VIEWERS = Identifier.of(HypeMod.MOD_ID, "textures/gui/icons/viewers.png");
+    public static final long AUTO_STAGE_CYCLE_MS = 12_000L;
 
     private static volatile WeakReference<TitleScreen> bypassedVanillaScreen = new WeakReference<>(null);
 
@@ -177,6 +178,8 @@ public class HypeTitleScreen extends Screen {
     private long openTimeMs = 0L;
     private long lastFrameNs = 0L;
     private long lastAmbientMs = 0L;
+    private int lastShownStageIdx = -1;
+    private long manualStageHoldUntilMs = 0L;
 
     private String toastMsg = "";
     private int toastColor = 0;
@@ -316,25 +319,6 @@ public class HypeTitleScreen extends Screen {
             }).accent(HypeUiTheme.accentWarn())
               .tooltip(HypeText.tr("5 stüdyo renk paletini değiştir", "Cycle through 5 matte studio themes")));
 
-        if (this.width >= 580) {
-            int moodW = 62;
-            rx -= (moodW + 4);
-            HypeConfig.StudioSkyMood mood = cfg.system.studioSkyMood != null ? cfg.system.studioSkyMood : HypeConfig.StudioSkyMood.STUDIO_DAY;
-            String moodLbl = switch (mood) {
-                case GOLDEN_HOUR -> HypeText.tr("Altın", "Sunset");
-                case OBSIDIAN_NIGHT -> HypeText.tr("Gece", "Night");
-                default -> HypeText.tr("Gündüz", "Day");
-            };
-            addTrackedButton(new FlatButton(rx, btnY, moodW, btnH,
-                Text.literal(moodLbl), () -> {
-                    HypeConfig.StudioSkyMood next = TitleScreenStudioHelper.nextSkyMood(cfg.system.studioSkyMood);
-                    cfg.system.studioSkyMood = next;
-                    ConfigManager.get().saveConfig();
-                    showToast(HypeText.tr("Gökyüzü: ", "Sky: ") + next.label(HypeText.isTurkish()), HypeUiTheme.accentPositive());
-                    clearAndInit();
-                }).accent(0xFF56AED4)
-                  .tooltip(HypeText.tr("Gökyüzü ışığını değiştir (Gündüz / Altın / Gece)", "Cycle sky lighting mood (Day / Golden Hour / Night)")));
-        }
         this.topClusterLeftX = rx;
     }
 
@@ -753,11 +737,28 @@ public class HypeTitleScreen extends Screen {
     }
 
     private int activeModeAccent() {
-        return switch (activeModeIndex()) {
+        return modeAccentForIndex(activeModeIndex());
+    }
+
+    private static int modeAccentForIndex(int idx) {
+        return switch (idx) {
             case 1 -> 0xFF56AED4;
             case 2 -> HypeUiTheme.accentPositive();
             default -> HypeUiTheme.accentLive();
         };
+    }
+
+    /**
+     * Automatically cycles the background stage showcase every 12 seconds unless
+     * the user just manually picked a mode (which holds for 18 seconds before resuming).
+     */
+    public static int resolveShowcaseModeIndex(int configuredModeIdx, long elapsedMs, boolean manualHoldActive) {
+        int base = Math.floorMod(configuredModeIdx, 3);
+        if (manualHoldActive) {
+            return base;
+        }
+        long step = Math.max(0L, elapsedMs) / AUTO_STAGE_CYCLE_MS;
+        return (int) ((base + (step % 3L)) % 3L);
     }
 
     private void selectStudioMode(GameModeType mode, HypeConfig.ParkourMapType parkourType) {
@@ -767,6 +768,8 @@ public class HypeTitleScreen extends Screen {
         }
         ConfigManager.get().switchGameMode(mode);
         int col = activeModeAccent();
+        this.manualStageHoldUntilMs = System.currentTimeMillis() + 18_000L;
+        this.lastShownStageIdx = activeModeIndex();
         backdropRenderer.onModeChanged(col);
         HypePixelParticles.spawnRadialRing(
             HypePixelParticles.CHANNEL_UI,
@@ -1045,7 +1048,8 @@ public class HypeTitleScreen extends Screen {
             }
             // 6. Open Stage backdrop click -> sky firework / TNT drop / sakura burst / tower pulse
             if (mouseX > l.spineRightX() + 14 && mouseY > l.topPillY() + l.topPillH() && mouseY < l.tickerY()) {
-                backdropRenderer.triggerStageClick(mouseX, mouseY, this.height, activeModeIndex(), activeModeAccent());
+                int shownIdx = resolveShowcaseModeIndex(activeModeIndex(), now - openTimeMs, now < manualStageHoldUntilMs);
+                backdropRenderer.triggerStageClick(mouseX, mouseY, this.height, shownIdx, modeAccentForIndex(shownIdx));
                 return true;
             }
         }
@@ -1066,7 +1070,13 @@ public class HypeTitleScreen extends Screen {
         boolean tr = HypeText.isTurkish();
         StageLayout l = this.layout != null ? this.layout : computeStageLayout(this.width, this.height);
         int modeIdx = activeModeIndex();
-        int modeAccent = activeModeAccent();
+        int modeAccent = modeAccentForIndex(modeIdx);
+        int showcaseIdx = resolveShowcaseModeIndex(modeIdx, now - openTimeMs, now < manualStageHoldUntilMs);
+        int showcaseAccent = modeAccentForIndex(showcaseIdx);
+        if (lastShownStageIdx >= 0 && lastShownStageIdx != showcaseIdx) {
+            backdropRenderer.onModeChanged(showcaseAccent);
+        }
+        lastShownStageIdx = showcaseIdx;
 
         // Smooth entrance scan-pulse along angled wing border (no horizontal widget/wing desync)
         float openP = Math.min(1f, Math.max(0f, (now - openTimeMs) / 340f));
@@ -1076,33 +1086,33 @@ public class HypeTitleScreen extends Screen {
         drawerAnim += (targetDrawer - drawerAnim) * (float) Math.min(1.0, dt * 15.0);
         syncDrawerWidgetStates(liveDrawerOpen && drawerAnim > 0.72f);
 
-        // 1. Full-viewport 3-layer mouse-parallax pixel world + left angled studio wing
-        backdropRenderer.render(ctx, this.textRenderer, this.width, this.height, l.spineRightX(), modeIdx, modeAccent, mouseX, mouseY, now, dt);
+        // 1. Full-viewport 3-layer mouse-parallax pixel world (auto-cycling showcase + smooth sky)
+        backdropRenderer.render(ctx, this.textRenderer, this.width, this.height, l.spineRightX(), showcaseIdx, showcaseAccent, mouseX, mouseY, now, dt);
         if (openP < 1f) {
             int pulseY = Math.round(openP * this.height);
             ctx.fill(0, Math.max(0, pulseY - 6), l.spineRightX() + 16, Math.min(this.height, pulseY + 2),
-                HypeUiTheme.withAlpha(modeAccent, (1f - openP) * 0.30f));
+                HypeUiTheme.withAlpha(showcaseAccent, (1f - openP) * 0.30f));
         }
 
-        // Mode-reactive ambient pixel motes across the open sky
-        if (now - lastAmbientMs >= 220L) {
+        // Mode-reactive ambient pixel motes (lightweight 450ms throttle / 10 motes for high FPS)
+        if (now - lastAmbientMs >= 450L) {
             lastAmbientMs = now;
-            int[] motePalette = switch (modeIdx) {
+            int[] motePalette = switch (showcaseIdx) {
                 case 1 -> new int[]{0xFFF49AC2, 0xFF7AD2F2, 0xFF44BD72, 0xFFA86BF0};
                 case 2 -> new int[]{HypeUiTheme.accentPositive(), 0xFF56AED4, 0xFFD4A338};
                 default -> new int[]{HypeUiTheme.accentLive(), HypeUiTheme.accentWarn(), 0xFF7A7D92};
             };
-            HypePixelParticles.spawnAmbientMotes(HypePixelParticles.CHANNEL_UI, this.width, this.height, 20, motePalette);
+            HypePixelParticles.spawnAmbientMotes(HypePixelParticles.CHANNEL_UI, this.width, this.height, 10, motePalette);
         }
 
         // 2. Real-skin 2.5D Player Avatar standing on Holographic Pixel Pedestal
         if (l.avatarScale() > 0) {
             int maxAvatarSpan = Math.max(80, l.livePodX() - (l.spineRightX() + 20) - 10);
-            avatarStage.render(ctx, this.textRenderer, l.avatarCenterX(), l.avatarPedestalY(), l.avatarScale(), maxAvatarSpan, modeIdx, modeAccent, mouseX, mouseY, now);
+            avatarStage.render(ctx, this.textRenderer, l.avatarCenterX(), l.avatarPedestalY(), l.avatarScale(), maxAvatarSpan, showcaseIdx, showcaseAccent, mouseX, mouseY, now);
         }
 
         // 2b. Floating Stage Mode Telemetry Pill in open top sky (clickable)
-        renderStageTelemetryBadge(ctx, l, mouseX, mouseY, tr, modeIdx, modeAccent);
+        renderStageTelemetryBadge(ctx, l, mouseX, mouseY, tr, showcaseIdx, showcaseAccent);
 
         // 3. Left Asymmetric Spine header + Hero Launch Mega-CTA
         renderLeftSpineHeaderAndCta(ctx, l, 0, mouseX, mouseY, now, tr, modeAccent);
