@@ -2,13 +2,15 @@ package com.hype.client.ui;
 
 import com.hype.config.ConfigManager;
 import com.hype.config.HypeConfig;
+import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 
 /**
  * Full-viewport 3-layer mouse-parallax pixel world renderer for HypeTitleScreen.
- * Renders stepped pixel-dithered skies, celestial orbs, sweeping stadium lights,
- * monumental interactive mode vistas (TNT Pit, Sky Parkour, Spiral Tower),
- * and the foreground angled stepped-diagonal navigation wing (zero gradients).
+ * Renders stepped pixel-dithered skies, shooting stars, interactive sky fireworks,
+ * 2-tier parallax mountains, sweeping stage scanlines, TNT Pit micro-shake detonations,
+ * Sky Parkour aurora/petals/waterfall mist, Spiral rune beams, and foreground embers.
+ * (Zero gradients).
  */
 public final class HypeTitleBackdropRenderer {
     private float smoothParX = 0f;
@@ -24,41 +26,71 @@ public final class HypeTitleBackdropRenderer {
     private long bonusTntStartMs = 0L;
     private int bonusTntX = -1;
 
+    private boolean rocketActive = false;
+    private long rocketStartMs = 0L;
+    private int rocketTargetX = 0;
+    private int rocketTargetY = 0;
+    private int rocketAccent = 0;
+
+    private long shakeUntilMs = 0L;
+    private long lastBlastCycleId = -1L;
+    private long popupUntilMs = 0L;
+    private int popupX = 0;
+    private int popupY = 0;
+    private String popupLabel = "BOOM!";
+
     public void onModeChanged(int accentColor) {
         this.modeFlashColor = accentColor;
-        this.modeFlashUntilMs = System.currentTimeMillis() + 340L;
+        this.modeFlashUntilMs = System.currentTimeMillis() + 380L;
+        this.lastBlastCycleId = -1L;
     }
 
-    public void triggerStageClick(double mx, double my, int modeIdx, int accent) {
+    public void triggerStageClick(double mx, double my, int height, int modeIdx, int accent) {
         long now = System.currentTimeMillis();
         this.interactiveX = (int) Math.round(mx);
         this.interactiveY = (int) Math.round(my);
         this.interactivePulseUntilMs = now + 750L;
 
+        // Upper-sky click launches a visible rising firework rocket anywhere!
+        if (my < height * 0.50) {
+            this.rocketActive = true;
+            this.rocketStartMs = now;
+            this.rocketTargetX = this.interactiveX;
+            this.rocketTargetY = this.interactiveY;
+            this.rocketAccent = accent != 0 ? accent : HypeUiTheme.accentWarn();
+            return;
+        }
+
         if (modeIdx == 0) {
             this.bonusTntStartMs = now;
             this.bonusTntX = this.interactiveX;
+            this.shakeUntilMs = now + 220L;
+            this.popupUntilMs = now + 900L;
+            this.popupX = this.interactiveX;
+            this.popupY = Math.max(40, this.interactiveY - 12);
+            this.popupLabel = "+TNT!";
             HypePixelParticles.spawnBurst(
-                HypePixelParticles.CHANNEL_UI, mx, my, 12,
+                HypePixelParticles.CHANNEL_UI, mx, my, 14,
                 new int[]{accent, HypeUiTheme.accentWarn(), 0xFFF8F8FA, 0xFFC94040},
-                24.0, 74.0, 88.0, 0.55, HypePixelParticles.Shape.SPARK
+                24.0, 78.0, 88.0, 0.58, HypePixelParticles.Shape.SPARK
             );
         } else if (modeIdx == 1) {
             HypePixelParticles.spawnBurst(
-                HypePixelParticles.CHANNEL_UI, mx, my, 14,
-                new int[]{0xFFF49AC2, 0xFF56AED4, 0xFF5EE86A, 0xFFA86BF0},
-                18.0, 62.0, -34.0, 0.72, HypePixelParticles.Shape.STAR
+                HypePixelParticles.CHANNEL_UI, mx, my, 16,
+                new int[]{0xFFF49AC2, 0xFF7AD2F2, 0xFF5EE86A, 0xFFA86BF0},
+                18.0, 66.0, -36.0, 0.78, HypePixelParticles.Shape.STAR
             );
         } else {
             HypePixelParticles.spawnRadialRing(
-                HypePixelParticles.CHANNEL_UI, mx, my, 28, accent, 12,
-                new int[]{accent, 0xFF56AED4, 0xFFD4A338}, 0.62
+                HypePixelParticles.CHANNEL_UI, mx, my, 30, accent, 14,
+                new int[]{accent, 0xFF56AED4, 0xFFD4A338}, 0.65
             );
         }
     }
 
     public void render(
         DrawContext ctx,
+        TextRenderer tr,
         int width,
         int height,
         int spineRightX,
@@ -83,30 +115,50 @@ public final class HypeTitleBackdropRenderer {
         int worldPx = Math.round(-smoothParX * 14f);
         int worldPy = Math.round(-smoothParY * 8f);
 
+        // Micro-shake offset during stadium detonation
+        int shakeX = 0;
+        int shakeY = 0;
+        if (modeIdx == 0 && shakeUntilMs > now) {
+            float decay = (shakeUntilMs - now) / 220f;
+            int amp = Math.max(1, Math.round(2.5f * decay));
+            shakeX = (((now / 28L) & 1L) == 0L ? amp : -amp);
+            shakeY = (((now / 41L) & 1L) == 0L ? 1 : -1);
+        }
+
         HypeConfig cfg = ConfigManager.get().config();
         HypeConfig.StudioSkyMood skyMood = cfg.system.studioSkyMood != null
             ? cfg.system.studioSkyMood
             : HypeConfig.StudioSkyMood.STUDIO_DAY;
 
-        // === PLANE 0: STEPPED PIXEL-DITHER SKY, STARFIELD & CELESTIAL ORB ===
+        // === PLANE 0: STEPPED PIXEL SKY, AURORA, STARFIELD, SHOOTING STAR & 2-TIER MOUNTAINS ===
         renderPixelSky(ctx, width, height, modeIdx, skyMood);
-        renderStarfieldAndOrb(ctx, width, height, spineRightX, skyPx, skyPy, modeIdx, modeAccent, skyMood, now);
-        renderDistantHorizon(ctx, width, height, Math.round(-smoothParX * 8f), Math.round(-smoothParY * 5f), modeIdx, modeAccent);
+        if (modeIdx == 1) {
+            renderSkyAuroraRibbon(ctx, width, height, skyPx, skyPy, now);
+        }
+        renderStarfieldShootingStarAndOrb(ctx, width, height, spineRightX, skyPx, skyPy, modeIdx, modeAccent, skyMood, now);
+        renderTwoTierHorizon(ctx, width, height, Math.round(-smoothParX * 6f), Math.round(-smoothParX * 10f), skyPy, modeIdx, modeAccent);
 
-        // === PLANE 1: MONUMENTAL MODE STAGE (CENTER-RIGHT OPEN VISTA) ===
+        // === PLANE 1: MONUMENTAL MODE STAGE ===
         int stageStartX = Math.min(width - 40, Math.max(0, spineRightX - 10));
         int stageW = Math.max(80, width - stageStartX);
         switch (modeIdx) {
             case 1 -> renderSkyArchipelago(ctx, stageStartX, stageW, height, worldPx, worldPy, now);
             case 2 -> renderSpiralMegatower(ctx, stageStartX, stageW, height, worldPx, worldPy, modeAccent, now);
-            default -> renderBroadcastStadium(ctx, stageStartX, stageW, height, worldPx, worldPy, cfg.pit.stadiumTheme, modeAccent, now);
+            default -> renderBroadcastStadium(ctx, tr, stageStartX, stageW, height, worldPx + shakeX, worldPy + shakeY, cfg.pit.stadiumTheme, modeAccent, now);
         }
 
-        // Brief tactile flash pulse on mode switch
+        // Interactive rising & bursting pixel firework rocket in upper sky
+        renderSkyRocket(ctx, height, modeAccent, now);
+
+        // Foreground atmospheric depth specks drifting across stage (1.15x parallax)
+        renderForegroundSpecks(ctx, stageStartX, stageW, height, Math.round(-smoothParX * 20f), modeIdx, modeAccent, now);
+
+        // Vertical scanline sweep transition on mode change
         if (modeFlashUntilMs > now) {
-            float t = (modeFlashUntilMs - now) / 340f;
-            int flashCol = HypeUiTheme.withAlpha(modeFlashColor, 0.14f * t);
-            ctx.fill(stageStartX, 0, width, height, flashCol);
+            float p = 1f - (modeFlashUntilMs - now) / 380f;
+            int sweepX = stageStartX + Math.round(p * stageW);
+            ctx.fill(Math.max(stageStartX, sweepX - 10), 0, Math.min(width, sweepX + 10), height, HypeUiTheme.withAlpha(modeFlashColor, 0.12f * (1f - p)));
+            ctx.fill(Math.max(stageStartX, sweepX - 1), 0, Math.min(width, sweepX + 2), height, HypeUiTheme.withAlpha(modeFlashColor, 0.55f * (1f - p)));
         }
 
         // Interactive cursor pulse ring inside open stage
@@ -125,14 +177,14 @@ public final class HypeTitleBackdropRenderer {
     private void renderPixelSky(DrawContext ctx, int width, int height, int modeIdx, HypeConfig.StudioSkyMood mood) {
         int themeBg = HypeUiTheme.bg();
         int top = switch (modeIdx) {
-            case 1 -> mixRgb(darkenRgb(themeBg, 0.56f), 0xFF0E162B, 0.55f);
-            case 2 -> mixRgb(darkenRgb(themeBg, 0.54f), 0xFF0D1D1E, 0.55f);
-            default -> mixRgb(darkenRgb(themeBg, 0.55f), 0xFF1A0E16, 0.45f);
+            case 1 -> mixRgb(darkenRgb(themeBg, 0.54f), 0xFF0E162B, 0.55f);
+            case 2 -> mixRgb(darkenRgb(themeBg, 0.52f), 0xFF0D1D1E, 0.55f);
+            default -> mixRgb(darkenRgb(themeBg, 0.54f), 0xFF1A0E16, 0.45f);
         };
         int mid1 = switch (modeIdx) {
-            case 1 -> mixRgb(darkenRgb(themeBg, 0.78f), 0xFF1A2644, 0.50f);
-            case 2 -> mixRgb(darkenRgb(themeBg, 0.76f), 0xFF142A2C, 0.50f);
-            default -> mixRgb(darkenRgb(themeBg, 0.78f), 0xFF28151D, 0.44f);
+            case 1 -> mixRgb(darkenRgb(themeBg, 0.76f), 0xFF1A2644, 0.50f);
+            case 2 -> mixRgb(darkenRgb(themeBg, 0.74f), 0xFF142A2C, 0.50f);
+            default -> mixRgb(darkenRgb(themeBg, 0.76f), 0xFF28151D, 0.44f);
         };
         int mid2 = switch (modeIdx) {
             case 1 -> mixRgb(themeBg, 0xFF2B2A48, 0.46f);
@@ -140,8 +192,8 @@ public final class HypeTitleBackdropRenderer {
             default -> mixRgb(themeBg, 0xFF331B24, 0.38f);
         };
         int horizon = switch (mood) {
-            case GOLDEN_HOUR -> mixRgb(mid2, 0xFF4A2E1C, 0.55f);
-            case OBSIDIAN_NIGHT -> darkenRgb(mid2, 0.72f);
+            case GOLDEN_HOUR -> mixRgb(mid2, 0xFF56321B, 0.58f);
+            case OBSIDIAN_NIGHT -> darkenRgb(mid2, 0.70f);
             default -> switch (modeIdx) {
                 case 1 -> mixRgb(mid2, 0xFF3F2B46, 0.42f);
                 case 2 -> mixRgb(mid2, 0xFF213C38, 0.42f);
@@ -151,7 +203,19 @@ public final class HypeTitleBackdropRenderer {
         HypeUiTheme.drawPixelSkyBands(ctx, 0, 0, width, height, new int[]{top, mid1, mid2, horizon});
     }
 
-    private void renderStarfieldAndOrb(
+    private static void renderSkyAuroraRibbon(DrawContext ctx, int width, int height, int px, int py, long now) {
+        int bandY = Math.max(24, Math.round(height * 0.14f)) + py;
+        int segW = 8;
+        for (int x = 0; x < width; x += segW) {
+            double wave = Math.sin((x + now * 0.04) * 0.025) * 6.0;
+            int ry = bandY + (int) Math.round(wave);
+            int c1 = ((x / segW) % 2 == 0) ? 0x1E7AD2F2 : 0x1AF49AC2;
+            ctx.fill(x + px, ry, x + px + segW, ry + 5, c1);
+            ctx.fill(x + px, ry + 5, x + px + segW, ry + 8, 0x10A86BF0);
+        }
+    }
+
+    private void renderStarfieldShootingStarAndOrb(
         DrawContext ctx,
         int width,
         int height,
@@ -164,15 +228,14 @@ public final class HypeTitleBackdropRenderer {
         long now
     ) {
         int skyH = Math.max(60, (int) (height * 0.66f));
-        // Deterministic twinkling pixel stars across the full sky
-        for (int i = 0; i < 42; i++) {
+        for (int i = 0; i < 46; i++) {
             int hash1 = (i * 197 + 53) & 0x3FF;
             int hash2 = (i * 313 + 97) & 0x3FF;
             int sx = ((hash1 * width) >> 10) + px;
             int sy = ((hash2 * skyH) >> 10) + py;
             if (sx < 4 || sx >= width - 4 || sy < 4 || sy >= skyH) continue;
 
-            double tw = 0.45 + 0.55 * Math.sin(now / (420.0 + (i % 5) * 140.0) + i * 1.9);
+            double tw = 0.45 + 0.55 * Math.sin(now / (400.0 + (i % 5) * 140.0) + i * 1.9);
             int baseStar = (i % 7 == 0) ? modeAccent : ((i % 4 == 0) ? 0xFFD9E4F5 : 0xFFA6AFC4);
             int col = HypeUiTheme.withAlpha(baseStar, (float) (0.30 + tw * 0.65));
             ctx.fill(sx, sy, sx + 1, sy + 1, col);
@@ -185,7 +248,21 @@ public final class HypeTitleBackdropRenderer {
             }
         }
 
-        // Crisp pixel celestial orb positioned in the open upper-right sky
+        // Periodic diagonal pixel shooting star every ~6.5s
+        long shootMod = now % 6500L;
+        if (shootMod < 650L) {
+            double p = shootMod / 650.0;
+            int sx = Math.round(spineRightX + 40 + (float) p * (width * 0.45f)) + px;
+            int sy = Math.round(height * 0.10f + (float) p * (height * 0.22f)) + py;
+            for (int t = 0; t < 4; t++) {
+                int tx = sx - t * 6;
+                int ty = sy - t * 3;
+                int tc = HypeUiTheme.withAlpha(t == 0 ? 0xFFF8F8FA : modeAccent, 0.90f - t * 0.22f);
+                ctx.fill(tx, ty, tx + 3, ty + 2, tc);
+            }
+        }
+
+        // Crisp pixel celestial orb in open upper-right sky
         int openLeft = Math.min(width - 60, spineRightX + 24);
         int orbX = openLeft + Math.round((width - openLeft) * 0.72f) + px;
         int orbY = Math.max(28, Math.round(height * 0.19f)) + py;
@@ -196,40 +273,60 @@ public final class HypeTitleBackdropRenderer {
                 case OBSIDIAN_NIGHT -> 0xFFD8E4FF;
                 default -> modeIdx == 1 ? 0xFFF49AC2 : (modeIdx == 2 ? 0xFF7BE8AD : 0xFFE96B6B);
             };
-            // Stepped octagonal outer pixel halo rings (zero gradients)
-            HypeUiTheme.drawChamferedRect(ctx, orbX - radius - 8, orbY - radius - 8, (radius + 8) * 2, (radius + 8) * 2, 6,
+            HypeUiTheme.drawChamferedRect(ctx, orbX - radius - 9, orbY - radius - 9, (radius + 9) * 2, (radius + 9) * 2, 6,
                 HypeUiTheme.withAlpha(orbCore, 0.08f));
             HypeUiTheme.drawChamferedRect(ctx, orbX - radius - 4, orbY - radius - 4, (radius + 4) * 2, (radius + 4) * 2, 5,
                 HypeUiTheme.withAlpha(orbCore, 0.16f));
             HypeUiTheme.drawChamferedRect(ctx, orbX - radius, orbY - radius, radius * 2, radius * 2, 4,
-                HypeUiTheme.withAlpha(orbCore, 0.92f));
-            // Inner crescent shadow or highlight facet for crisp pixel craft
+                HypeUiTheme.withAlpha(orbCore, 0.94f));
             int innerCut = Math.max(2, radius / 3);
-            HypeUiTheme.drawChamferedRect(ctx, orbX - radius + 3, orbY - radius + 3, radius - 2, radius - 2, 2,
-                0x36FFFFFF);
+            HypeUiTheme.drawChamferedRect(ctx, orbX - radius + 3, orbY - radius + 3, radius - 2, radius - 2, 2, 0x36FFFFFF);
             if (mood != HypeConfig.StudioSkyMood.GOLDEN_HOUR) {
                 ctx.fill(orbX + innerCut - 2, orbY - radius + 4, orbX + radius - 3, orbY + radius - 4, 0x1E0A0A12);
             }
         }
     }
 
-    private void renderDistantHorizon(DrawContext ctx, int width, int height, int px, int py, int modeIdx, int modeAccent) {
-        int horizonBase = Math.round(height * 0.72f) + py;
-        int ridgeCol = HypeUiTheme.withAlpha(darkenRgb(HypeUiTheme.bg(), 0.44f), 0.88f);
-        int ridgeRim = HypeUiTheme.withAlpha(modeAccent, 0.22f);
+    private void renderTwoTierHorizon(
+        DrawContext ctx,
+        int width,
+        int height,
+        int farPx,
+        int nearPx,
+        int py,
+        int modeIdx,
+        int modeAccent
+    ) {
+        // Tier 1 (Far misty peaks)
+        int farBase = Math.round(height * 0.67f) + py;
+        int farCol = HypeUiTheme.withAlpha(darkenRgb(HypeUiTheme.bg(), 0.56f), 0.72f);
+        int farRim = HypeUiTheme.withAlpha(modeAccent, 0.14f);
+        int farW = 18;
+        for (int x = -farW; x < width + farW; x += farW) {
+            int idx = Math.floorDiv(x - farPx, farW);
+            int stepH = 16 + ((Math.abs(idx * 53 + modeIdx * 23) % 5) * 9);
+            int topY = Math.min(height - 16, Math.max(farBase - stepH, height / 2 - 10));
+            ctx.fill(x + farPx, topY, x + farPx + farW + 1, height, farCol);
+            ctx.fill(x + farPx, topY, x + farPx + farW + 1, topY + 1, farRim);
+        }
 
-        int colW = 14;
-        for (int x = -colW; x < width + colW; x += colW) {
-            int idx = Math.floorDiv(x - px, colW);
-            int stepH = 12 + ((Math.abs(idx * 37 + modeIdx * 19) % 5) * 7);
-            int topY = Math.min(height - 16, Math.max(horizonBase - stepH, height / 2));
-            ctx.fill(x + px, topY, x + px + colW + 1, height, ridgeCol);
-            ctx.fill(x + px, topY, x + px + colW + 1, topY + 1, ridgeRim);
+        // Tier 2 (Closer crisp jagged skyline)
+        int nearBase = Math.round(height * 0.75f) + py;
+        int nearCol = HypeUiTheme.withAlpha(darkenRgb(HypeUiTheme.bg(), 0.36f), 0.90f);
+        int nearRim = HypeUiTheme.withAlpha(modeAccent, 0.28f);
+        int nearW = 12;
+        for (int x = -nearW; x < width + nearW; x += nearW) {
+            int idx = Math.floorDiv(x - nearPx, nearW);
+            int stepH = 10 + ((Math.abs(idx * 37 + modeIdx * 17) % 4) * 7);
+            int topY = Math.min(height - 16, Math.max(nearBase - stepH, height / 2 + 12));
+            ctx.fill(x + nearPx, topY, x + nearPx + nearW + 1, height, nearCol);
+            ctx.fill(x + nearPx, topY, x + nearPx + nearW + 1, topY + 1, nearRim);
         }
     }
 
     private void renderBroadcastStadium(
         DrawContext ctx,
+        TextRenderer tr,
         int stageX,
         int stageW,
         int height,
@@ -260,12 +357,12 @@ public final class HypeTitleBackdropRenderer {
         };
 
         int centerX = stageX + Math.round(stageW * 0.44f) + px;
-        int pitW = Math.min(180, Math.max(76, Math.round(stageW * 0.34f)));
+        int pitW = Math.min(182, Math.max(76, Math.round(stageW * 0.34f)));
         int pitH = Math.min(130, Math.max(58, Math.round(height * 0.30f)));
         int pitX = centerX - pitW / 2;
         int pitY = height - pitH - 22 + py;
 
-        // Flanking steel truss stadium light towers with stepped diagonal searchlight beams
+        // Flanking light truss towers
         int trussLeft = pitX - 18;
         int trussRight = pitX + pitW + 12;
         int trussTop = Math.max(36, pitY - 72);
@@ -279,7 +376,6 @@ public final class HypeTitleBackdropRenderer {
         ctx.fill(pitX, pitY, pitX + 3, pitY + pitH, wallCol);
         ctx.fill(pitX + pitW - 3, pitY, pitX + pitW, pitY + pitH, wallCol);
         ctx.fill(pitX, pitY + pitH - 3, pitX + pitW, pitY + pitH, 0xFF282A36);
-        // Glowing rim LEDs along upper pit lips
         int ledStep = (int) ((now / 180L) % 4L);
         for (int lx = pitX + 6; lx < pitX + pitW - 6; lx += 8) {
             int col = (((lx / 8) + ledStep) % 2 == 0) ? modeAccent : HypeUiTheme.accentWarn();
@@ -298,9 +394,10 @@ public final class HypeTitleBackdropRenderer {
             }
         }
 
-        // Dropping giant crisp pixel TNT sequence (cycling Normal / Fast Gold / Mega)
+        // Dropping TNT + Multi-frame detonation fireball + Micro-shake + Particle burst
         long loopMs = 2600L;
-        int variant = (int) ((now / loopMs) % 3L);
+        long cycleId = now / loopMs;
+        int variant = (int) (cycleId % 3L);
         long cycle = now % loopMs;
         int tntCx = pitX + pitW / 2;
         int landY = pitY + pitH - 6 - rows * 6 - 14;
@@ -315,15 +412,31 @@ public final class HypeTitleBackdropRenderer {
             ctx.fill(tntCx, landY - 4, tntCx + 2, landY, 0xFF9E9EA8);
             ctx.fill(tntCx - 2, landY - 6, tntCx + 4, landY - 4, flash ? 0xFFF8F8FA : HypeUiTheme.accentWarn());
         } else {
+            if (cycleId != lastBlastCycleId) {
+                lastBlastCycleId = cycleId;
+                shakeUntilMs = now + 200L;
+                popupUntilMs = now + 820L;
+                popupX = tntCx;
+                popupY = landY - 6;
+                popupLabel = variant == 2 ? "MEGA!" : (variant == 1 ? "+GOLD" : "BOOM!");
+                HypePixelParticles.spawnBurst(
+                    HypePixelParticles.CHANNEL_UI, tntCx, landY + 4, 14,
+                    new int[]{0xFFF8F8FA, HypeUiTheme.accentWarn(), modeAccent, blockB},
+                    22.0, 68.0, 82.0, 0.55, HypePixelParticles.Shape.SPARK
+                );
+            }
             double p = (cycle - 1950L) / 650.0;
-            int rad = (int) Math.round(8 + p * 34);
+            int fireR = Math.max(4, (int) Math.round(14 * (1.0 - p * 0.75)));
+            if (p < 0.55) {
+                HypeUiTheme.drawChamferedRect(ctx, tntCx - fireR, landY + 4 - fireR, fireR * 2, fireR * 2, 2,
+                    p < 0.25 ? 0xFFF8F8FA : HypeUiTheme.accentWarn());
+            }
+            int rad = (int) Math.round(8 + p * 36);
             int shockCol = HypeUiTheme.withAlpha(p < 0.4 ? 0xFFF8F8FA : modeAccent, (float) (1.0 - p * 0.75));
             HypeUiTheme.drawChamferedBorder(ctx, tntCx - rad, landY + 4 - rad / 2, rad * 2, rad, 3, shockCol);
-            ctx.fill(tntCx - rad / 2, landY - rad / 3, tntCx - rad / 2 + 3, landY - rad / 3 + 3, HypeUiTheme.accentWarn());
-            ctx.fill(tntCx + rad / 2 - 3, landY - rad / 3, tntCx + rad / 2, landY - rad / 3 + 3, modeAccent);
         }
 
-        // Interactive bonus click-TNT if triggered recently
+        // Interactive bonus click-TNT
         if (bonusTntStartMs > 0 && now - bonusTntStartMs < 1100L) {
             double p = (now - bonusTntStartMs) / 1100.0;
             int bx = Math.max(pitX + 12, Math.min(pitX + pitW - 22, bonusTntX));
@@ -332,9 +445,17 @@ public final class HypeTitleBackdropRenderer {
                 int by = (int) Math.round(startDropY + (landY - startDropY) * (f * f));
                 drawCrispTnt(ctx, bx - 5, by, 10, 1, ((now / 90L) & 1L) == 0L);
             } else {
-                int r = (int) Math.round(((p - 0.65) / 0.35) * 26);
+                int r = (int) Math.round(((p - 0.65) / 0.35) * 28);
                 HypeUiTheme.drawChamferedBorder(ctx, bx - r, landY - r / 2, r * 2, r, 2, HypeUiTheme.accentWarn());
             }
+        }
+
+        // Rising crisp pixel popup label ("BOOM!" / "MEGA!" / "+TNT!")
+        if (popupUntilMs > now && tr != null) {
+            double p = 1.0 - (popupUntilMs - now) / 900.0;
+            int pyPop = popupY - (int) Math.round(p * 22.0);
+            int col = HypeUiTheme.withAlpha(HypeUiTheme.accentWarn(), (float) Math.max(0.2, 1.0 - p));
+            ctx.drawText(tr, popupLabel, popupX - tr.getWidth(popupLabel) / 2, pyPop, col, true);
         }
 
         // Illuminated 3-tier MVP podium terrace right of the pit
@@ -347,17 +468,16 @@ public final class HypeTitleBackdropRenderer {
             int h2 = Math.round(h1 * 0.68f);
             int h3 = Math.round(h1 * 0.48f);
 
-            // #2 Silver
             ctx.fill(podX, baseY - h2, podX + colW, baseY, 0xFF222630);
             HypeUiTheme.drawBorder(ctx, podX, baseY - h2, colW, h2, 0xFFB8BEC8);
-            // #1 Gold + animated pixel crown + twin studio flames
+
             int p1x = podX + colW + 4;
             ctx.fill(p1x, baseY - h1, p1x + colW, baseY, 0xFF2B2214);
             HypeUiTheme.drawBorder(ctx, p1x, baseY - h1, colW, h1, 0xFFD4A338);
             int crownBob = ((now / 420L) & 1L) == 0L ? 0 : -1;
             HypeUiTheme.drawPixelCrown(ctx, p1x + colW / 2 - 3, baseY - h1 - 10 + crownBob, 0xFFD4A338, 0xFFF8F8FA);
             HypeUiTheme.drawPixelFlame(ctx, podX + 2, baseY - h2 - 8, now, HypeUiTheme.accentLive(), HypeUiTheme.accentWarn());
-            // #3 Bronze
+
             int p3x = p1x + colW + 4;
             ctx.fill(p3x, baseY - h3, p3x + colW, baseY, 0xFF281D18);
             HypeUiTheme.drawBorder(ctx, p3x, baseY - h3, colW, h3, 0xFFC27D48);
@@ -372,15 +492,13 @@ public final class HypeTitleBackdropRenderer {
         for (int ry = topY + 6; ry < botY - 4; ry += 10) {
             ctx.fill(x + 2, ry, x + 6, ry + 1, wallCol);
         }
-        // Top lamp pod
         HypeUiTheme.drawChamferedRect(ctx, x - 2, topY - 4, 12, 8, 1, 0xFF191B24);
         HypeUiTheme.drawChamferedBorder(ctx, x - 2, topY - 4, 12, 8, 1, wallCol);
         ctx.fill(x, topY - 2, x + 8, topY + 2, ((now / 360L) & 1L) == 0L ? accent : HypeUiTheme.accentWarn());
 
-        // Sweeping stepped diagonal pixel spotlight beam
         double sweep = Math.sin(now / 1400.0 + (aimRight ? 0.0 : 2.1));
         int dir = aimRight ? 1 : -1;
-        int beamLen = 58;
+        int beamLen = 62;
         int step = 4;
         for (int s = 0; s < beamLen; s += step) {
             int bx = x + 4 + dir * Math.round((float) (s * (0.65 + sweep * 0.25)));
@@ -419,7 +537,13 @@ public final class HypeTitleBackdropRenderer {
             ctx.fill(cx + 6, cy - 4, cx + cw - 8, cy, 0x22E6ECFF);
         }
 
-        // 4 Floating Biome Islands (Sakura, Quartz Waterfall, Emerald Slime, Celestial Crystal)
+        // Free-drifting sakura blossom petals across sky stage
+        for (int pt = 0; pt < 6; pt++) {
+            int sx = stageX + (int) (((now / (22 + pt * 3) + pt * 71L) % Math.max(60, stageW))) + px;
+            int sy = 56 + (int) (((now / (32 + pt * 4) + pt * 43L) % Math.max(40, height - 90))) + py;
+            ctx.fill(sx, sy, sx + 2, sy + 2, 0x7CF49AC2);
+        }
+
         int[] tops = {0xFFF49AC2, 0xFF7AD2F2, 0xFF44BD72, 0xFFA86BF0};
         int[] hulls = {0xFF6B4258, 0xFF3E5F72, 0xFF28583D, 0xFF4F386E};
         int count = 4;
@@ -445,7 +569,6 @@ public final class HypeTitleBackdropRenderer {
             ctx.fill(ix + iw / 2 - 2, iy + 15, ix + iw / 2 + 2, iy + 18, 0xFF1C1D28);
 
             if (i == 0) {
-                // Mini pixel sakura tree + drifting pink petals
                 int tx = ix + 8;
                 ctx.fill(tx, iy - 12, tx + 3, iy, 0xFF5A3B2E);
                 ctx.fill(tx - 5, iy - 18, tx + 8, iy - 11, 0xFFF49AC2);
@@ -453,18 +576,18 @@ public final class HypeTitleBackdropRenderer {
                 int pDrop = (int) ((now / 45L) % 16L);
                 ctx.fill(tx + 9, iy - 10 + pDrop, tx + 11, iy - 8 + pDrop, 0x88F49AC2);
             } else if (i == 1) {
-                // Cascading pixel waterfall droplets from Quartz island
                 int wfX = ix + iw - 8;
                 for (int w = 0; w < 4; w++) {
                     int wy = iy + 6 + (int) (((now / 28L + w * 14L) % 44L));
                     ctx.fill(wfX, wy, wfX + 3, wy + 5, 0x8856AED4);
                 }
+                // Splash mist beneath waterfall
+                int mistBob = (int) ((now / 150L) % 4L);
+                ctx.fill(wfX - 3, iy + 48 + mistBob, wfX + 6, iy + 50 + mistBob, 0x44A2ECFF);
             } else if (i == 2) {
-                // Slime bounce pad
                 ctx.fill(ix + iw / 2 - 6, iy - 3, ix + iw / 2 + 6, iy, 0xFF5EE86A);
                 ctx.fill(ix + iw / 2 - 4, iy - 4, ix + iw / 2 + 4, iy - 3, 0xFFA2FFAA);
             } else if (i == 3) {
-                // Rotating gold checkpoint crystal above Celestial citadel
                 int bobC = ((now / 360L) & 1L) == 0L ? 0 : -2;
                 int crY = iy - 16 + bobC;
                 ctx.fill(cxArr[3], crY - 4, cxArr[3] + 2, crY + 5, 0xFFD4A338);
@@ -473,7 +596,7 @@ public final class HypeTitleBackdropRenderer {
             }
         }
 
-        // Animated pixel parkour runner hopping across all 4 islands with motion trail
+        // Animated pixel runner hopping across islands with slime launch ring on segment 2
         double cycle = (now % 3400L) / 3400.0;
         double scaled = cycle * (count - 1);
         int seg = Math.min(count - 2, (int) scaled);
@@ -483,7 +606,10 @@ public final class HypeTitleBackdropRenderer {
         double arc = Math.sin(frac * Math.PI) * peak;
         int ry = (int) Math.round(cyArr[seg] + (cyArr[seg + 1] - cyArr[seg]) * frac - arc) - 6;
 
-        // Motion trail
+        if (seg == 2 && frac < 0.35) {
+            int sr = Math.round((float) (frac / 0.35) * 12) + 4;
+            HypeUiTheme.drawChamferedBorder(ctx, cxArr[2] - sr, cyArr[2] - 4, sr * 2, 6, 1, 0x995EE86A);
+        }
         for (int tr = 1; tr <= 3; tr++) {
             double bf = Math.max(0.0, frac - tr * 0.08);
             int bx = (int) Math.round(cxArr[seg] + (cxArr[seg + 1] - cxArr[seg]) * bf);
@@ -501,13 +627,37 @@ public final class HypeTitleBackdropRenderer {
         int topY = Math.max(40, Math.round(height * 0.16f)) + py;
         int botY = height - 16;
 
-        // Flanking vertical beacon rails
-        ctx.fill(midX - towerW - 14, topY + 20, midX - towerW - 12, botY, HypeUiTheme.withAlpha(accent, 0.24f));
-        ctx.fill(midX + towerW + 12, topY + 20, midX + towerW + 14, botY, HypeUiTheme.withAlpha(accent, 0.24f));
+        // Flanking vertical beacon rails with climbing light-beads
+        int railLx = midX - towerW - 14;
+        int railRx = midX + towerW + 12;
+        ctx.fill(railLx, topY + 20, railLx + 2, botY, HypeUiTheme.withAlpha(accent, 0.24f));
+        ctx.fill(railRx, topY + 20, railRx + 2, botY, HypeUiTheme.withAlpha(accent, 0.24f));
+        int spanRail = Math.max(30, botY - topY - 24);
+        int beadY1 = botY - (int) ((now / 14L) % spanRail);
+        int beadY2 = botY - (int) (((now / 14L) + spanRail / 2) % spanRail);
+        ctx.fill(railLx - 1, beadY1, railLx + 3, beadY1 + 5, 0xAA7BE8AD);
+        ctx.fill(railRx - 1, beadY2, railRx + 3, beadY2 + 5, 0xAA56AED4);
 
         // Central obsidian megastructure pillar
         ctx.fill(midX - towerW / 2, topY, midX + towerW / 2, botY, 0xFF151620);
         HypeUiTheme.drawBorder(ctx, midX - towerW / 2, topY, towerW, Math.max(20, botY - topY), 0xFF2E3244);
+
+        // Ascending glowing pulse ring sweeping up the megatower
+        int ringY = botY - (int) ((now / 18L) % Math.max(40, botY - topY));
+        ctx.fill(midX - towerW / 2 - 4, ringY, midX + towerW / 2 + 4, ringY + 2, HypeUiTheme.withAlpha(accent, 0.65f));
+
+        // Levitating crystal rune shards flanking tower
+        for (int s = 0; s < 4; s++) {
+            int side = (s % 2 == 0) ? -1 : 1;
+            int bob = (int) Math.round(Math.sin(now / 420.0 + s * 1.6) * 3.0);
+            int rx = midX + side * (towerW / 2 + 24 + (s / 2) * 14);
+            int ry = topY + 34 + s * 28 + bob;
+            if (ry < botY - 12) {
+                HypeUiTheme.drawChamferedRect(ctx, rx - 3, ry - 4, 6, 8, 1, 0xFF1E292E);
+                HypeUiTheme.drawChamferedBorder(ctx, rx - 3, ry - 4, 6, 8, 1, accent);
+                ctx.fill(rx - 1, ry - 1, rx + 1, ry + 1, 0xFFD4A338);
+            }
+        }
 
         // Wrapping spiral ledges + ascending beacon runner
         int tiers = 8;
@@ -530,9 +680,37 @@ public final class HypeTitleBackdropRenderer {
             }
         }
 
-        // Summit trophy + sparkles
         HypeUiTheme.drawPixelTrophy(ctx, midX - 3, topY - 12, 0xFFD4A338, 0xFFF8F8FA);
         HypeUiTheme.drawPixelSparkles(ctx, midX - 24, topY - 18, 48, 20, now, 4, accent, 0xFFD4A338);
+    }
+
+    private void renderSkyRocket(DrawContext ctx, int height, int modeAccent, long now) {
+        if (!rocketActive) return;
+        long elapsed = now - rocketStartMs;
+        if (elapsed > 480L) {
+            rocketActive = false;
+            HypePixelParticles.spawnBurst(
+                HypePixelParticles.CHANNEL_UI, rocketTargetX, rocketTargetY, 22,
+                new int[]{rocketAccent, modeAccent, HypeUiTheme.accentWarn(), 0xFFF8F8FA, 0xFF56AED4},
+                28.0, 92.0, 72.0, 0.78, HypePixelParticles.Shape.STAR
+            );
+            return;
+        }
+        double p = elapsed / 480.0;
+        int startY = height - 20;
+        int ry = (int) Math.round(startY + (rocketTargetY - startY) * (1.0 - (1.0 - p) * (1.0 - p)));
+        ctx.fill(rocketTargetX - 1, ry - 4, rocketTargetX + 2, ry + 2, 0xFFF8F8FA);
+        ctx.fill(rocketTargetX - 1, ry + 2, rocketTargetX + 2, ry + 7, HypeUiTheme.accentWarn());
+        ctx.fill(rocketTargetX, ry + 7, rocketTargetX + 1, ry + 13, HypeUiTheme.withAlpha(rocketAccent, 0.55f));
+    }
+
+    private static void renderForegroundSpecks(DrawContext ctx, int stageX, int stageW, int height, int fxPx, int modeIdx, int accent, long now) {
+        int speckCol = HypeUiTheme.withAlpha(modeIdx == 1 ? 0xFFF49AC2 : accent, 0.36f);
+        for (int i = 0; i < 8; i++) {
+            int sx = stageX + (int) (((i * 89L + now / (28 + i * 3)) % Math.max(80, stageW))) + fxPx;
+            int sy = height - 24 - (int) (((i * 53L + now / (24 + i * 2)) % Math.max(40, height - 48)));
+            ctx.fill(sx, sy, sx + 2, sy + 2, speckCol);
+        }
     }
 
     private void renderLeftAngledWing(DrawContext ctx, int width, int height, int spineRightX, int modeAccent) {
@@ -540,7 +718,6 @@ public final class HypeTitleBackdropRenderer {
         int wingFill = HypeUiTheme.withAlpha(darkenRgb(HypeUiTheme.bg(), 0.70f), 0.90f);
         int wingDot = HypeUiTheme.withAlpha(HypeUiTheme.border(), 0.28f);
 
-        // Stepped diagonal polygon edge: wider at top (spineRightX + 18), tapering smoothly downward (spineRightX + 4)
         int topEdge = Math.min(width - 20, spineRightX + 18);
         int botEdge = Math.min(width - 20, spineRightX + 2);
         int bandStep = 8;
@@ -549,34 +726,27 @@ public final class HypeTitleBackdropRenderer {
             float frac = y / Math.max(1f, (float) height);
             int edgeX = Math.round(topEdge + (botEdge - topEdge) * frac);
             ctx.fill(0, y, edgeX, y1, wingFill);
-            // Crisp 2px glowing mode-colored stepped diagonal trim along the right contour
             ctx.fill(edgeX - 2, y, edgeX, y1, HypeUiTheme.withAlpha(modeAccent, 0.88f));
             ctx.fill(edgeX - 3, y, edgeX - 2, y1, 0x44000000);
         }
 
-        // Subtle internal architectural micro-dots
         for (int gx = 20; gx < botEdge - 10; gx += 24) {
             for (int gy = 20; gy < height - 24; gy += 24) {
                 ctx.fill(gx, gy, gx + 1, gy + 1, wingDot);
             }
         }
-
-        // Solid 3px vertical left brand accent rail
         ctx.fill(0, 0, 3, height, modeAccent);
     }
 
     private void renderCameraCropMarks(DrawContext ctx, int width, int height, int spineRightX, int modeAccent) {
         int markCol = HypeUiTheme.withAlpha(HypeUiTheme.border(), 0.90f);
         int accentDot = HypeUiTheme.withAlpha(modeAccent, 0.85f);
-        // Top-right corner L-bracket
         ctx.fill(width - 22, 6, width - 8, 7, markCol);
         ctx.fill(width - 9, 6, width - 8, 20, markCol);
         ctx.fill(width - 11, 8, width - 10, 9, accentDot);
-        // Bottom-right corner L-bracket above ticker
         ctx.fill(width - 22, height - 20, width - 8, height - 19, markCol);
         ctx.fill(width - 9, height - 34, width - 8, height - 19, markCol);
 
-        // Subtle open-stage hint tag in top center-right when wide enough
         if (width >= 600 && spineRightX < width - 220) {
             ctx.fill(spineRightX + 26, 12, spineRightX + 28, 14, accentDot);
         }
