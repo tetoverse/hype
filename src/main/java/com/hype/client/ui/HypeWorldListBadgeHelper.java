@@ -1,6 +1,7 @@
 package com.hype.client.ui;
 
 import com.google.gson.Gson;
+import com.hype.config.ConfigManager;
 import com.hype.config.GameModeType;
 import com.hype.config.HypeConfig;
 import com.hype.game.world.HypeWorldState;
@@ -28,6 +29,27 @@ public final class HypeWorldListBadgeHelper {
     private static final Gson GSON = new Gson();
     private static final Optional<HypeWorldState> LOADING_SENTINEL = Optional.empty();
     private static final Map<String, Optional<HypeWorldState>> CACHE = new ConcurrentHashMap<>();
+
+    public enum WorldFilter {
+        ALL("Tümü", "All"),
+        PINNED("Sabitli", "Pinned"),
+        PIT_TNT("TNT Çukuru", "TNT Pit"),
+        SKY_PARKOUR("Sky Parkur", "Sky Parkour"),
+        SPIRAL_PARKOUR("Spiral", "Spiral"),
+        CLASSIC("Klasik", "Classic");
+
+        private final String tr;
+        private final String en;
+
+        WorldFilter(String tr, String en) {
+            this.tr = tr;
+            this.en = en;
+        }
+
+        public String label(boolean isTr) {
+            return isTr ? tr : en;
+        }
+    }
 
     private HypeWorldListBadgeHelper() {}
 
@@ -100,6 +122,106 @@ public final class HypeWorldListBadgeHelper {
         int py = y + 2;
         if (px <= x + 36) return;
         HypeUiTheme.drawPill(ctx, textRenderer, px, py, label, bg, border, fg);
+    }
+
+    public static String modeBadgeLabel(Optional<HypeWorldState> meta, boolean tr) {
+        if (meta == null || meta.isEmpty() || meta.get().mode == null) {
+            return tr ? "KLASİK" : "CLASSIC";
+        }
+        GameModeType mode = meta.get().mode;
+        boolean isSkyParkour = mode == GameModeType.PARKOUR
+                && meta.get().parkourMapType == HypeConfig.ParkourMapType.SKY;
+        return switch (mode) {
+            case PIT_TNT -> tr ? "TNT STADYUM" : "TNT PIT";
+            case PARKOUR -> isSkyParkour
+                    ? (tr ? "SKY PARKUR" : "SKY PARKOUR")
+                    : (tr ? "SPİRAL PARKUR" : "SPIRAL PARKOUR");
+            case NONE, ALL -> tr ? "BOŞ STÜDYO" : "FREE STUDIO";
+        };
+    }
+
+    public static int modeAccentColor(Optional<HypeWorldState> meta) {
+        if (meta == null || meta.isEmpty() || meta.get().mode == null) {
+            return HypeUiTheme.accentWarn();
+        }
+        GameModeType mode = meta.get().mode;
+        boolean isSkyParkour = mode == GameModeType.PARKOUR
+                && meta.get().parkourMapType == HypeConfig.ParkourMapType.SKY;
+        return switch (mode) {
+            case PIT_TNT -> HypeUiTheme.accentLive();
+            case PARKOUR -> isSkyParkour ? 0xFF56AED4 : HypeUiTheme.accentPositive();
+            case NONE, ALL -> 0xFF56AED4;
+        };
+    }
+
+    public static boolean isWorldPinned(String folderName, Optional<HypeWorldState> meta) {
+        if (folderName != null && !folderName.isBlank()) {
+            var pinnedList = ConfigManager.get().config().system.pinnedWorldFolders;
+            if (pinnedList != null && pinnedList.contains(folderName)) {
+                return true;
+            }
+        }
+        return meta != null && meta.isPresent() && meta.get().pinned;
+    }
+
+    public static boolean toggleWorldPin(String folderName) {
+        if (folderName == null || folderName.isBlank()) return false;
+        var sys = ConfigManager.get().config().system;
+        if (sys.pinnedWorldFolders == null) {
+            sys.pinnedWorldFolders = new java.util.ArrayList<>();
+        }
+        boolean nowPinned;
+        if (sys.pinnedWorldFolders.contains(folderName)) {
+            sys.pinnedWorldFolders.remove(folderName);
+            nowPinned = false;
+        } else {
+            sys.pinnedWorldFolders.add(folderName);
+            nowPinned = true;
+        }
+        ConfigManager.get().saveConfig();
+        return nowPinned;
+    }
+
+    public static boolean matchesCategory(Optional<HypeWorldState> meta, WorldFilter filter, boolean pinned) {
+        if (filter == null || filter == WorldFilter.ALL) return true;
+        if (filter == WorldFilter.PINNED) return pinned;
+        if (meta == null || meta.isEmpty() || meta.get().mode == null) {
+            return filter == WorldFilter.CLASSIC;
+        }
+        GameModeType mode = meta.get().mode;
+        boolean isSky = mode == GameModeType.PARKOUR
+                && meta.get().parkourMapType == HypeConfig.ParkourMapType.SKY;
+        return switch (filter) {
+            case PIT_TNT -> mode == GameModeType.PIT_TNT;
+            case SKY_PARKOUR -> mode == GameModeType.PARKOUR && isSky;
+            case SPIRAL_PARKOUR -> mode == GameModeType.PARKOUR && !isSky;
+            case CLASSIC -> mode == GameModeType.NONE || mode == GameModeType.ALL;
+            default -> true;
+        };
+    }
+
+    public static String formatRelativeTime(long lastPlayedMs, long nowMs, boolean isTr) {
+        if (lastPlayedMs <= 0L) {
+            return isTr ? "Hiç oynanmadı" : "Never played";
+        }
+        long diffSec = Math.max(0L, (nowMs - lastPlayedMs) / 1000L);
+        if (diffSec < 60L) {
+            return isTr ? "Az önce" : "Just now";
+        }
+        long mins = diffSec / 60L;
+        if (mins < 60L) {
+            return isTr ? (mins + " dk önce") : (mins + "m ago");
+        }
+        long hours = mins / 60L;
+        if (hours < 24L) {
+            return isTr ? (hours + " sa önce") : (hours + "h ago");
+        }
+        long days = hours / 24L;
+        if (days < 30L) {
+            return isTr ? (days + " gün önce") : (days + "d ago");
+        }
+        long months = days / 30L;
+        return isTr ? (months + " ay önce") : (months + "mo ago");
     }
 
     public static Optional<String> findMostRecentStudioWorld() {
