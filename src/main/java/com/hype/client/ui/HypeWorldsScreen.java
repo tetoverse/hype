@@ -24,6 +24,7 @@ import net.minecraft.world.level.storage.LevelSummary;
 import org.lwjgl.glfw.GLFW;
 
 import java.io.InputStream;
+import java.lang.ref.WeakReference;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -46,7 +47,7 @@ public class HypeWorldsScreen extends Screen {
     private static final Identifier ICON_BOLT = Identifier.of("hype", "textures/gui/icons/bolt.png");
     private static final Identifier ICON_CLOCK = Identifier.of("hype", "textures/gui/icons/clock.png");
 
-    private static volatile boolean bypassOnce = false;
+    private static volatile WeakReference<SelectWorldScreen> bypassedVanillaScreen = new WeakReference<>(null);
 
     private record WorldEntryData(
         LevelSummary summary,
@@ -119,8 +120,7 @@ public class HypeWorldsScreen extends Screen {
     }
 
     public static boolean tryRedirectFromVanilla(SelectWorldScreen vanilla, Screen parent) {
-        if (bypassOnce) {
-            bypassOnce = false;
+        if (vanilla != null && bypassedVanillaScreen.get() == vanilla) {
             return false;
         }
         if (!TitleScreenStudioHelper.isCustomThemeEnabled() || !LicenseManager.isActivated()) {
@@ -134,6 +134,17 @@ public class HypeWorldsScreen extends Screen {
         return true;
     }
 
+    public static int[] computeWorkspaceBounds(int width, int height) {
+        int panelW = Math.min(720, Math.max(260, width - 16));
+        int panelX = Math.max(4, (width - panelW) / 2);
+        int gap = 8;
+        int listW = Math.max(120, Math.min(panelW - gap - 110, Math.round((panelW - gap) * 0.55f)));
+        int listX = panelX;
+        int insX = listX + listW + gap;
+        int insW = Math.max(100, panelX + panelW - insX);
+        return new int[]{panelX, panelW, listX, listW, insX, insW};
+    }
+
     @Override
     protected void init() {
         trackedButtons.clear();
@@ -142,8 +153,14 @@ public class HypeWorldsScreen extends Screen {
         String prevRename = renameBox != null ? renameBox.getText() : "";
         boolean tr = HypeText.isTurkish();
 
-        this.panelW = Math.min(720, this.width - 16);
-        this.panelX = (this.width - panelW) / 2;
+        int[] wb = computeWorkspaceBounds(this.width, this.height);
+        this.panelX = wb[0];
+        this.panelW = wb[1];
+        this.listX = wb[2];
+        this.listW = wb[3];
+        this.insX = wb[4];
+        this.insW = wb[5];
+
         this.headerH = 30;
         this.showQuickStrip = this.height >= 225;
         this.quickY = 35;
@@ -152,12 +169,8 @@ public class HypeWorldsScreen extends Screen {
         this.wsY = filterY + 24;
         int footerH = 22;
         this.wsH = Math.max(96, this.height - footerH - wsY - 4);
-        this.listX = panelX;
-        this.listW = Math.max(175, Math.round(panelW * 0.56f));
         this.listY = wsY;
         this.listH = wsH;
-        this.insX = listX + listW + 8;
-        this.insW = Math.max(140, panelX + panelW - insX);
 
         // Header toolbar buttons
         int backW = 46;
@@ -172,10 +185,11 @@ public class HypeWorldsScreen extends Screen {
 
         rx -= (vanillaW + 4);
         addTrackedButton(new FlatButton(rx, btnY, vanillaW, 20, Text.literal(HypeText.tr("Klasik Liste", "Vanilla List")), () -> {
-            bypassOnce = true;
             MinecraftClient mc = MinecraftClient.getInstance();
             if (mc != null) {
-                mc.setScreen(new SelectWorldScreen(parent));
+                SelectWorldScreen vanilla = new SelectWorldScreen(parent);
+                bypassedVanillaScreen = new WeakReference<>(vanilla);
+                mc.setScreen(vanilla);
             }
         }).tooltip(HypeText.tr("Klasik Minecraft dünya ekranını aç", "Open classic vanilla world selector")));
 
@@ -503,6 +517,10 @@ public class HypeWorldsScreen extends Screen {
             if (mc == null || mc.getLevelStorage() == null) return;
             try (LevelStorage.Session session = mc.getLevelStorage().createSessionWithoutSymlinkCheck(sel.folderName())) {
                 session.deleteSessionLock();
+                WorldIcon oldIcon = worldIcons.remove(sel.folderName());
+                if (oldIcon != null) {
+                    oldIcon.close();
+                }
                 var pinned = ConfigManager.get().config().system.pinnedWorldFolders;
                 if (pinned != null && pinned.remove(sel.folderName())) {
                     ConfigManager.get().saveConfig();
@@ -540,13 +558,22 @@ public class HypeWorldsScreen extends Screen {
             worldIcons.put(folder, null);
             return null;
         }
+        NativeImage img = null;
+        WorldIcon icon = null;
+        boolean loaded = false;
         try (InputStream is = Files.newInputStream(iconPath)) {
-            NativeImage img = NativeImage.read(is);
-            WorldIcon icon = WorldIcon.forWorld(mc.getTextureManager(), folder);
+            img = NativeImage.read(is);
+            icon = WorldIcon.forWorld(mc.getTextureManager(), folder);
             icon.load(img);
+            loaded = true;
             worldIcons.put(folder, icon);
             return icon.getTextureId();
         } catch (Exception ignored) {
+            if (icon != null) {
+                icon.close();
+            } else if (!loaded && img != null) {
+                img.close();
+            }
             worldIcons.put(folder, null);
             return null;
         }
@@ -836,7 +863,7 @@ public class HypeWorldsScreen extends Screen {
             if (hov) {
                 HypeUiTheme.drawHeaderSweepGlint(ctx, qr.x() + 4, qr.y() + 1, qr.w() - 8, 12, now * 2L);
             }
-            ctx.drawTexture(qr.icon(), qr.x() + 8, qr.y() + 6, 12, 12, 0, 0, 16, 16, 16, 16);
+            HypeUiTheme.drawIcon16(ctx, qr.icon(), qr.x() + 8, qr.y() + 6, 12, 12);
             int tx = qr.x() + 24;
             int maxW = Math.max(40, qr.w() - 32);
             ctx.drawText(this.textRenderer, trim(this.textRenderer, qr.title(), maxW), tx, qr.y() + 5, HypeUiTheme.textPrimary(), false);
@@ -1072,7 +1099,7 @@ public class HypeWorldsScreen extends Screen {
         HypeUiTheme.drawChamferedRect(ctx, x, y, size, size, 2, 0xFF0E0E13);
         Identifier tex = getOrLoadThumbnail(entry);
         if (tex != null) {
-            ctx.drawTexture(tex, x + 2, y + 2, size - 4, size - 4, 0, 0, 64, 64, 64, 64);
+            HypeUiTheme.drawIcon(ctx, tex, x + 2, y + 2, size - 4, size - 4, 64, 64);
         } else {
             // Crisp procedural pixel schematic preview when world icon.png is absent
             HypeWorldState st = entry.meta().orElse(null);
