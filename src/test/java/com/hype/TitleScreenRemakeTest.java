@@ -242,4 +242,25 @@ class TitleScreenRemakeTest {
         assertTrue(avatarSrc.contains("HypePixelParticles.spawnRadialRing("));
         assertTrue(avatarSrc.contains("SkinTextures"));
     }
+
+    @Test
+    void studioSpineNavButtonAndEnhancedStageEnforceHygiene() throws Exception {
+        String spineBtnSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/StudioSpineNavButton.java"), StandardCharsets.UTF_8);
+        assertFalse(spineBtnSrc.contains("fillGradient"), "StudioSpineNavButton must never use fillGradient");
+        assertTrue(spineBtnSrc.contains("HypePixelParticles.spawnBurst("));
+        assertTrue(spineBtnSrc.contains("HypeUiTheme.drawHeaderSweepGlint("));
+
+        String titleSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/HypeTitleScreen.java"), StandardCharsets.UTF_8);
+        assertTrue(titleSrc.contains("new StudioSpineNavButton("));
+        assertTrue(titleSrc.contains("renderStageTelemetryBadge("));
+
+        String backdropSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/HypeTitleBackdropRenderer.java"), StandardCharsets.UTF_8);
+        assertTrue(backdropSrc.contains("renderTwoTierHorizon("));
+        assertTrue(backdropSrc.contains("renderSkyRocket("));
+        assertTrue(backdropSrc.contains("shakeUntilMs"));
+
+        String avatarSrc = Files.readString(Path.of("src/main/java/com/hype/client/ui/HypeTitleAvatarStage.java"), StandardCharsets.UTF_8);
+        assertTrue(avatarSrc.contains("renderHeldModeProp("));
+        assertTrue(avatarSrc.contains("clickCombo"));
+    }
 }
